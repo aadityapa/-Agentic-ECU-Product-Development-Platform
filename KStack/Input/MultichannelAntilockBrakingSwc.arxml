@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR>
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>SoftwareComponents</SHORT-NAME>
+      <ELEMENTS>
+        <APPLICATION-SW-COMPONENT-TYPE>
+          <SHORT-NAME>MultichannelAntilockBrakingSwc</SHORT-NAME>
+          <!-- Realises feature: Multi-channel anti-lock braking -->
+          <PORTS>
+          <R-PORT-PROTOTYPE>
+            <SHORT-NAME>MultichannelAntilockBraking_In</SHORT-NAME>
+            <!-- sender-receiver; elements: Signal -->
+          </R-PORT-PROTOTYPE>
+          <P-PORT-PROTOTYPE>
+            <SHORT-NAME>MultichannelAntilockBraking_Out</SHORT-NAME>
+            <!-- sender-receiver; elements: Status -->
+          </P-PORT-PROTOTYPE>
+          </PORTS>
+          <INTERNAL-BEHAVIORS>
+            <SWC-INTERNAL-BEHAVIOR>
+              <SHORT-NAME>MultichannelAntilockBrakingSwc_IB</SHORT-NAME>
+              <RUNNABLES>
+                <RUNNABLE-ENTITY>
+                  <SHORT-NAME>MultichannelAntilockBraking_Init</SHORT-NAME>
+                  <!-- event: InitEvent -->
+                </RUNNABLE-ENTITY>
+                <RUNNABLE-ENTITY>
+                  <SHORT-NAME>MultichannelAntilockBraking_Main</SHORT-NAME>
+                  <!-- event: TimingEvent, period 10.0 ms -->
+                </RUNNABLE-ENTITY>
+              </RUNNABLES>
+              <PER-INSTANCE-MEMORYS>
+                <PER-INSTANCE-MEMORY>
+                  <SHORT-NAME>MultichannelAntilockBraking_state</SHORT-NAME>
+                  <TYPE-DEFINITION>uint16</TYPE-DEFINITION>
+                  <!-- init: 0 -->
+                </PER-INSTANCE-MEMORY>
+              </PER-INSTANCE-MEMORYS>
+            </SWC-INTERNAL-BEHAVIOR>
+          </INTERNAL-BEHAVIORS>
+        </APPLICATION-SW-COMPONENT-TYPE>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

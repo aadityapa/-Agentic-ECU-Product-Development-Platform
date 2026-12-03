@@ -1,0 +1,190 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Ea</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Ea</DefinitionRef>
+  <Layer>Memory</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>EaBlockConfiguration</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Ea/EaBlockConfiguration</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Ea Block Configuration</Label>
+      <Description>Configuration of block specific parameters for the EEPROM abstraction module.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>2147483647</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>EaBlockNumber</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 1..65534</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ea Block Number</Label>
+          <Description>Block identifier (handle). 0x0000 and 0xFFFF shall not be used for block numbers (see SWS_Ea_00006). Range: min = 2^NVM_DATASET_SELECTION_BITS, max = 0xFFFF − 2^NVM_DATASET_SELECTION_BITS. Note: depending on the number of bits set aside for dataset selection, several other block numbers shall also be left out to ease implementation.</Description>
+          <Min>1</Min>
+          <Max>65534</Max>
+          <Dependency>scope: ECU</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaBlockSize</Name>
+          <Kind>3</Kind>
+          <Value>0x08</Value>
+          <Meta>integer · 0x0000..0xFFFF</Meta>
+          <EnumLiterals />
+          <Unit>bytes</Unit>
+          <Required>false</Required>
+          <Label>Ea Block Size</Label>
+          <Description>Size of a logical block in bytes.</Description>
+          <Min>0x0000</Min>
+          <Max>0xFFFF</Max>
+          <Dependency>scope: ECU</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaImmediateData</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ea Immediate Data</Label>
+          <Description>Marker for high priority data. True: Block contains immediate data. False: Block does not contain immediate data.</Description>
+          <Dependency>scope: ECU</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaNumberOfWriteCycles</Name>
+          <Kind>1</Kind>
+          <Value>100000</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ea Number Of Write Cycles</Label>
+          <Description>Number of write cycles required for this block.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>EaDeviceIndex</Name>
+          <Dest>EepGeneral</Dest>
+          <Target />
+          <Label>Ea Device Index</Label>
+          <Description>Reference to the device this block is stored in. This information is needed by the NVRAM manager respectively the Memory Abstraction Interface to address a certain logical block. It is listed in this specification to give a complete overview over all block related configuration parameters.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>false</Required>
+          <Dependency>scope: local – dependency: needed by NvM / MemIf to address a certain logical block</Dependency>
+        </RefDto>
+      </Refs>
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>EaGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Ea/EaGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Ea General</Label>
+      <Description>General configuration of the EEPROM abstraction module. This container lists block independent configuration parameters.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-GEN-01: EA_NUMBER_OF_BLOCKS = 0x16 (22) in Ea_Cfg.h shall equal the actual count of EaBlockConfiguration instances (9). See also VR-BLK-04. [Error.] ; VR-GEN-02: EaSetModeSupported: XML (False) conflicts with header macro EA_SET_MODE_SUPPORTED (STD_ON). Align before code generation. [Warning.] ; VR-GEN-03: EaVirtualPageSize: XML (0x200 = 512 bytes) conflicts with header macro EA_VIRTUAL_PAGE_SIZE (0x8 = 8 bytes). This is a significant discrepancy affecting block alignment; resolve before code generation. [Error.] ; VR-GEN-04: EaMainFunctionPeriod shall be strictly greater than 0 per the AUTOSAR range ]0..INF[; the configured value of 10 satisfies this, assuming the correct time unit is used. [Info.] ; VR-GEN-05: If EaPollingMode is later changed to True, EaNvmJobEndNotification and EaNvmJobErrorNotification become inapplicable per their SWS dependency note (callback functions provided to Eep are disabled in polling mode). [Warning.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>EaDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Ea Dev Error Detect</Label>
+          <Description>Switches the development error detection and notification on or off. True: detection and notification is enabled. False: detection and notification is disabled.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaMainFunctionPeriod</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Ea Main Function Period</Label>
+          <Description>The period between successive calls to the main function in seconds.</Description>
+          <Dependency>scope: ECU</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaNvmJobEndNotification</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ea Nvm Job End Notification</Label>
+          <Description>Mapped to the job end notification routine provided by the upper layer module (NvM_JobEndNotification).</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaNvmJobErrorNotification</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ea Nvm Job Error Notification</Label>
+          <Description>Mapped to the job error notification routine provided by the upper layer module (NvM_JobErrorNotification).</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaPollingMode</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Ea Polling Mode</Label>
+          <Description>Pre-processor switch to enable and disable the polling mode for this module. True: Polling mode enabled, callback functions (provided to EEP module) disabled. False: Polling mode disabled, callback functions (provided to EEP module) enabled.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaSetModeSupported</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Ea Set Mode Supported</Label>
+          <Description>Compile switch to enable / disable the function Ea_SetMode.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Ea Version Info Api</Label>
+          <Description>Pre-processor switch to enable / disable the API to read out the module's version information. True: Version info API enabled. False: Version info API disabled.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EaVirtualPageSize</Name>
+          <Kind>3</Kind>
+          <Value>0x200</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals />
+          <Unit>bytes</Unit>
+          <Required>true</Required>
+          <Label>Ea Virtual Page Size</Label>
+          <Description>The size in bytes to which logical blocks shall be aligned.</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

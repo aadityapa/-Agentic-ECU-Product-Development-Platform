@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR>
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>EcucModuleConfigurations</SHORT-NAME>
+      <ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>Wdg</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Wdg</DEFINITION-REF>
+    <!-- RECOMMENDATION: MCAL driver (catalog sourced); all options retained. -->
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>WdgConfig</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Wdg/WdgConfig</DEFINITION-REF>
+              <PARAMETER-VALUES>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Wdg/WdgConfig/Timeout</DEFINITION-REF>
+            <VALUE>100ms</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Wdg/WdgConfig/WindowMode</DEFINITION-REF>
+            <VALUE>supported</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Wdg/WdgConfig/TriggerMode</DEFINITION-REF>
+            <VALUE>sync</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+              </PARAMETER-VALUES>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

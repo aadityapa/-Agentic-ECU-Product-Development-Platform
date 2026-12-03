@@ -1,0 +1,215 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Pwm</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Pwm</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>PwmGeneralConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>Channels</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Channels</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Polarity</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Polarity</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>IdleState</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Idle State</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Period</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Period</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PhaseShift</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Phase Shift</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>PwmChannelConfigSet</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet</DefinitionPath>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>PwmChannel_FTM0</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FTM0</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:pwm</Origin>
+          <Params>
+            <ParamDto>
+              <Name>PwmChannelId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Pwm Channel Id</Label>
+              <Description>Pwm instance FTM0 (FTM).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>PwmChannel_FTM1</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FTM1</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:pwm</Origin>
+          <Params>
+            <ParamDto>
+              <Name>PwmChannelId</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Pwm Channel Id</Label>
+              <Description>Pwm instance FTM1 (FTM).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>PwmChannel_FTM2</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FTM2</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:pwm</Origin>
+          <Params>
+            <ParamDto>
+              <Name>PwmChannelId</Name>
+              <Kind>1</Kind>
+              <Value>2</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Pwm Channel Id</Label>
+              <Description>Pwm instance FTM2 (FTM).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>PwmChannel_FTM3</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FTM3</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:pwm</Origin>
+          <Params>
+            <ParamDto>
+              <Name>PwmChannelId</Name>
+              <Kind>1</Kind>
+              <Value>3</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Pwm Channel Id</Label>
+              <Description>Pwm instance FTM3 (FTM).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>PwmChannel_FTM4</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FTM4</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:pwm</Origin>
+          <Params>
+            <ParamDto>
+              <Name>PwmChannelId</Name>
+              <Kind>1</Kind>
+              <Value>4</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Pwm Channel Id</Label>
+              <Description>Pwm instance FTM4 (FTM).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>PwmChannel_FTM5</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FTM5</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:pwm</Origin>
+          <Params>
+            <ParamDto>
+              <Name>PwmChannelId</Name>
+              <Kind>1</Kind>
+              <Value>5</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Pwm Channel Id</Label>
+              <Description>Pwm instance FTM5 (FTM).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

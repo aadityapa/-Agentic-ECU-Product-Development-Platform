@@ -1,0 +1,80 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>SchM</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/SchM</DefinitionRef>
+  <Layer>System</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>SchMGeneral</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>SchMDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Sch MDev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>SchMVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Sch MVersion Info Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>SchMConfig</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>SchMRunnable_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>SchMPosition</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Sch MPosition</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>SchMTriggerPeriod</Name>
+              <Kind>2</Kind>
+              <Value>0.01</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals />
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Sch MTrigger Period</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

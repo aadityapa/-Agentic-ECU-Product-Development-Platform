@@ -1,0 +1,1311 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Adc</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Adc</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>AdcGeneral</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>AdcDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Dev Error Detect</Label>
+          <Description>Enables development error detection and reporting to the Det for the ADC driver.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcEnableStartStopGroupApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Enable Start Stop Group Api</Label>
+          <Description>Enables the Adc_StartGroupConversion() / Adc_StopGroupConversion() APIs.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcHwTriggerApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Hw Trigger Api</Label>
+          <Description>Enables the Adc_EnableHardwareTrigger() / Adc_DisableHardwareTrigger() APIs.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcReadGroupApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Read Group Api</Label>
+          <Description>Enables the Adc_ReadGroup() API for reading group conversion results.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcPriorityImplementation</Name>
+          <Kind>4</Kind>
+          <Value>ADC_PRIORITY_HW_SW</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>ADC_PRIORITY_NONE</string>
+            <string>ADC_PRIORITY_HW</string>
+            <string>ADC_PRIORITY_HW_SW</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Adc Priority Implementation</Label>
+          <Description>Priority mechanism used to arbitrate between groups: none, hardware only, or hardware + software.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcResultAlignment</Name>
+          <Kind>4</Kind>
+          <Value>ADC_ALIGN_RIGHT</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>ADC_ALIGN_LEFT</string>
+            <string>ADC_ALIGN_RIGHT</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Adc Result Alignment</Label>
+          <Description>Alignment of the conversion result within the result data word (left- or right-aligned).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Version Info Api</Label>
+          <Description>Enables the Adc_GetVersionInfo() API.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcDeInitApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc De Init Api</Label>
+          <Description>Enables the Adc_DeInit() API for de-initialising the ADC driver.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcGroupNotificationApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Group Notification Api</Label>
+          <Description>Enables group conversion-complete notification callbacks.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcEnableLimitCheck</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Enable Limit Check</Label>
+          <Description>Enables per-channel limit checking: a conversion result is only reported when it falls in the range selected by AdcChannelRangeSelect.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcEnableQueuing</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Enable Queuing</Label>
+          <Description>Enables queuing of conversion requests: a request for a busy ADC unit is queued instead of being rejected.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcLowPowerStatesSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Low Power States Support</Label>
+          <Description>Adc_General.AdcLowPowerStatesSupport (power-state APIs; not used by the KARNEX driver).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcPowerStateAsynchTransitionMode</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Power State Asynch Transition Mode</Label>
+          <Description>Adc_General.AdcPowerStateAsynchTransitionMode.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>AdcConfigSet</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params/>
+      <Refs/>
+      <Subs>
+        <ContainerDto>
+          <ShortName>AdcHwUnit_TMADC0</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>TMADC0</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>4</UpperMult>
+          <Origin>device:adc</Origin>
+          <Params>
+            <ParamDto>
+              <Name>AdcHwUnitId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Adc Hw Unit Id</Label>
+              <Description>ADC hardware unit ID.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcClockSource</Name>
+              <Kind>4</Kind>
+              <Value>ADC_CLOCK_SOURCE_ALT1</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>ADC_CLOCK_SOURCE_ALT1</string>
+                <string>ADC_CLOCK_SOURCE_ALT2</string>
+                <string>ADC_CLOCK_SOURCE_BUS</string>
+                <string>ADC_CLOCK_SOURCE_BUS_DIV2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Adc Clock Source</Label>
+              <Description>Input clock source for this ADC unit.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcPrescale</Name>
+              <Kind>1</Kind>
+              <Value>4</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Prescale</Label>
+              <Description>ADC clock prescaler (divides AdcClockSource).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcChannels</Name>
+              <Kind>1</Kind>
+              <Value>16</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Channels</Label>
+              <Description>Number of AdcChannel containers on this unit — auto-maintained to equal the AdcChannel list count.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcGroups</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Groups</Label>
+              <Description>Number of AdcGroup containers on this unit — auto-maintained to equal the AdcGroup list count.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcPdbInstance</Name>
+              <Kind>4</Kind>
+              <Value>INST_PDB_0</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>INST_PDB_0</string>
+                <string>INST_PDB_1</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Adc Pdb Instance</Label>
+              <Description>Programmable Delay Block (PDB) device instance driving hardware triggers for this ADC unit.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcPdbPreTrigDelay</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Pdb Pre Trig Delay</Label>
+              <Description>PDB pre-trigger delay: PDB clock ticks counted after the trigger event before the ADC conversion is started.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcPdbModulus</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Pdb Modulus</Label>
+              <Description>PDB counter modulus: the period the PDB counter counts to before it reloads and restarts.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcIrqNumber</Name>
+              <Kind>4</Kind>
+              <Value>ADC0_IRQn</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>ADC0_IRQn</string>
+                <string>ADC1_IRQn</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Adc Irq Number</Label>
+              <Description>Interrupt request line for this ADC unit's end-of-conversion interrupt. These are the CMSIS IRQn_Type symbols from the device header, not raw vector numbers, so the generated code names the same constant the startup code does.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcIsrHandler</Name>
+              <Kind>4</Kind>
+              <Value>ADC0_IRQHandler</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>ADC0_IRQHandler</string>
+                <string>ADC1_IRQHandler</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Adc Isr Handler</Label>
+              <Description>ISR entry point installed for this unit's end-of-conversion interrupt. The names match the vector-table entries the startup code declares.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcTmadcCalibration</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Tmadc Calibration</Label>
+              <Description>Run the TMADC start-up calibration (MODCFG.SUCAL) when Adc_Init starts the module. Adc_Init waits for it (iLLD's timeout, about 3 ms) and refuses to start the unit's groups when it does not complete.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcIsrMode</Name>
+              <Kind>4</Kind>
+              <Value>POLLING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>POLLING</string>
+                <string>INTERRUPT</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Adc Isr Mode</Label>
+              <Description>How this hardware unit's groups complete. POLLING: Adc_MainFunction reads the results and calls the group notification. INTERRUPT: the end of the group's last conversion raises the unit's service request on CPU0, Adc_IsrGroupEnd (an IFX_INTERRUPT vector in Adc_Cfg.c) completes the group and the notification runs in interrupt context; Adc_MainFunction then leaves this unit alone.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcIsrPriority</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8 · 0 = auto, 1..255</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Isr Priority</Label>
+              <Description>Interrupt mode: service request priority (SRPN) of the unit's end-of-group request. 0 = assigned by the generator (80 + group / module index, clear of the Can, Gpt and Lin ranges). Must be unique among every interrupt CPU0 services.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>AdcResolution</Name>
+              <Kind>1</Kind>
+              <Value>12</Value>
+              <Meta>uint8 · bits</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Adc Resolution</Label>
+              <Description>Resolution of the values the driver returns for this unit, in bits (1..12; 8 -&gt; 0..255, 10 -&gt; 0..1023, 12 -&gt; 0..4095). The TMADC always converts at 12 bit; lower values are the 12-bit result shifted right. The most used value becomes ADC_DEFAULT_RESOLUTION.</Description>
+              <Min>1</Min>
+              <Max>12</Max>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs>
+            <ContainerDto>
+              <ShortName>AdcChannel_TMADC0_CH0</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcChannel</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>TMADC0_CH0</Badge>
+              <LowerMult>0</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:adc</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>AdcChannelId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals>
+                    <string>TMADC0_CH0</string>
+                    <string>TMADC0_CH1</string>
+                    <string>TMADC0_CH2</string>
+                    <string>TMADC0_CH3</string>
+                    <string>TMADC0_CH4</string>
+                    <string>TMADC0_CH5</string>
+                    <string>TMADC0_CH6</string>
+                    <string>TMADC0_CH7</string>
+                    <string>TMADC0_CH8</string>
+                    <string>TMADC0_CH9</string>
+                    <string>TMADC0_CH10</string>
+                    <string>TMADC0_CH11</string>
+                    <string>TMADC0_CH12</string>
+                    <string>TMADC0_CH13</string>
+                    <string>TMADC0_CH14</string>
+                    <string>TMADC0_CH15</string>
+                    <string>TMADC1_CH0</string>
+                    <string>TMADC1_CH1</string>
+                    <string>TMADC1_CH2</string>
+                    <string>TMADC1_CH3</string>
+                    <string>TMADC1_CH4</string>
+                    <string>TMADC1_CH5</string>
+                    <string>TMADC1_CH6</string>
+                    <string>TMADC1_CH7</string>
+                    <string>TMADC1_CH8</string>
+                    <string>TMADC1_CH9</string>
+                    <string>TMADC1_CH10</string>
+                    <string>TMADC1_CH11</string>
+                    <string>TMADC1_CH12</string>
+                    <string>TMADC1_CH13</string>
+                    <string>TMADC1_CH14</string>
+                    <string>TMADC1_CH15</string>
+                    <string>TMADC2_CH0</string>
+                    <string>TMADC2_CH1</string>
+                    <string>TMADC2_CH2</string>
+                    <string>TMADC2_CH3</string>
+                    <string>TMADC2_CH4</string>
+                    <string>TMADC2_CH5</string>
+                    <string>TMADC2_CH6</string>
+                    <string>TMADC2_CH7</string>
+                    <string>TMADC2_CH8</string>
+                    <string>TMADC2_CH9</string>
+                    <string>TMADC2_CH10</string>
+                    <string>TMADC2_CH11</string>
+                    <string>TMADC2_CH12</string>
+                    <string>TMADC2_CH13</string>
+                    <string>TMADC2_CH14</string>
+                    <string>TMADC2_CH15</string>
+                    <string>TMADC3_CH0</string>
+                    <string>TMADC3_CH1</string>
+                    <string>TMADC3_CH2</string>
+                    <string>TMADC3_CH3</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Adc Channel Id</Label>
+                  <Description>ADC channel ID.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelResolution</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>uint8 · bits</Meta>
+                  <EnumLiterals/>
+                  <Unit>bits</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Resolution</Label>
+                  <Description>Resolution of this channel in bits.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampTime</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Samp Time</Label>
+                  <Description>Sample time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelConvTime</Name>
+                  <Kind>1</Kind>
+                  <Value>20</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Conv Time</Label>
+                  <Description>Conversion time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelHighLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>4095</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel High Limit</Label>
+                  <Description>Upper watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelLowLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel Low Limit</Label>
+                  <Description>Lower watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>InterruptEnable</Name>
+                  <Kind>0</Kind>
+                  <Value>False</Value>
+                  <Meta>boolean</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Interrupt Enable</Label>
+                  <Description>Enable end-of-conversion interrupt for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRangeSelect</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_RANGE_ALWAYS</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_RANGE_ALWAYS</string>
+                    <string>ADC_RANGE_BETWEEN</string>
+                    <string>ADC_RANGE_NOT_BETWEEN</string>
+                    <string>ADC_RANGE_ABOVE_HIGH</string>
+                    <string>ADC_RANGE_BELOW_LOW</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Channel Range Select</Label>
+                  <Description>Limit-check range for this channel's result: which side of the low/high watchdog limits a conversion result must fall in to be reported (ADC_RANGE_ALWAYS = no limit check).</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsHigh</Name>
+                  <Kind>2</Kind>
+                  <Value>5</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts High</Label>
+                  <Description>High reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsLow</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts Low</Label>
+                  <Description>Low reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampleTimeNs</Name>
+                  <Kind>2</Kind>
+                  <Value>100</Value>
+                  <Meta>float · ns</Meta>
+                  <EnumLiterals/>
+                  <Unit>ns</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Sample Time Ns</Label>
+                  <Description>Sampling time of this channel in ns (CH.STC.ST). The TMADC samples in 12.5 ns steps, at least 3 of them; iLLD rounds a value in between up. Longer for a high-impedance source.</Description>
+                  <Min>37.5</Min>
+                </ParamDto>
+              </Params>
+              <Refs/>
+              <Subs/>
+            </ContainerDto>
+            <ContainerDto>
+              <ShortName>AdcChannel_TMADC0_CH1</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcChannel</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>TMADC0_CH1</Badge>
+              <LowerMult>0</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:adc</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>AdcChannelId</Name>
+                  <Kind>1</Kind>
+                  <Value>1</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals>
+                    <string>TMADC0_CH0</string>
+                    <string>TMADC0_CH1</string>
+                    <string>TMADC0_CH2</string>
+                    <string>TMADC0_CH3</string>
+                    <string>TMADC0_CH4</string>
+                    <string>TMADC0_CH5</string>
+                    <string>TMADC0_CH6</string>
+                    <string>TMADC0_CH7</string>
+                    <string>TMADC0_CH8</string>
+                    <string>TMADC0_CH9</string>
+                    <string>TMADC0_CH10</string>
+                    <string>TMADC0_CH11</string>
+                    <string>TMADC0_CH12</string>
+                    <string>TMADC0_CH13</string>
+                    <string>TMADC0_CH14</string>
+                    <string>TMADC0_CH15</string>
+                    <string>TMADC1_CH0</string>
+                    <string>TMADC1_CH1</string>
+                    <string>TMADC1_CH2</string>
+                    <string>TMADC1_CH3</string>
+                    <string>TMADC1_CH4</string>
+                    <string>TMADC1_CH5</string>
+                    <string>TMADC1_CH6</string>
+                    <string>TMADC1_CH7</string>
+                    <string>TMADC1_CH8</string>
+                    <string>TMADC1_CH9</string>
+                    <string>TMADC1_CH10</string>
+                    <string>TMADC1_CH11</string>
+                    <string>TMADC1_CH12</string>
+                    <string>TMADC1_CH13</string>
+                    <string>TMADC1_CH14</string>
+                    <string>TMADC1_CH15</string>
+                    <string>TMADC2_CH0</string>
+                    <string>TMADC2_CH1</string>
+                    <string>TMADC2_CH2</string>
+                    <string>TMADC2_CH3</string>
+                    <string>TMADC2_CH4</string>
+                    <string>TMADC2_CH5</string>
+                    <string>TMADC2_CH6</string>
+                    <string>TMADC2_CH7</string>
+                    <string>TMADC2_CH8</string>
+                    <string>TMADC2_CH9</string>
+                    <string>TMADC2_CH10</string>
+                    <string>TMADC2_CH11</string>
+                    <string>TMADC2_CH12</string>
+                    <string>TMADC2_CH13</string>
+                    <string>TMADC2_CH14</string>
+                    <string>TMADC2_CH15</string>
+                    <string>TMADC3_CH0</string>
+                    <string>TMADC3_CH1</string>
+                    <string>TMADC3_CH2</string>
+                    <string>TMADC3_CH3</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Adc Channel Id</Label>
+                  <Description>ADC channel ID.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelResolution</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>uint8 · bits</Meta>
+                  <EnumLiterals/>
+                  <Unit>bits</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Resolution</Label>
+                  <Description>Resolution of this channel in bits.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampTime</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Samp Time</Label>
+                  <Description>Sample time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelConvTime</Name>
+                  <Kind>1</Kind>
+                  <Value>20</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Conv Time</Label>
+                  <Description>Conversion time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelHighLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>4095</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel High Limit</Label>
+                  <Description>Upper watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelLowLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel Low Limit</Label>
+                  <Description>Lower watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>InterruptEnable</Name>
+                  <Kind>0</Kind>
+                  <Value>False</Value>
+                  <Meta>boolean</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Interrupt Enable</Label>
+                  <Description>Enable end-of-conversion interrupt for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRangeSelect</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_RANGE_ALWAYS</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_RANGE_ALWAYS</string>
+                    <string>ADC_RANGE_BETWEEN</string>
+                    <string>ADC_RANGE_NOT_BETWEEN</string>
+                    <string>ADC_RANGE_ABOVE_HIGH</string>
+                    <string>ADC_RANGE_BELOW_LOW</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Channel Range Select</Label>
+                  <Description>Limit-check range for this channel's result: which side of the low/high watchdog limits a conversion result must fall in to be reported (ADC_RANGE_ALWAYS = no limit check).</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsHigh</Name>
+                  <Kind>2</Kind>
+                  <Value>5</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts High</Label>
+                  <Description>High reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsLow</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts Low</Label>
+                  <Description>Low reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampleTimeNs</Name>
+                  <Kind>2</Kind>
+                  <Value>100</Value>
+                  <Meta>float · ns</Meta>
+                  <EnumLiterals/>
+                  <Unit>ns</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Sample Time Ns</Label>
+                  <Description>Sampling time of this channel in ns (CH.STC.ST). The TMADC samples in 12.5 ns steps, at least 3 of them; iLLD rounds a value in between up. Longer for a high-impedance source.</Description>
+                  <Min>37.5</Min>
+                </ParamDto>
+              </Params>
+              <Refs/>
+              <Subs/>
+            </ContainerDto>
+            <ContainerDto>
+              <ShortName>AdcChannel_TMADC0_CH2</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcChannel</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>TMADC0_CH2</Badge>
+              <LowerMult>0</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:adc</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>AdcChannelId</Name>
+                  <Kind>1</Kind>
+                  <Value>2</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals>
+                    <string>TMADC0_CH0</string>
+                    <string>TMADC0_CH1</string>
+                    <string>TMADC0_CH2</string>
+                    <string>TMADC0_CH3</string>
+                    <string>TMADC0_CH4</string>
+                    <string>TMADC0_CH5</string>
+                    <string>TMADC0_CH6</string>
+                    <string>TMADC0_CH7</string>
+                    <string>TMADC0_CH8</string>
+                    <string>TMADC0_CH9</string>
+                    <string>TMADC0_CH10</string>
+                    <string>TMADC0_CH11</string>
+                    <string>TMADC0_CH12</string>
+                    <string>TMADC0_CH13</string>
+                    <string>TMADC0_CH14</string>
+                    <string>TMADC0_CH15</string>
+                    <string>TMADC1_CH0</string>
+                    <string>TMADC1_CH1</string>
+                    <string>TMADC1_CH2</string>
+                    <string>TMADC1_CH3</string>
+                    <string>TMADC1_CH4</string>
+                    <string>TMADC1_CH5</string>
+                    <string>TMADC1_CH6</string>
+                    <string>TMADC1_CH7</string>
+                    <string>TMADC1_CH8</string>
+                    <string>TMADC1_CH9</string>
+                    <string>TMADC1_CH10</string>
+                    <string>TMADC1_CH11</string>
+                    <string>TMADC1_CH12</string>
+                    <string>TMADC1_CH13</string>
+                    <string>TMADC1_CH14</string>
+                    <string>TMADC1_CH15</string>
+                    <string>TMADC2_CH0</string>
+                    <string>TMADC2_CH1</string>
+                    <string>TMADC2_CH2</string>
+                    <string>TMADC2_CH3</string>
+                    <string>TMADC2_CH4</string>
+                    <string>TMADC2_CH5</string>
+                    <string>TMADC2_CH6</string>
+                    <string>TMADC2_CH7</string>
+                    <string>TMADC2_CH8</string>
+                    <string>TMADC2_CH9</string>
+                    <string>TMADC2_CH10</string>
+                    <string>TMADC2_CH11</string>
+                    <string>TMADC2_CH12</string>
+                    <string>TMADC2_CH13</string>
+                    <string>TMADC2_CH14</string>
+                    <string>TMADC2_CH15</string>
+                    <string>TMADC3_CH0</string>
+                    <string>TMADC3_CH1</string>
+                    <string>TMADC3_CH2</string>
+                    <string>TMADC3_CH3</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Adc Channel Id</Label>
+                  <Description>ADC channel ID.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelResolution</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>uint8 · bits</Meta>
+                  <EnumLiterals/>
+                  <Unit>bits</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Resolution</Label>
+                  <Description>Resolution of this channel in bits.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampTime</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Samp Time</Label>
+                  <Description>Sample time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelConvTime</Name>
+                  <Kind>1</Kind>
+                  <Value>20</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Conv Time</Label>
+                  <Description>Conversion time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelHighLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>4095</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel High Limit</Label>
+                  <Description>Upper watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelLowLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel Low Limit</Label>
+                  <Description>Lower watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>InterruptEnable</Name>
+                  <Kind>0</Kind>
+                  <Value>False</Value>
+                  <Meta>boolean</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Interrupt Enable</Label>
+                  <Description>Enable end-of-conversion interrupt for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRangeSelect</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_RANGE_ALWAYS</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_RANGE_ALWAYS</string>
+                    <string>ADC_RANGE_BETWEEN</string>
+                    <string>ADC_RANGE_NOT_BETWEEN</string>
+                    <string>ADC_RANGE_ABOVE_HIGH</string>
+                    <string>ADC_RANGE_BELOW_LOW</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Channel Range Select</Label>
+                  <Description>Limit-check range for this channel's result: which side of the low/high watchdog limits a conversion result must fall in to be reported (ADC_RANGE_ALWAYS = no limit check).</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsHigh</Name>
+                  <Kind>2</Kind>
+                  <Value>5</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts High</Label>
+                  <Description>High reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsLow</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts Low</Label>
+                  <Description>Low reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampleTimeNs</Name>
+                  <Kind>2</Kind>
+                  <Value>100</Value>
+                  <Meta>float · ns</Meta>
+                  <EnumLiterals/>
+                  <Unit>ns</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Sample Time Ns</Label>
+                  <Description>Sampling time of this channel in ns (CH.STC.ST). The TMADC samples in 12.5 ns steps, at least 3 of them; iLLD rounds a value in between up. Longer for a high-impedance source.</Description>
+                  <Min>37.5</Min>
+                </ParamDto>
+              </Params>
+              <Refs/>
+              <Subs/>
+            </ContainerDto>
+            <ContainerDto>
+              <ShortName>AdcChannel_TMADC0_CH3</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcChannel</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>TMADC0_CH3</Badge>
+              <LowerMult>0</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:adc</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>AdcChannelId</Name>
+                  <Kind>1</Kind>
+                  <Value>3</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals>
+                    <string>TMADC0_CH0</string>
+                    <string>TMADC0_CH1</string>
+                    <string>TMADC0_CH2</string>
+                    <string>TMADC0_CH3</string>
+                    <string>TMADC0_CH4</string>
+                    <string>TMADC0_CH5</string>
+                    <string>TMADC0_CH6</string>
+                    <string>TMADC0_CH7</string>
+                    <string>TMADC0_CH8</string>
+                    <string>TMADC0_CH9</string>
+                    <string>TMADC0_CH10</string>
+                    <string>TMADC0_CH11</string>
+                    <string>TMADC0_CH12</string>
+                    <string>TMADC0_CH13</string>
+                    <string>TMADC0_CH14</string>
+                    <string>TMADC0_CH15</string>
+                    <string>TMADC1_CH0</string>
+                    <string>TMADC1_CH1</string>
+                    <string>TMADC1_CH2</string>
+                    <string>TMADC1_CH3</string>
+                    <string>TMADC1_CH4</string>
+                    <string>TMADC1_CH5</string>
+                    <string>TMADC1_CH6</string>
+                    <string>TMADC1_CH7</string>
+                    <string>TMADC1_CH8</string>
+                    <string>TMADC1_CH9</string>
+                    <string>TMADC1_CH10</string>
+                    <string>TMADC1_CH11</string>
+                    <string>TMADC1_CH12</string>
+                    <string>TMADC1_CH13</string>
+                    <string>TMADC1_CH14</string>
+                    <string>TMADC1_CH15</string>
+                    <string>TMADC2_CH0</string>
+                    <string>TMADC2_CH1</string>
+                    <string>TMADC2_CH2</string>
+                    <string>TMADC2_CH3</string>
+                    <string>TMADC2_CH4</string>
+                    <string>TMADC2_CH5</string>
+                    <string>TMADC2_CH6</string>
+                    <string>TMADC2_CH7</string>
+                    <string>TMADC2_CH8</string>
+                    <string>TMADC2_CH9</string>
+                    <string>TMADC2_CH10</string>
+                    <string>TMADC2_CH11</string>
+                    <string>TMADC2_CH12</string>
+                    <string>TMADC2_CH13</string>
+                    <string>TMADC2_CH14</string>
+                    <string>TMADC2_CH15</string>
+                    <string>TMADC3_CH0</string>
+                    <string>TMADC3_CH1</string>
+                    <string>TMADC3_CH2</string>
+                    <string>TMADC3_CH3</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Adc Channel Id</Label>
+                  <Description>ADC channel ID.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelResolution</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>uint8 · bits</Meta>
+                  <EnumLiterals/>
+                  <Unit>bits</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Resolution</Label>
+                  <Description>Resolution of this channel in bits.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampTime</Name>
+                  <Kind>1</Kind>
+                  <Value>12</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Samp Time</Label>
+                  <Description>Sample time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelConvTime</Name>
+                  <Kind>1</Kind>
+                  <Value>20</Value>
+                  <Meta>cycles</Meta>
+                  <EnumLiterals/>
+                  <Unit>cycles</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Conv Time</Label>
+                  <Description>Conversion time in ADC clock cycles.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelHighLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>4095</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel High Limit</Label>
+                  <Description>Upper watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelLowLimit</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Channel Low Limit</Label>
+                  <Description>Lower watchdog/range limit for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>InterruptEnable</Name>
+                  <Kind>0</Kind>
+                  <Value>False</Value>
+                  <Meta>boolean</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Interrupt Enable</Label>
+                  <Description>Enable end-of-conversion interrupt for this channel.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRangeSelect</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_RANGE_ALWAYS</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_RANGE_ALWAYS</string>
+                    <string>ADC_RANGE_BETWEEN</string>
+                    <string>ADC_RANGE_NOT_BETWEEN</string>
+                    <string>ADC_RANGE_ABOVE_HIGH</string>
+                    <string>ADC_RANGE_BELOW_LOW</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Channel Range Select</Label>
+                  <Description>Limit-check range for this channel's result: which side of the low/high watchdog limits a conversion result must fall in to be reported (ADC_RANGE_ALWAYS = no limit check).</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsHigh</Name>
+                  <Kind>2</Kind>
+                  <Value>5</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts High</Label>
+                  <Description>High reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelRefVoltsLow</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float · V</Meta>
+                  <EnumLiterals/>
+                  <Unit>V</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Ref Volts Low</Label>
+                  <Description>Low reference voltage.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcChannelSampleTimeNs</Name>
+                  <Kind>2</Kind>
+                  <Value>100</Value>
+                  <Meta>float · ns</Meta>
+                  <EnumLiterals/>
+                  <Unit>ns</Unit>
+                  <Required>false</Required>
+                  <Label>Adc Channel Sample Time Ns</Label>
+                  <Description>Sampling time of this channel in ns (CH.STC.ST). The TMADC samples in 12.5 ns steps, at least 3 of them; iLLD rounds a value in between up. Longer for a high-impedance source.</Description>
+                  <Min>37.5</Min>
+                </ParamDto>
+              </Params>
+              <Refs/>
+              <Subs/>
+            </ContainerDto>
+            <ContainerDto>
+              <ShortName>AdcGroup_TMADC0</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcGroup</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>TMADC0</Badge>
+              <LowerMult>0</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:adc</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>AdcGroupId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals/>
+                  <Required>true</Required>
+                  <Label>Adc Group Id</Label>
+                  <Description>ADC group ID.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcGroupAccessMode</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_ACCESS_MODE_SINGLE</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_ACCESS_MODE_SINGLE</string>
+                    <string>ADC_ACCESS_MODE_STREAMING</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Group Access Mode</Label>
+                  <Description>Result buffer access mode.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcGroupConversionMode</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_CONV_MODE_ONESHOT</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_CONV_MODE_ONESHOT</string>
+                    <string>ADC_CONV_MODE_CONTINUOUS</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Group Conversion Mode</Label>
+                  <Description>Conversion mode.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcGroupTriggSrc</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_TRIGG_SRC_SW</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_TRIGG_SRC_SW</string>
+                    <string>ADC_TRIGG_SRC_HW</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Group Trigg Src</Label>
+                  <Description>Trigger source for this group.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcHwTrigSignal</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_HW_TRIG_RISING_EDGE</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_HW_TRIG_RISING_EDGE</string>
+                    <string>ADC_HW_TRIG_FALLING_EDGE</string>
+                    <string>ADC_HW_TRIG_BOTH_EDGES</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Hw Trig Signal</Label>
+                  <Description>Active edge of the hardware trigger (used when AdcGroupTriggSrc = HW).</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcHwTrigTimer</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint32</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Hw Trig Timer</Label>
+                  <Description>Hardware trigger timer/PDB delay.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcGroupDefinition</Name>
+                  <Kind>5</Kind>
+                  <Value>AdcChannel_TMADC0_CH0,AdcChannel_TMADC0_CH1,AdcChannel_TMADC0_CH2,AdcChannel_TMADC0_CH3,AdcChannel_TMADC0_CH4,AdcChannel_TMADC0_CH5,AdcChannel_TMADC0_CH6,AdcChannel_TMADC0_CH7,AdcChannel_TMADC0_CH8,AdcChannel_TMADC0_CH9,AdcChannel_TMADC0_CH10,AdcChannel_TMADC0_CH11,AdcChannel_TMADC0_CH12,AdcChannel_TMADC0_CH13,AdcChannel_TMADC0_CH14,AdcChannel_TMADC0_CH15</Value>
+                  <Meta>string</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Group Definition</Label>
+                  <Description>Ordered list of channels assigned to this group.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcGroupDefinitionCount</Name>
+                  <Kind>1</Kind>
+                  <Value>16</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Group Definition Count</Label>
+                  <Description>Number of channels listed in AdcGroupDefinition. Maintained automatically from that list — edit the list, not this count.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcNotification</Name>
+                  <Kind>6</Kind>
+                  <Value>NULL</Value>
+                  <Meta>function</Meta>
+                  <EnumLiterals/>
+                  <Required>false</Required>
+                  <Label>Adc Notification</Label>
+                  <Description>Group conversion-complete notification callback (valid C identifier or NULL).</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>AdcStreamingBufferMode</Name>
+                  <Kind>4</Kind>
+                  <Value>ADC_STREAM_BUFFER_LINEAR</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals>
+                    <string>ADC_STREAM_BUFFER_LINEAR</string>
+                    <string>ADC_STREAM_BUFFER_CIRCULAR</string>
+                  </EnumLiterals>
+                  <Required>false</Required>
+                  <Label>Adc Streaming Buffer Mode</Label>
+                  <Description>Streaming buffer wrap mode (used when AccessMode = STREAMING).</Description>
+                </ParamDto>
+              </Params>
+              <Refs/>
+              <Subs/>
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>AdcPublishedInformation</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>MaximumChannels</Name>
+          <Kind>1</Kind>
+          <Value>16</Value>
+          <Meta>uint8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Maximum Channels</Label>
+          <Description>Maximum number of channels supported by the hardware.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>MaximumGroups</Name>
+          <Kind>1</Kind>
+          <Value>8</Value>
+          <Meta>uint8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Maximum Groups</Label>
+          <Description>Maximum number of groups supported by the hardware.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SupportedResolutions</Name>
+          <Kind>5</Kind>
+          <Value>8, 10, 12</Value>
+          <Meta>string</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Supported Resolutions</Label>
+          <Description>Conversion resolutions (bits) supported by the hardware.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>HardwareTriggerSupport</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Hardware Trigger Support</Label>
+          <Description>Whether the hardware supports hardware-triggered conversions.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcChannelValueSigned</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Channel Value Signed</Label>
+          <Description>Results are signed (Adc_PublishedInformation.AdcChannelValueSigned).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcGroupFirstChannelFixed</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Adc Group First Channel Fixed</Label>
+          <Description>The first channel of a group is fixed (Adc_PublishedInformation.AdcGroupFirstChannelFixed).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>AdcMaxChannelResolution</Name>
+          <Kind>1</Kind>
+          <Value>12</Value>
+          <Meta>uint8 · bits</Meta>
+          <EnumLiterals/>
+          <Unit>bits</Unit>
+          <Required>false</Required>
+          <Label>Adc Max Channel Resolution</Label>
+          <Description>Highest channel resolution in bits (Adc_PublishedInformation.AdcMaxChannelResolution). 12 on S32K1xx.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

@@ -1,0 +1,491 @@
+{
+  "Name": "Vehicle_Tracking___Telematics_Control_Unit__TCU_",
+  "Variant": "PostBuild",
+  "Target": "S32K344",
+  "SchemaVersion": "AUTOSAR_00046",
+  "Description": "Vehicle Tracking / Telematics Control Unit (TCU)",
+  "GenFolder": "D:\\AI ECU\\projects\\f9a6e924-a00a-43c7-86f2-ce8232e26d98\\generated\\src\\bsw",
+  "WorkspacePath": "D:\\AI ECU\\KStack",
+  "InputFolder": "D:\\AI ECU\\KStack\\Input",
+  "ConfigFolder": "D:\\AI ECU\\KStack\\Config",
+  "EcuNodeName": "Vehicle_Tracking___Telematics_Control_Unit__TCU_",
+  "DeviceVendor": "NXP",
+  "DeviceFamily": "S32K3xx",
+  "DevicePartNumber": "S32K344",
+  "DevicePackage": "",
+  "NetworkChannels": {
+    "BI_ABSx25_J1939_Dev_v10": "CAN1"
+  },
+  "InputFiles": [
+    {
+      "Path": "D:\\AI ECU\\KStack\\Input\\BI_ABSx25_J1939_Dev_v10.dbc",
+      "Kind": "Comm",
+      "Format": ".dbc",
+      "Channel": "CAN1",
+      "NetworkName": "BI_ABSx25_J1939_Dev_v10",
+      "Node": "Vehicle_Tracking___Telematics_Control_Unit__TCU_",
+      "Status": "pending",
+      "Hash": "9C16A53CEFD817EB30B0FC8783889D247B6A823F75B35BACA34CE2193DB9BD25"
+    }
+  ],
+  "ModuleRefs": [
+    {
+      "ShortName": "Os",
+      "File": "Config/Os.xml"
+    },
+    {
+      "ShortName": "EcuM",
+      "File": "Config/EcuM.xml"
+    },
+    {
+      "ShortName": "BswM",
+      "File": "Config/BswM.xml"
+    },
+    {
+      "ShortName": "Com",
+      "File": "Config/Com.xml"
+    },
+    {
+      "ShortName": "PduR",
+      "File": "Config/PduR.xml"
+    },
+    {
+      "ShortName": "CanIf",
+      "File": "Config/CanIf.xml"
+    },
+    {
+      "ShortName": "CanTp",
+      "File": "Config/CanTp.xml"
+    },
+    {
+      "ShortName": "Dcm",
+      "File": "Config/Dcm.xml"
+    },
+    {
+      "ShortName": "Dem",
+      "File": "Config/Dem.xml"
+    },
+    {
+      "ShortName": "NvM",
+      "File": "Config/NvM.xml"
+    },
+    {
+      "ShortName": "Adc",
+      "File": "Config/Adc.xml"
+    },
+    {
+      "ShortName": "Can",
+      "File": "Config/Can.xml"
+    },
+    {
+      "ShortName": "Dio",
+      "File": "Config/Dio.xml"
+    },
+    {
+      "ShortName": "Dma",
+      "File": "Config/Dma.xml"
+    },
+    {
+      "ShortName": "Eth",
+      "File": "Config/Eth.xml"
+    },
+    {
+      "ShortName": "Fee",
+      "File": "Config/Fee.xml"
+    },
+    {
+      "ShortName": "Fls",
+      "File": "Config/Fls.xml"
+    },
+    {
+      "ShortName": "Gpt",
+      "File": "Config/Gpt.xml"
+    },
+    {
+      "ShortName": "Hsm",
+      "File": "Config/Hsm.xml"
+    },
+    {
+      "ShortName": "Icu",
+      "File": "Config/Icu.xml"
+    },
+    {
+      "ShortName": "Lin",
+      "File": "Config/Lin.xml"
+    },
+    {
+      "ShortName": "Mcu",
+      "File": "Config/Mcu.xml"
+    },
+    {
+      "ShortName": "Port",
+      "File": "Config/Port.xml"
+    },
+    {
+      "ShortName": "Pwm",
+      "File": "Config/Pwm.xml"
+    },
+    {
+      "ShortName": "Spi",
+      "File": "Config/Spi.xml"
+    },
+    {
+      "ShortName": "Wdg",
+      "File": "Config/Wdg.xml"
+    }
+  ],
+  "Modules": [],
+  "Composition": {
+    "Name": "Vehicle_Tracking___Telematics_Control_Unit__TCU__Composition",
+    "DataTypes": [],
+    "Interfaces": [],
+    "Components": [
+      {
+        "Name": "PeriodicAndEventdrivenTrackingSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "PeriodicAndEventdrivenTrackingSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "PeriodicAndEventdrivenTracking_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "PeriodicAndEventdrivenTracking_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "PeriodicAndEventdrivenTracking_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "PeriodicAndEventdrivenTracking_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "PeriodicAndEventdrivenTracking_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "LowpowerAndBatterybackedOperationSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "LowpowerAndBatterybackedOperationSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "LowpowerAndBatterybackedOperation_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "LowpowerAndBatterybackedOperation_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "LowpowerAndBatterybackedOperation_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "LowpowerAndBatterybackedOperation_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "LowpowerAndBatterybackedOperation_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "TamperAndPowerlossReportingSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "TamperAndPowerlossReportingSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "TamperAndPowerlossReporting_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "TamperAndPowerlossReporting_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "TamperAndPowerlossReporting_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "TamperAndPowerlossReporting_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "TamperAndPowerlossReporting_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "RemoteConfigurationAndOTAUpdatesSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "RemoteConfigurationAndOTAUpdatesSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "RemoteConfigurationAndOTAUpdates_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "RemoteConfigurationAndOTAUpdates_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "RemoteConfigurationAndOTAUpdates_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "RemoteConfigurationAndOTAUpdates_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "RemoteConfigurationAndOTAUpdates_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "StoreandforwardTelemetrySwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "StoreandforwardTelemetrySwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "StoreandforwardTelemetry_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "StoreandforwardTelemetry_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "StoreandforwardTelemetry_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "StoreandforwardTelemetry_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "StoreandforwardTelemetry_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "GeofencingAndTripeventReportingSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "GeofencingAndTripeventReportingSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "GeofencingAndTripeventReporting_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "GeofencingAndTripeventReporting_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "GeofencingAndTripeventReporting_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "GeofencingAndTripeventReporting_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "GeofencingAndTripeventReporting_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "PositionAndTimeEstimationSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "PositionAndTimeEstimationSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "PositionAndTimeEstimation_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "PositionAndTimeEstimation_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "PositionAndTimeEstimation_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "PositionAndTimeEstimation_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "PositionAndTimeEstimation_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "AdaptiveReportingControlSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "AdaptiveReportingControlSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "AdaptiveReportingControl_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "AdaptiveReportingControl_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "AdaptiveReportingControl_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "AdaptiveReportingControl_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "AdaptiveReportingControl_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      }
+    ],
+    "Connectors": [],
+    "NetworkSignals": []
+  }
+}

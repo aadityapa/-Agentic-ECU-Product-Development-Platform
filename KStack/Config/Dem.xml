@@ -1,0 +1,374 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Dem</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Dem</DefinitionRef>
+  <Layer>Diagnostics</Layer>
+  <Status>1</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>DemConfigSet</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Dem/DemConfigSet</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Dem Config Set</Label>
+      <Description>Variant-specific configuration of the AUTOSAR DEM</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>DemEventParameter</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Dem Event Parameter</Label>
+          <Description>Configuration of one monitored diagnostic event.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>DemEventId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..65535</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Dem Event Id</Label>
+              <Description>Unique identifier for this diagnostic event. Used by BSW monitors to call Dem_SetEventStatus(DemEventId, ...).</Description>
+              <Min>0</Min>
+              <Max>65535</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>DemEventAvailable</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Dem Event Available</Label>
+              <Description>Indicates if this event is monitored and reported. False: event and its DTC are not reported even if Dem_SetEventStatus called. True: event is active.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>DemDebounceAlgorithmClass_Choice</Name>
+              <Kind>4</Kind>
+              <Value>Counter</Value>
+              <Meta>enum · Counter / TimeBased</Meta>
+              <EnumLiterals>
+                <string>Counter</string>
+                <string>TimeBased</string>
+              </EnumLiterals>
+              <Required>true</Required>
+              <Label>Dem Debounce Algorithm Class Choice</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>DemEnableConditionCallbackRef</Name>
+              <Kind>6</Kind>
+              <Value>NULL</Value>
+              <Meta>function</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Dem Enable Condition Callback Ref</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CallbackEventStatusChangedFuncRef</Name>
+              <Kind>6</Kind>
+              <Value>NULL</Value>
+              <Meta>function</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Callback Event Status Changed Func Ref</Label>
+              <Description>K-Stack user-defined XML attribute. Specifies the callback function name invoked when this event's DTC status byte changes (confirmed/unconfirmed/test-failed transitions). Not present as a separate AUTOSAR SWS attribute on DemEventParameter. The AUTOSAR SWS provides DemCallbackEventStatusChanged (ECUC_Dem_00166) as a child container; K-Stack collapses it into a flat XML attribute. Cross-referenced from AUTOSAR_SWS_COM ComNotification (ECUC_Com_00498) pattern for event notification callbacks.</Description>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>DemDTCRef</Name>
+              <Dest>DemDTC</Dest>
+              <Target />
+              <Label>Dem DTC Ref</Label>
+              <Description>Reference to the DemDTC container defining the DTC code associated with this event. 1:1 mapping in this configuration (one event per DTC).</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+            <RefDto>
+              <Name>DemDebounceAlgorithmClass</Name>
+              <Dest>DemDebounceAlgorithmClass</Dest>
+              <Target />
+              <Label>Dem Debounce Algorithm Class</Label>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+            <RefDto>
+              <Name>DemExtendedDataClassRef</Name>
+              <Dest>DemExtendedDataClass</Dest>
+              <Target />
+              <Label>Dem Extended Data Class Ref</Label>
+              <Description>Reference to the DemExtendedDataClass to be stored when this event is confirmed. Class 0=general WSS/MV faults; Class 1=battery faults; Class 2=communication/internal faults.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+            <RefDto>
+              <Name>DemOperationCycleRef</Name>
+              <Dest>DemOperationCycle</Dest>
+              <Target />
+              <Label>Dem Operation Cycle Ref</Label>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+          </Refs>
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>DemGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Dem/DemGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Dem General</Label>
+      <Description>General configuration parameters of the DEM</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>DemAgingRequiresNotFailedCycle</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Aging Requires Not Failed Cycle</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemAgingRequiresTestedCycle</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Aging Requires Tested Cycle</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemAvailabilitySupport</Name>
+          <Kind>4</Kind>
+          <Value>DEM_EVENT_AVAILABILITY</Value>
+          <Meta>enum · DEM_EVENT_AVAILABILITY / DEM_NO_AVAILABILITY</Meta>
+          <EnumLiterals>
+            <string>DEM_EVENT_AVAILABILITY</string>
+            <string>DEM_NO_AVAILABILITY</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Dem Availability Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemBswErrorBufferSize</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Bsw Error Buffer Size</Label>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemClearDTCBehavior</Name>
+          <Kind>4</Kind>
+          <Value>DEM_CLRRESP_NONVOLATILE_FINISH</Value>
+          <Meta>enum · DEM_CLRRESP_NONVOLATILE_FINISH / DEM_CLRRESP_NONVOLATILE_TRIGGERED / DEM_CLRRESP_VOLATILE</Meta>
+          <EnumLiterals>
+            <string>DEM_CLRRESP_NONVOLATILE_FINISH</string>
+            <string>DEM_CLRRESP_NONVOLATILE_TRIGGERED</string>
+            <string>DEM_CLRRESP_VOLATILE</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Dem Clear DTC Behavior</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemClearDTCLimitation</Name>
+          <Kind>4</Kind>
+          <Value>DEM_ALL_SUPPORTED_DTCS</Value>
+          <Meta>enum · DEM_ALL_SUPPORTED_DTCS / DEM_ONLY_CLEAR_ALL_DTCS</Meta>
+          <EnumLiterals>
+            <string>DEM_ALL_SUPPORTED_DTCS</string>
+            <string>DEM_ONLY_CLEAR_ALL_DTCS</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Dem Clear DTC Limitation</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemDataElementDefaultEndianness</Name>
+          <Kind>4</Kind>
+          <Value>BIG_ENDIAN</Value>
+          <Meta>enum · BIG_ENDIAN / LITTLE_ENDIAN</Meta>
+          <EnumLiterals>
+            <string>BIG_ENDIAN</string>
+            <string>LITTLE_ENDIAN</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Dem Data Element Default Endianness</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemDebounceCounterBasedSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Debounce Counter Based Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemDebounceTimeBasedSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Debounce Time Based Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Dem Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemEventCombinationSupport</Name>
+          <Kind>4</Kind>
+          <Value>DEM_EVCOMB_DISABLED</Value>
+          <Meta>enum · DEM_EVCOMB_DISABLED / DEM_EVCOMB_ONRETRIEVAL / DEM_EVCOMB_ONSTORAGE</Meta>
+          <EnumLiterals>
+            <string>DEM_EVCOMB_DISABLED</string>
+            <string>DEM_EVCOMB_ONRETRIEVAL</string>
+            <string>DEM_EVCOMB_ONSTORAGE</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Dem Event Combination Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemGeneralCallbackMonitorStatusChangedFnc</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem General Callback Monitor Status Changed Fnc</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemMaxNumberEventEntryEventBuffer</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Max Number Event Entry Event Buffer</Label>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemMaxNumberPrestoredFF</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Max Number Prestored FF</Label>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemOBDSupport</Name>
+          <Kind>4</Kind>
+          <Value>DEM_OBD_NO_OBD_SUPPORT</Value>
+          <Meta>enum · DEM_OBD_NO_OBD_SUPPORT / DEM_OBD_DEP_SEC_ECU / DEM_OBD_PRIMARY_ECU</Meta>
+          <EnumLiterals>
+            <string>DEM_OBD_NO_OBD_SUPPORT</string>
+            <string>DEM_OBD_DEP_SEC_ECU</string>
+            <string>DEM_OBD_PRIMARY_ECU</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Dem OBD Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemResetConfirmedBitOnOverflow</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Reset Confirmed Bit On Overflow</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemStatusBitHandlingTestFailedSinceLastClear</Name>
+          <Kind>4</Kind>
+          <Value>DEM_STATUS_BIT_AGING_AND_DISPLACEMENT</Value>
+          <Meta>enum · DEM_STATUS_BIT_AGING_AND_DISPLACEMENT / DEM_STATUS_BIT_TESTRESULT</Meta>
+          <EnumLiterals>
+            <string>DEM_STATUS_BIT_AGING_AND_DISPLACEMENT</string>
+            <string>DEM_STATUS_BIT_TESTRESULT</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Dem Status Bit Handling Test Failed Since Last Clear</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemStatusBitStorageTestFailed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Status Bit Storage Test Failed</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemSuppressionSupport</Name>
+          <Kind>4</Kind>
+          <Value>DEM_DTC_SUPPRESSION</Value>
+          <Meta>enum · DEM_DTC_SUPPRESSION / DEM_NO_SUPPRESSION</Meta>
+          <EnumLiterals>
+            <string>DEM_DTC_SUPPRESSION</string>
+            <string>DEM_NO_SUPPRESSION</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Dem Suppression Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemTaskTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Unit>ms</Unit>
+          <Required>true</Required>
+          <Label>Dem Task Time</Label>
+          <Min>0</Min>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemTriggerFiMReports</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Trigger Fi M Reports</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DemVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dem Version Info Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

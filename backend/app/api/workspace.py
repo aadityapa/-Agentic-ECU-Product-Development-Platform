@@ -1,0 +1,216 @@
+"""Project folder, tool choice, DBC inputs and K-Stack hand-over endpoints."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from pydantic import BaseModel
+
+from app.models.applications import ApplicationSave, ApplicationSet
+
+from app.models.workspace import (
+    BrowseRequest, BrowseResult, CreateWorkspaceRequest, DomainSuggestRequest,
+    DomainSuggestResult, OpenToolRequest, OpenToolResult, PathCheck, PathCheckRequest,
+    PortPinPlan, ProjectWorkspace, SetToolsRequest, WorkspaceOptions,
+)
+from app.services.domain_suggest import suggest_domains
+from app.services.workspace_service import WorkspaceError, WorkspaceService
+from app.store.file_store import ProjectNotFound
+
+router = APIRouter(prefix="/api", tags=["workspace"])
+
+
+def get_service() -> WorkspaceService:
+    return WorkspaceService()
+
+
+_LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"}
+
+
+def is_remote(request: Request) -> bool:
+    """True when the browser is on another computer of the network. The
+    frontend server forwards the browser's address in X-Forwarded-For."""
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if fwd:
+        return fwd not in _LOOPBACK
+    host = request.client.host if request.client else ""
+    return bool(host) and host not in _LOOPBACK and host != "testclient"
+
+
+@router.get("/workspace/options", response_model=WorkspaceOptions)
+def options(request: Request, refresh: bool = False, svc: WorkspaceService = Depends(get_service)):
+    opts = svc.options(refresh)
+    # the folder dialog opens on the computer that runs the app, so it is only
+    # offered to a browser on that computer
+    return opts.model_copy(update={"canBrowse": False}) if is_remote(request) else opts
+
+
+@router.post("/workspace/browse", response_model=BrowseResult)
+def browse(body: BrowseRequest, request: Request, svc: WorkspaceService = Depends(get_service)):
+    if is_remote(request):
+        return BrowseResult(supported=False, message="The folder dialog only opens on the computer that "
+                                                     "runs the app. Type the path on that computer instead.")
+    return svc.browse(body.initial, body.title)
+
+
+@router.post("/workspace/check", response_model=PathCheck)
+def check(body: PathCheckRequest, svc: WorkspaceService = Depends(get_service)):
+    return svc.check(body.location, body.name)
+
+
+@router.post("/ecu-catalog/suggest-domain", response_model=DomainSuggestResult)
+def suggest_domain(body: DomainSuggestRequest, ai: bool = False,
+                   svc: WorkspaceService = Depends(get_service)):
+    return suggest_domains(body.name, svc.selections.catalog(), use_ai=ai)
+
+
+@router.get("/ide/knowledge")
+def ide_knowledge_get():
+    """What was read from the installed S32 Design Studio."""
+    from app.services import ide_knowledge
+
+    prof = ide_knowledge.load()
+    return {"scanned": prof is not None, "summary": ide_knowledge.knowledge_text(), "profile": prof}
+
+
+@router.post("/ide/scan")
+def ide_scan(svc: WorkspaceService = Depends(get_service)):
+    """Read the S32 Design Studio installation again (takes up to a few minutes)."""
+    from app.services import ide_knowledge
+
+    exe = next((p.path for p in svc.options(True).platforms if p.id == "s32ds" and p.found), "")
+    if not exe:
+        raise HTTPException(status_code=404, detail="S32 Design Studio was not found on this computer.")
+    prof = ide_knowledge.scan_and_save(exe)
+    return {"scanned": True, "summary": ide_knowledge.knowledge_text(), "profile": prof}
+
+
+def _run(fn):
+    try:
+        return fn()
+    except ProjectNotFound:
+        raise HTTPException(status_code=404, detail="Project not found")
+    except WorkspaceError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/projects/{project_id}/workspace", response_model=ProjectWorkspace | None)
+def get_workspace(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    return svc.get(project_id)
+
+
+class PeripheralSettingsBody(BaseModel):
+    values: dict[str, float | int | str] = {}
+    links: dict[str, dict[str, str]] = {}
+
+
+@router.get("/projects/{project_id}/peripheral-settings")
+def get_peripheral_settings(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """Tier-1 peripheral settings with the values in the K-Stack Config files."""
+    return _run(lambda: svc.peripheral_settings(project_id))
+
+
+@router.put("/projects/{project_id}/peripheral-settings")
+def put_peripheral_settings(project_id: str, body: PeripheralSettingsBody,
+                            svc: WorkspaceService = Depends(get_service)):
+    """Keep the engineer's values and write them into the K-Stack Config files."""
+    return _run(lambda: svc.save_peripheral_settings(project_id, body.values, body.links))
+
+
+# ---- application block diagram (applications with their inputs and outputs)
+def _apps(fn):
+    from app.services import app_blocks
+
+    try:
+        return fn(app_blocks)
+    except app_blocks.AppError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+def _hardware(svc: WorkspaceService, project_id: str):
+    sel = svc.selections.get(project_id)
+    return (sel.hardware if sel else None), (sel.ecuName if sel and hasattr(sel, "ecuName") else "")
+
+
+@router.get("/projects/{project_id}/applications", response_model=ApplicationSet)
+def get_applications(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    hw, ecu = _hardware(svc, project_id)
+    return _apps(lambda ab: ab.view(project_id, hw, svc.data_dir, ecu))
+
+
+@router.post("/projects/{project_id}/applications/rebuild", response_model=ApplicationSet)
+def rebuild_applications(project_id: str, ai: bool = False, svc: WorkspaceService = Depends(get_service)):
+    """Read the applications from the project's documents again (ai=true: let the AI read them)."""
+    hw, ecu = _hardware(svc, project_id)
+    return _apps(lambda ab: ab.rebuild(project_id, ai, hw, svc.data_dir, ecu))
+
+
+@router.put("/projects/{project_id}/applications", response_model=ApplicationSet)
+def put_applications(project_id: str, body: ApplicationSave, svc: WorkspaceService = Depends(get_service)):
+    hw, _ = _hardware(svc, project_id)
+    return _apps(lambda ab: ab.save(project_id, body.applications, hw, svc.data_dir))
+
+
+@router.post("/projects/{project_id}/workspace", response_model=ProjectWorkspace)
+def create_workspace(project_id: str, body: CreateWorkspaceRequest,
+                     svc: WorkspaceService = Depends(get_service)):
+    out = _run(lambda: svc.create(project_id, body))
+    try:                                    # every project folder gets its assistant file
+        from app.services import project_file
+
+        project_file.ensure(project_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+@router.post("/projects/{project_id}/workspace/tools", response_model=ProjectWorkspace)
+def set_tools(project_id: str, body: SetToolsRequest, svc: WorkspaceService = Depends(get_service)):
+    return _run(lambda: svc.set_tools(project_id, body.kstackExe, body.platformId, body.platformExe))
+
+
+@router.post("/projects/{project_id}/workspace/sync", response_model=ProjectWorkspace)
+def sync_inputs(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """Bring K-Stack's input files up to date with 01_User_Data and Input."""
+    return _run(lambda: svc.sync_inputs(project_id)[0])
+
+
+@router.post("/projects/{project_id}/workspace/generate-code", response_model=ProjectWorkspace)
+def generate_code(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """Sync the inputs, then run K-Stack's code generation (KSTACK_GENERATE_ARGS)."""
+    return _run(lambda: svc.generate_code(project_id))
+
+
+@router.post("/projects/{project_id}/workspace/generate", response_model=ProjectWorkspace)
+def generate(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    return _run(lambda: svc.generate(project_id))
+
+
+@router.get("/projects/{project_id}/workspace/pinmap", response_model=list[PortPinPlan])
+def pinmap(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    return svc.plan(project_id)
+
+
+@router.post("/projects/{project_id}/workspace/dbc", response_model=ProjectWorkspace)
+async def add_dbc(project_id: str, file: UploadFile = File(...), channel: str = Form(""),
+                  svc: WorkspaceService = Depends(get_service)):
+    data = await file.read()
+    return _run(lambda: svc.add_dbc(project_id, file.filename or "network.dbc", data, channel or None))
+
+
+@router.patch("/projects/{project_id}/workspace/dbc/{name}", response_model=ProjectWorkspace)
+def update_dbc(project_id: str, name: str, channel: str | None = None, node: str | None = None,
+               svc: WorkspaceService = Depends(get_service)):
+    return _run(lambda: svc.update_dbc(project_id, name, channel, node))
+
+
+@router.delete("/projects/{project_id}/workspace/dbc/{name}", response_model=ProjectWorkspace)
+def remove_dbc(project_id: str, name: str, svc: WorkspaceService = Depends(get_service)):
+    return _run(lambda: svc.remove_dbc(project_id, name))
+
+
+@router.post("/projects/{project_id}/workspace/open", response_model=OpenToolResult)
+def open_tool(project_id: str, body: OpenToolRequest, request: Request,
+              svc: WorkspaceService = Depends(get_service)):
+    out = _run(lambda: svc.open(project_id, body.target))
+    if is_remote(request) and out.ok:
+        out.message = (out.message + " It opened on the computer that runs the app, not on this one.").strip()
+    return out

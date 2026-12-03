@@ -1,0 +1,1714 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Spi</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Spi</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>SpiGeneral</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>SpiCancelApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Cancel Api</Label>
+          <Description>Enables the Spi_Cancel() API for aborting an ongoing sequence transmission.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Dev Error Detect</Label>
+          <Description>Enables development error detection and reporting to the Det for the SPI driver.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiHwStatusApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Hw Status Api</Label>
+          <Description>Enables the Spi_GetHWUnitStatus() API for querying the hardware unit status.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiInterruptibleSeqAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Interruptible Seq Allowed</Label>
+          <Description>Allows sequences to be interrupted by higher-priority jobs (requires LEVEL_2 delivery).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Version Info Api</Label>
+          <Description>Enables the Spi_GetVersionInfo() API.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiChannelBuffersAllowed</Name>
+          <Kind>4</Kind>
+          <Value>IB_EB</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>IB</string>
+            <string>EB</string>
+            <string>IB_EB</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Spi Channel Buffers Allowed</Label>
+          <Description>Buffer types the driver supports: internal (IB), external (EB), or both (IB_EB).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiLevelDelivered</Name>
+          <Kind>4</Kind>
+          <Value>LEVEL_2</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>LEVEL_0</string>
+            <string>LEVEL_1</string>
+            <string>LEVEL_2</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Spi Level Delivered</Label>
+          <Description>AUTOSAR SPI scalability level: LEVEL_0 (synchronous only), LEVEL_1 (asynchronous only), LEVEL_2 (both).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiS32kSyncTimeoutMs</Name>
+          <Kind>1</Kind>
+          <Value>100</Value>
+          <Meta>uint32 · ms</Meta>
+          <EnumLiterals/>
+          <Unit>ms</Unit>
+          <Required>false</Required>
+          <Label>Spi S32k Sync Timeout Ms</Label>
+          <Description>SPI_SYNC_TIMEOUT_MS: how long Spi_SyncTransmit waits for one job (LPSPI_DRV_MasterTransferBlocking).</Description>
+          <Min>1</Min>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiS32kDefaultAsyncMode</Name>
+          <Kind>4</Kind>
+          <Value>SPI_INTERRUPT_MODE</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>SPI_INTERRUPT_MODE</string>
+            <string>SPI_POLLING_MODE</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Spi S32k Default Async Mode</Label>
+          <Description>Asynchronous mode after Spi_Init. INTERRUPT: jobs complete in the LPSPI interrupt. POLLING: in Spi_MainFunction_Handling, which the scheduler must then call.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>SpiDriver</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>SpiMaxChannel</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>uint8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Max Channel</Label>
+          <Description>Maximum number of SPI channels — auto-maintained to equal the SpiChannel list count.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiMaxJob</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>uint16</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Max Job</Label>
+          <Description>Maximum number of SPI jobs — auto-maintained to equal the SpiJob list count.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>SpiMaxSequence</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>uint8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Spi Max Sequence</Label>
+          <Description>Maximum number of SPI sequences — auto-maintained to equal the SpiSequence list count.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs>
+        <ContainerDto>
+          <ShortName>SpiChannel_0</ShortName>
+          <DefinitionPath/>
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>SpiChannelId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Channel Id</Label>
+              <Description>SPI channel index within the driver's channel list (auto-assigned to the list position).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataWidth</Name>
+              <Kind>1</Kind>
+              <Value>8</Value>
+              <Meta>uint8 · bits</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Data Width</Label>
+              <Description>Width of a single data element in bits (1..32).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDefaultData</Name>
+              <Kind>3</Kind>
+              <Value>0x00</Value>
+              <Meta>uint32 · hex</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Default Data</Label>
+              <Description>Default data value transmitted when no explicit data is supplied for this channel.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTransferStart</Name>
+              <Kind>4</Kind>
+              <Value>MSB</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>MSB</string>
+                <string>LSB</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Transfer Start</Label>
+              <Description>Bit order in which data is shifted out: most- or least-significant bit first.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiChannelType</Name>
+              <Kind>4</Kind>
+              <Value>IB</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>IB</string>
+                <string>EB</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Channel Type</Label>
+              <Description>Buffer used by this channel: internal buffer (IB) or external buffer (EB).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiIbNBuffers</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Ib NBuffers</Label>
+              <Description>IB: data elements in the channel's internal buffers (Spi_WriteIB / Spi_ReadIB copy this many).</Description>
+              <Min>1</Min>
+              <Max>65535</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEbMaxLength</Name>
+              <Kind>1</Kind>
+              <Value>16</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Eb Max Length</Label>
+              <Description>EB: largest Length Spi_SetupEB accepts.</Description>
+              <Min>0</Min>
+              <Max>65535</Max>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiJob_0</ShortName>
+          <DefinitionPath/>
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>SpiJobId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Job Id</Label>
+              <Description>SPI job index within the driver's job list (auto-assigned to the list position).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiJobPriority</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8 · 0..3</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Job Priority</Label>
+              <Description>Job priority (0 = lowest, 3 = highest); higher-priority jobs may interrupt lower-priority ones.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEndNotification</Name>
+              <Kind>6</Kind>
+              <Value>NULL</Value>
+              <Meta>function</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi End Notification</Label>
+              <Description>Callback invoked when this job completes (valid C identifier or NULL).</Description>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>SpiDeviceAssignment</Name>
+              <Dest>SpiExternalDevice</Dest>
+              <Target>./KSTACK/Ecuc/Spi/SpiDriver/SpiExternalDevice/SpiExternalDevice_QSPI0</Target>
+              <Label>Spi Device Assignment</Label>
+              <Description>The external device the job talks to (its LPSPI, baud rate, chip select).</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+            <RefDto>
+              <Name>SpiChannelAssignment</Name>
+              <Dest>SpiChannel</Dest>
+              <Target>./KSTACK/Ecuc/SpiChannel_0</Target>
+              <Label>Spi Channel Assignment</Label>
+              <Description>Channel of the job, in order.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+          </Refs>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiSequence_0</ShortName>
+          <DefinitionPath/>
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>SpiSequenceId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Sequence Id</Label>
+              <Description>SPI sequence index within the driver's sequence list (auto-assigned to the list position).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiInterruptibleSequence</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Interruptible Sequence</Label>
+              <Description>Allows this sequence to be interrupted between jobs by a higher-priority sequence.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiSequenceEndNotification</Name>
+              <Kind>6</Kind>
+              <Value>NULL</Value>
+              <Meta>function</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Sequence End Notification</Label>
+              <Description>Callback invoked when this sequence completes (valid C identifier or NULL).</Description>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>SpiJobAssignment</Name>
+              <Dest>SpiJob</Dest>
+              <Target>./KSTACK/Ecuc/SpiJob_0</Target>
+              <Label>Spi Job Assignment</Label>
+              <Description>Job of the sequence, in order.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+          </Refs>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI0</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI0</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB0</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI1</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI1</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB1</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI2</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI2</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>2</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI3</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI3</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>3</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI4</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI4</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>4</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI5</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI5</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>5</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI6</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI6</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>6</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_QSPI7</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>QSPI7</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>8</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>7</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SCK frequency (Hz) for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>LPSPI PCS line (0..3) the device's chip select is on.</Description>
+              <Min>0</Min>
+              <Max>3</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active level of the chip select.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Last clock edge to chip select inactive (CCR SCKPCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Shift clock idle level (SpiShiftClockIdleLevel): SPI_LOW = CPOL 0, SPI_HIGH = CPOL 1.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiHwUnit</Name>
+              <Kind>4</Kind>
+              <Value>CSIB2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CSIB0</string>
+                <string>CSIB1</string>
+                <string>CSIB2</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Hw Unit</Label>
+              <Description>The LPSPI the device is on: CSIBn = LPSPIn.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiDataShiftEdge</Name>
+              <Kind>4</Kind>
+              <Value>SPI_EDGE_LEADING</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_EDGE_LEADING</string>
+                <string>SPI_EDGE_TRAILING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Data Shift Edge</Label>
+              <Description>Edge data is captured on. LEADING: CPHA 0 (SPI modes 0 / 2); TRAILING: CPHA 1 (modes 1 / 3).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiEnableCs</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi Enable Cs</Label>
+              <Description>Drive a chip select for this device. Off: no Dio chip select (the LPSPI still drives its PCS).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsSelection</Name>
+              <Kind>4</Kind>
+              <Value>CS_VIA_PERIPHERAL_ENGINE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CS_VIA_PERIPHERAL_ENGINE</string>
+                <string>CS_VIA_GPIO</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Selection</Label>
+              <Description>Chip select by the LPSPI PCS pin (SpiCsIdentifier), or by a Dio channel set around the whole job.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiS32kCsDioChannel</Name>
+              <Kind>5</Kind>
+              <Value/>
+              <Meta>string</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Spi S32k Cs Dio Channel</Label>
+              <Description>CS_VIA_GPIO: the pad (e.g. PTB5) - a Dio channel (Port Pin Initial Mode ALT1).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Clk</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Clk</Label>
+              <Description>Chip select active to the first clock edge (CCR PCSSCK).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeCs2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals/>
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Cs2 Cs</Label>
+              <Description>Chip select inactive between two jobs (CCR DBT).</Description>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>SpiDemEventParameterRefs</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params/>
+      <Refs>
+        <RefDto>
+          <Name>SPI_E_HARDWARE_ERROR</Name>
+          <Dest>DemEventParameter</Dest>
+          <Target/>
+          <Label>SPI E HARDWARE ERROR</Label>
+          <Description>Reference to the DemEventParameter reported for an SPI hardware error (SPI_E_HARDWARE_ERROR).</Description>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>false</Required>
+        </RefDto>
+      </Refs>
+      <Subs/>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

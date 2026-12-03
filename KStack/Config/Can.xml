@@ -1,0 +1,470 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Can</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Can</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>1</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>CanConfigSet</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Can/CanConfigSet</DefinitionPath>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>CanController_CAN2</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>CAN2</Badge>
+          <Label>BI_ABSx25_J1939_Dev_v10</Label>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Origin>ch:CAN2</Origin>
+          <Params>
+            <ParamDto>
+              <Name>CanBusOffProcessing</Name>
+              <Kind>4</Kind>
+              <Value>INTERRUPT</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>INTERRUPT</string>
+                <string>POLLING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Bus Off Processing</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanControllerActivation</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Controller Activation</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanControllerBaseAddress</Name>
+              <Kind>1</Kind>
+              <Value>CanController0: 0 | CanController1: 0</Value>
+              <Meta>integer · 0..4294967295</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Controller Base Address</Label>
+              <Description>Specifies the CAN controller base address (memory-mapped register base).</Description>
+              <Min>0</Min>
+              <Max>4294967295</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanControllerId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..255</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Can Controller Id</Label>
+              <Description>Unique controller ID within the CAN Driver. Starts at 0 with no gaps.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanRxProcessing</Name>
+              <Kind>4</Kind>
+              <Value>INTERRUPT</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>INTERRUPT</string>
+                <string>POLLING</string>
+                <string>MIXED</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Rx Processing</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanTxProcessing</Name>
+              <Kind>4</Kind>
+              <Value>INTERRUPT</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>INTERRUPT</string>
+                <string>POLLING</string>
+                <string>MIXED</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Tx Processing</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanWakeupFunctionalityAPI</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Can Wakeup Functionality API</Label>
+              <Description>Adds / removes the service Can_CheckWakeup() from the code. TRUE: Can_CheckWakeup can be used.</Description>
+              <Dependency>local – H/W must support wakeup</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanWakeupProcessing</Name>
+              <Kind>4</Kind>
+              <Value>INTERRUPT</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>INTERRUPT</string>
+                <string>POLLING</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Wakeup Processing</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanWakeupSupport</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Can Wakeup Support</Label>
+              <Description>CAN driver support for wakeup over CAN Bus.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>FDBaudRateSupported</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>FDBaud Rate Supported</Label>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>RX_FIFO_Needed</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>RX FIFO Needed</Label>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>Num_Id_Filters</Name>
+              <Kind>4</Kind>
+              <Value>FLEXCAN_RX_FIFO_ID_FILTERS_816</Value>
+              <Meta>enum · FLEXCAN_RX_FIFO_ID_FILTERS_816 / 24 / 32 / 40 / 48 / 56 / 64 / 72 / 80 / 88 / 96 / 104 / 112 / 120 / 128</Meta>
+              <EnumLiterals>
+                <string>FLEXCAN_RX_FIFO_ID_FILTERS_816</string>
+                <string>24</string>
+                <string>32</string>
+                <string>40</string>
+                <string>48</string>
+                <string>56</string>
+                <string>64</string>
+                <string>72</string>
+                <string>80</string>
+                <string>88</string>
+                <string>96</string>
+                <string>104</string>
+                <string>112</string>
+                <string>120</string>
+                <string>128</string>
+              </EnumLiterals>
+              <Required>true</Required>
+              <Label>Num Id Filters</Label>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>Transfer_Type</Name>
+              <Kind>4</Kind>
+              <Value>FLEXCAN_RXFIFO_USING_INTERRUPTS</Value>
+              <Meta>enum · FLEXCAN_RXFIFO_USING_INTERRUPTS / FLEXCAN_RXFIFO_USING_DMA</Meta>
+              <EnumLiterals>
+                <string>FLEXCAN_RXFIFO_USING_INTERRUPTS</string>
+                <string>FLEXCAN_RXFIFO_USING_DMA</string>
+              </EnumLiterals>
+              <Required>true</Required>
+              <Label>Transfer Type</Label>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>CanControllerDefaultBaudrate</Name>
+              <Dest>CanControllerBaudrateConfig</Dest>
+              <Target>./KSTACK/Ecuc/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerBaudrateConfig_CAN2</Target>
+              <Label>Can Controller Default Baudrate</Label>
+              <Description>The default CanControllerBaudrateConfig (bit-timing) used by this controller.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+            <RefDto>
+              <Name>CanCpuClockRef</Name>
+              <Dest>McuClockReferencePoint</Dest>
+              <Target />
+              <Label>Can Cpu Clock Ref</Label>
+              <Description>Reference to the CPU clock configuration set in the MCU driver configuration.</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+            <RefDto>
+              <Name>CanWakeupSourceRef</Name>
+              <Dest>EcuMWakeupSource</Dest>
+              <Target />
+              <Label>Can Wakeup Source Ref</Label>
+              <Description>Reference to the Wakeup Source for this controller as defined in the ECU State Manager.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+          </Refs>
+          <Subs>
+            <ContainerDto>
+              <ShortName>CanControllerBaudrateConfig_CAN2</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig</DefinitionPath>
+              <IsList>true</IsList>
+              <Label>500 kbps</Label>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Origin>ch:CAN2</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>CanControllerBaudRate</Name>
+                  <Kind>1</Kind>
+                  <Value>500</Value>
+                  <Meta>uint16 · kbps</Meta>
+                  <EnumLiterals />
+                  <Unit>kbps</Unit>
+                  <Required>true</Required>
+                  <Label>Can Controller Baud Rate</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerBaudRateConfigID</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Can Controller Baud Rate Config ID</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerPropSeg</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16 · Tq</Meta>
+                  <EnumLiterals />
+                  <Unit>Tq</Unit>
+                  <Required>false</Required>
+                  <Label>Can Controller Prop Seg</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerSeg1</Name>
+                  <Kind>1</Kind>
+                  <Value>13</Value>
+                  <Meta>uint16 · Tq</Meta>
+                  <EnumLiterals />
+                  <Unit>Tq</Unit>
+                  <Required>false</Required>
+                  <Label>Can Controller Seg1</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerSeg2</Name>
+                  <Kind>1</Kind>
+                  <Value>2</Value>
+                  <Meta>uint16 · Tq</Meta>
+                  <EnumLiterals />
+                  <Unit>Tq</Unit>
+                  <Required>false</Required>
+                  <Label>Can Controller Seg2</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerSyncJumpWidth</Name>
+                  <Kind>1</Kind>
+                  <Value>2</Value>
+                  <Meta>uint16 · Tq</Meta>
+                  <EnumLiterals />
+                  <Unit>Tq</Unit>
+                  <Required>false</Required>
+                  <Label>Can Controller Sync Jump Width</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerBaudRateFreq</Name>
+                  <Kind>1</Kind>
+                  <Value>48000000</Value>
+                  <Meta>integer · 0..200000000</Meta>
+                  <EnumLiterals />
+                  <Unit>Hz</Unit>
+                  <Required>true</Required>
+                  <Label>Can Controller Baud Rate Freq</Label>
+                  <Description>CAN protocol engine input clock frequency in Hz used as the source for bit-timing (prescaler / TQ) calculation for this baudrate configuration.</Description>
+                  <Min>0</Min>
+                  <Max>200000000</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanControllerClockSelection</Name>
+                  <Kind>4</Kind>
+                  <Value>SYSTEM_CLOCK</Value>
+                  <Meta>enum · SYSTEM_CLOCK / OSC_CLOCK</Meta>
+                  <EnumLiterals>
+                    <string>SYSTEM_CLOCK</string>
+                    <string>OSC_CLOCK</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Can Controller Clock Selection</Label>
+                  <Description>Selects the clock source routed to the CAN controller's protocol engine: the main system clock, or a dedicated oscillator clock.</Description>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>CanHardwareObject_Tx_Ext</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Can/CanConfigSet/CanHardwareObject</DefinitionPath>
+          <IsList>true</IsList>
+          <Label>CAN2 Tx BASIC</Label>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Origin>ch:CAN2</Origin>
+          <Params>
+            <ParamDto>
+              <Name>CanFdPaddingValue</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..255</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Can Fd Padding Value</Label>
+              <Description>Value used to pad unspecified data in CAN FD frames &gt; 8 bytes for transmission.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+              <Dependency>Mandatory if FD enabled.</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanHandleType</Name>
+              <Kind>4</Kind>
+              <Value>BASIC</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>BASIC</string>
+                <string>FULL</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Handle Type</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanHardwareObjectUsesPolling</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Hardware Object Uses Polling</Label>
+              <Description>Enables polling of this hardware object.</Description>
+              <Dependency>Required if CanRxProcessing/CanTxProcessing = MIXED</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanHwObjectCount</Name>
+              <Kind>1</Kind>
+              <Value>4</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Hw Object Count</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanIdType</Name>
+              <Kind>4</Kind>
+              <Value>EXTENDED</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>STANDARD</string>
+                <string>EXTENDED</string>
+                <string>MIXED</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Id Type</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanObjectId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint32</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Can Object Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanObjectType</Name>
+              <Kind>4</Kind>
+              <Value>TRANSMIT</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>RECEIVE</string>
+                <string>TRANSMIT</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Object Type</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanTriggerTransmitEnable</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Trigger Transmit Enable</Label>
+              <Description>Defines if Can supports the trigger-transmit API for this handle.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanObjectPayloadLength</Name>
+              <Kind>1</Kind>
+              <Value>8</Value>
+              <Meta>uint8 · bytes</Meta>
+              <EnumLiterals />
+              <Unit>bytes</Unit>
+              <Required>false</Required>
+              <Label>Can Object Payload Length</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>IsBRS</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Is BRS</Label>
+              <Description>Indicates whether Bit Rate Switching is enabled for CAN FD frames on this HOH.</Description>
+              <Dependency>Mandatory if FD enabled ; K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>IsFD</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Is FD</Label>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>CanControllerRef</Name>
+              <Dest>CanController</Dest>
+              <Target>./KSTACK/Ecuc/Can/CanConfigSet/CanController/CanController_CAN2</Target>
+              <Label>Can Controller Ref</Label>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+          </Refs>
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

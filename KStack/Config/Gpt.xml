@@ -1,0 +1,155 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Gpt</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Gpt</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>GptConfigurationOfOptApiServices</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>GptEnableDisableNotificationApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Gpt Enable Disable Notification Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptWakeupFunctionalityApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Gpt Wakeup Functionality Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Gpt Version Info Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptTimeElapsedApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Gpt Time Elapsed Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptTimeRemainingApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Gpt Time Remaining Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>GptChannelConfigSet</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>GptChannelConfiguration_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>GptChannelId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Gpt Channel Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelMode</Name>
+              <Kind>4</Kind>
+              <Value>GPT_CH_MODE_CONTINUOUS</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>GPT_CH_MODE_CONTINUOUS</string>
+                <string>GPT_CH_MODE_ONESHOT</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Gpt Channel Mode</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelTickFrequency</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Gpt Channel Tick Frequency</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelTickValueMax</Name>
+              <Kind>1</Kind>
+              <Value>65535</Value>
+              <Meta>uint32</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Gpt Channel Tick Value Max</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptHardwareChannel</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Gpt Hardware Channel</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelPrescaler</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Gpt Channel Prescaler</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>GptDriverConfiguration_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params />
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

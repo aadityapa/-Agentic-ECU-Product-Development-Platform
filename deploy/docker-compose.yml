@@ -1,0 +1,29 @@
+# Run on the server by /usr/local/bin/karnex-deploy (written by the AWS template).
+name: karnex
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: karnex-app
+    restart: unless-stopped
+    env_file:
+      - /opt/karnex/secrets.env          # OPENAI_API_KEY, read from AWS Parameter Store
+    volumes:
+      - /data:/data                      # projects, knowledge base, boards (backed up daily)
+    expose:
+      - "8009"
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /opt/karnex/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                 # HTTPS certificates once a domain is set
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ecu-ai-assistant/schemas/project.schema.json",
+  "title": "Project",
+  "description": "Canonical Project object shared by backend (Pydantic) and frontend (TypeScript). Single source of truth for Phase 1.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "status",
+    "ecuType",
+    "createdAt",
+    "updatedAt",
+    "setup",
+    "workflow",
+    "tabAvailability",
+    "history"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "description": "UUID assigned on creation." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "analyzing", "in_progress", "validated", "error"],
+      "description": "High-level project state shown in the title bar."
+    },
+    "ecuType": {
+      "type": ["string", "null"],
+      "description": "Identified ECU type; null until determined."
+    },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "setup": { "$ref": "#/definitions/projectSetup" },
+    "workflow": {
+      "type": "array",
+      "description": "Ordered workflow stages driving tab availability.",
+      "items": { "$ref": "#/definitions/workflowStage" }
+    },
+    "tabAvailability": {
+      "type": "object",
+      "description": "Map of tabId -> visible. Derived from workflow.",
+      "additionalProperties": { "type": "boolean" }
+    },
+    "history": {
+      "type": "array",
+      "description": "Append-only event log. Seeds requirement->artifact traceability.",
+      "items": { "$ref": "#/definitions/historyEvent" }
+    }
+  },
+  "definitions": {
+    "projectSetup": {
+      "type": "object",
+      "description": "Phase 2.1 setup form. All fields optional (name lives on Project).",
+      "additionalProperties": false,
+      "properties": {
+        "customer": { "type": ["string", "null"] },
+        "vehiclePlatform": { "type": ["string", "null"] },
+        "ecuName": { "type": ["string", "null"] },
+        "ecuType": { "type": ["string", "null"] },
+        "description": { "type": ["string", "null"] },
+        "vehicleSegment": { "type": ["string", "null"] },
+        "developmentStandard": {
+          "type": "string",
+          "enum": ["autosar_classic", "autosar_adaptive", "non_autosar", "unknown"]
+        },
+        "targetOS": { "type": ["string", "null"] },
+        "microcontroller": { "type": ["string", "null"] },
+        "compiler": { "type": ["string", "null"] },
+        "ide": { "type": ["string", "null"] },
+        "kstackLocation": { "type": ["string", "null"] },
+        "outputDir": { "type": ["string", "null"] },
+        "sourceDir": { "type": ["string", "null"] },
+        "simulationTool": { "type": ["string", "null"] },
+        "vcsRepo": { "type": ["string", "null"] },
+        "confidentiality": {
+          "type": "string",
+          "enum": ["public", "internal", "confidential", "restricted"]
+        }
+      }
+    },
+    "workflowStage": {
+      "type": "object",
+      "required": ["id", "label", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "active", "done", "blocked"]
+        }
+      }
+    },
+    "historyEvent": {
+      "type": "object",
+      "required": ["at", "kind", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "at": { "type": "string", "format": "date-time" },
+        "kind": {
+          "type": "string",
+          "enum": ["created", "opened", "saved", "renamed", "status_changed", "stage_changed", "closed"]
+        },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}

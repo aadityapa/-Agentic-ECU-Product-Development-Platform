@@ -1,0 +1,408 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>NvM</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/NvM</DefinitionRef>
+  <Layer>Memory</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>NvMBlockDescriptor</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Nv MBlock Descriptor</Label>
+      <Description>Container for a management structure to configure the composition of a given NVRAM Block Management Type. Its multiplicity describes the number of configured NVRAM blocks, one block is required to be configured. The NVRAM block descriptors are condensed in the NVRAM block descriptor table.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>65536</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>NvMBlockCrcType</Name>
+          <Kind>4</Kind>
+          <Value>NVM_CRC8</Value>
+          <Meta>enum · NVM_CRC16(default) / NVM_CRC32 / NVM_CRC8</Meta>
+          <EnumLiterals>
+            <string>NVM_CRC16(default)</string>
+            <string>NVM_CRC32</string>
+            <string>NVM_CRC8</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Nv MBlock Crc Type</Label>
+          <Description>Defines CRC data width for the NVRAM block. Default: NVM_CRC16, i.e. CRC16 will be used if NVM_BLOCK_USE_CRC==true.</Description>
+          <Dependency>local – dependency: NVM_BLOCK_USE_CRC, NVM_CALC_RAM_BLOCK_CRC</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMBlockJobPriority</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MBlock Job Priority</Label>
+          <Description>Defines the job priority for a NVRAM block (0 = Immediate priority).</Description>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMBlockManagementType</Name>
+          <Kind>4</Kind>
+          <Value>NVM_BLOCK_NATIVE</Value>
+          <Meta>enum · NVM_BLOCK_DATASET / NVM_BLOCK_NATIVE / NVM_BLOCK_REDUNDANT</Meta>
+          <EnumLiterals>
+            <string>NVM_BLOCK_DATASET</string>
+            <string>NVM_BLOCK_NATIVE</string>
+            <string>NVM_BLOCK_REDUNDANT</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Nv MBlock Management Type</Label>
+          <Description>Defines the block management type for the NVRAM block.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMBlockUseCrc</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MBlock Use Crc</Label>
+          <Description>Defines CRC usage for the NVRAM block, i.e. memory space for CRC is reserved in RAM and NV memory.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMCalcRamBlockCrc</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MCalc Ram Block Crc</Label>
+          <Description>Defines CRC (re)calculation for the permanent RAM block or NVRAM blocks which are configured to use explicit synchronization mechanism.</Description>
+          <Dependency>local – dependency: NVM_BLOCK_USE_CRC</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMMaxNumOfReadRetries</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 0..7</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MMax Num Of Read Retries</Label>
+          <Description>Defines the maximum number of read retries.</Description>
+          <Min>0</Min>
+          <Max>7</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMMaxNumOfWriteRetries</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 0..7</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MMax Num Of Write Retries</Label>
+          <Description>Defines the maximum number of write retries for a NVRAM block. Regardless of configuration a consistency check (and maybe write retries) are always forced for each block processed by NvM_WriteAll and NvM_WriteBlock.</Description>
+          <Min>0</Min>
+          <Max>7</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMNvBlockBaseNumber</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 1..65534</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MNv Block Base Number</Label>
+          <Description>Configuration parameter to perform the link between the NVM_NVRAM_BLOCK_IDENTIFIER used by the SW-Cs and the FEE_BLOCK_NUMBER expected by the memory abstraction modules. Value equals the FEE_BLOCK_NUMBER or EA_BLOCK_NUMBER shifted right by NvMDatasetSelectionBits bits.</Description>
+          <Min>1</Min>
+          <Max>65534</Max>
+          <Dependency>local – dependency: FEE_BLOCK_NUMBER, EA_BLOCK_NUMBER</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMNvBlockLength</Name>
+          <Kind>3</Kind>
+          <Value>0x7=7 B</Value>
+          <Meta>integer · 1..65535</Meta>
+          <EnumLiterals />
+          <Unit>bytes</Unit>
+          <Required>true</Required>
+          <Label>Nv MNv Block Length</Label>
+          <Description>Defines the NV block data length in bytes.</Description>
+          <Min>1</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMNvBlockNum</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 1..255</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MNv Block Num</Label>
+          <Description>Defines the number of multiple NV blocks in a contiguous area according to the given block management type.</Description>
+          <Min>1</Min>
+          <Max>255</Max>
+          <Dependency>local – dependency: NVM_BLOCK_MANAGEMENT_TYPE</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMNvramDeviceId</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..1</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MNvram Device Id</Label>
+          <Description>Defines the NVRAM device ID where the NVRAM block is located.</Description>
+          <Min>0</Min>
+          <Max>1</Max>
+          <Dependency>local – dependency: EA_DEVICE_INDEX, FEE_DEVICE_INDEX</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMRamBlockDataAddress</Name>
+          <Kind>5</Kind>
+          <Value>NvmRamBlock_DataBuff</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MRam Block Data Address</Label>
+          <Description>Defines the start address of the RAM block data. If not configured, no permanent RAM data block is available for the selected block management type.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMResistantToChangedSw</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MResistant To Changed Sw</Label>
+          <Description>Defines whether a NVRAM block shall be treated resistant to configuration changes or not.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMRomBlockDataAddress</Name>
+          <Kind>5</Kind>
+          <Value>NVM_ROM_DEFAULT_VALUE_ADDRESS</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MRom Block Data Address</Label>
+          <Description>Defines the start address of the ROM block data. If not configured, no ROM block is available for the selected block management type.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMRomBlockNum</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..254</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MRom Block Num</Label>
+          <Description>Defines the number of multiple ROM blocks in a contiguous area according to the given block management type.</Description>
+          <Min>0</Min>
+          <Max>254</Max>
+          <Dependency>local – dependency: NVM_BLOCK_MANAGEMENT_TYPE, NVM_NV_BLOCK_NUM</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMSelectBlockForReadAll</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MSelect Block For Read All</Label>
+          <Description>Defines whether a NVRAM block shall be processed during NvM_ReadAll or not.</Description>
+          <Dependency>local – dependency: NVM_RAM_BLOCK_DATA_ADDRESS</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMSelectBlockForWriteAll</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MSelect Block For Write All</Label>
+          <Description>Defines whether a NVRAM block shall be processed during NvM_WriteAll or not.</Description>
+          <Dependency>local – dependency: NVM_RAM_BLOCK_DATA_ADDRESS</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMInitBlockCallback</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MInit Block Callback</Label>
+          <Description>Entry address of a block specific callback routine which shall be called if no ROM data is available for initialization of the NVRAM block.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMSingleBlockCallback</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MSingle Block Callback</Label>
+          <Description>Entry address of the block specific callback routine which shall be invoked on termination of each asynchronous single block request.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMBlockWriteProt</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MBlock Write Prot</Label>
+          <Description>Defines an initial write protection of the NV block.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMWriteBlockOnce</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MWrite Block Once</Label>
+          <Description>Defines write protection after first write. NvM sets the write protection bit either after the NV block was written the first time or if the block was already written and detected as valid and consistent during a read.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMBswMBlockStatusInformation</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MBsw MBlock Status Information</Label>
+          <Description>This parameter specifies whether BswM is informed about the current status of the specified block. True: Call BswM_NvM_CurrentBlockMode on changes. False: Don't inform BswM at all.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMBlockUseSetRamBlockStatus</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MBlock Use Set Ram Block Status</Label>
+          <Description>Defines if NvMSetRamBlockStatusApi shall be used for this block or not. Note: if NvMSetRamBlockStatusApi is disabled this configuration parameter shall be ignored.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMWriteVerification</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MWrite Verification</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>NvMCommon</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/NvM/NvMCommon</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Nv MCommon</Label>
+      <Description>Container for common configuration options.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>NvMBswMMultiBlockJobStatusInformation</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MBsw MMulti Block Job Status Information</Label>
+          <Description>Specifies whether BswM is informed about the current status of the multiblock job. True: call BswM_NvM_CurrentJobMode if ReadAll/WriteAll are started, finished, cancelled. False: do not inform BswM at all.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MDev Error Detect</Label>
+          <Description>Switches the development error detection and notification on or off. True: detection and notification is enabled. False: detection and notification is disabled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMJobPrioritization</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MJob Prioritization</Label>
+          <Description>Preprocessor switch to enable job prioritization handling. True: enabled. False: disabled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMMainFunctionPeriod</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MMain Function Period</Label>
+          <Description>The period between successive calls to the main function (NvM_MainFunction) in seconds.</Description>
+          <Dependency>scope: ECU</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMPollingMode</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MPolling Mode</Label>
+          <Description>Preprocessor switch to enable/disable the polling mode in the NVRAM Manager and simultaneously disable/enable the callback functions usable by lower layers. True: Polling mode enabled, callback usage disabled. False: Polling mode disabled, callback usage enabled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMSetRamBlockStatusApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MSet Ram Block Status Api</Label>
+          <Description>Preprocessor switch to enable the API NvM_SetRamBlockStatus. True: API enabled. False: API disabled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MVersion Info Api</Label>
+          <Description>Pre-processor switch to enable/disable the API to read out the module's version information. True: Version info API enabled. False: Version info API disabled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMDatasetSelectionBits</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..8</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MDataset Selection Bits</Label>
+          <Min>0</Min>
+          <Max>8</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMDrvModeSwitch</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Nv MDrv Mode Switch</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>NvMMultiBlockCallback</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Nv MMulti Block Callback</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

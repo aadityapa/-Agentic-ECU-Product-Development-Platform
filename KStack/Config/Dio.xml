@@ -1,0 +1,138 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Dio</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Dio</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>DioGeneral</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>DioDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dio Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DioFlipChannelApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dio Flip Channel Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DioMaskedWritePortApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dio Masked Write Port Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>DioVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dio Version Info Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>DioConfig</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>DioPort_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>DioPortId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Dio Port Id</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>DioChannel_0</ShortName>
+              <DefinitionPath />
+              <IsList>true</IsList>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Params>
+                <ParamDto>
+                  <Name>DioChannelId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Dio Channel Id</Label>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+            <ContainerDto>
+              <ShortName>DioChannelGroup_0</ShortName>
+              <DefinitionPath />
+              <IsList>true</IsList>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Params>
+                <ParamDto>
+                  <Name>DioPortMask</Name>
+                  <Kind>3</Kind>
+                  <Value>0x0F</Value>
+                  <Meta>uint32 · hex</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Dio Port Mask</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DioPortOffset</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint8</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Dio Port Offset</Label>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

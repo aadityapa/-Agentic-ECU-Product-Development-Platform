@@ -1,0 +1,341 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Spi</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Spi</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>SpiGeneralConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>Buses</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Buses</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Baudrate</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Baudrate</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>CsMode</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Cs Mode</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>FrameSize</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Frame Size</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Dma</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dma</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>SpiDriver</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver</DefinitionPath>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_LPSPI0</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>LPSPI0</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>3</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals />
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SPI transfer baud rate (Hz) for this external device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>Chip-select line identifier used for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active polarity of the chip-select signal.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals />
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Delay from the last clock edge to chip-select de-assert (s).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Idle level of the shift clock (CPOL).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_LPSPI1</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>LPSPI1</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>3</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals />
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SPI transfer baud rate (Hz) for this external device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>Chip-select line identifier used for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active polarity of the chip-select signal.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals />
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Delay from the last clock edge to chip-select de-assert (s).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Idle level of the shift clock (CPOL).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>SpiExternalDevice_LPSPI2</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>LPSPI2</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>3</UpperMult>
+          <Origin>device:spi</Origin>
+          <Params>
+            <ParamDto>
+              <Name>SpiExternalDeviceId</Name>
+              <Kind>1</Kind>
+              <Value>2</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Spi External Device Id</Label>
+              <Description>External device index within the SPI driver.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiBaudrate</Name>
+              <Kind>1</Kind>
+              <Value>1000000</Value>
+              <Meta>uint32 · Hz</Meta>
+              <EnumLiterals />
+              <Unit>Hz</Unit>
+              <Required>false</Required>
+              <Label>Spi Baudrate</Label>
+              <Description>SPI transfer baud rate (Hz) for this external device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsIdentifier</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Spi Cs Identifier</Label>
+              <Description>Chip-select line identifier used for this device.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiCsPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Cs Polarity</Label>
+              <Description>Active polarity of the chip-select signal.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiTimeClk2Cs</Name>
+              <Kind>2</Kind>
+              <Value>0</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals />
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Spi Time Clk2 Cs</Label>
+              <Description>Delay from the last clock edge to chip-select de-assert (s).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>SpiClockPolarity</Name>
+              <Kind>4</Kind>
+              <Value>SPI_LOW</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>SPI_LOW</string>
+                <string>SPI_HIGH</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Spi Clock Polarity</Label>
+              <Description>Idle level of the shift clock (CPOL).</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>SpiDemEventParameterRefs</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Spi/SpiDemEventParameterRefs</DefinitionPath>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs>
+        <RefDto>
+          <Name>SPI_E_HARDWARE_ERROR</Name>
+          <Dest>DemEventParameter</Dest>
+          <Target />
+          <Label>SPI E HARDWARE ERROR</Label>
+          <Description>Reference to the DemEventParameter reported for an SPI hardware error (SPI_E_HARDWARE_ERROR).</Description>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>false</Required>
+        </RefDto>
+      </Refs>
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

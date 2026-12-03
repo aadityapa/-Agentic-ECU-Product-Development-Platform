@@ -1,0 +1,506 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Gpt</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Gpt</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>GptChannelConfigSet</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Gpt/GptChannelConfigSet</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Gpt Channel Config Set</Label>
+      <Description>ECUC_Gpt_00269 - Base of a Configuration Set containing the configured GPT channels. Different configuration sets can be defined for the post-build process. Defines no parameters of its own.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-GPT-10: GptChannelConfigSet shall contain only GptChannelConfiguration instances; GptDriverConfiguration is a direct child of Gpt and shall never be nested here. [Error.]</Dependency>
+      <Params/>
+      <Refs/>
+      <Subs>
+        <ContainerDto>
+          <ShortName>GptChannel_1ms</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Gpt/GptChannelConfigSet/GptChannelConfiguration</DefinitionPath>
+          <IsList>true</IsList>
+          <Label>Gpt Channel Configuration</Label>
+          <Description>ECUC_Gpt_00184 - Channel-specific configuration of the GPT Driver.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Dependency>VR-GPT-01: GptChannelId values shall be unique across all GptChannelConfiguration instances, start at 0 and be contiguous with no gaps. [Error.] ; VR-GPT-02: GptChannelClkSrcRef shall be set and shall resolve to an existing GptClockReferencePoint. [Error.] ; VR-GPT-03: GptChannelTickFrequency shall be greater than 0 and shall be derivable from the frequency of the McuClockReferencePoint reached through GptChannelClkSrcRef (ECUC_Gpt_00330 requires the editor to check this automatically). [Error.] ; VR-GPT-05: If GptEnableWakeup is TRUE on any channel, GptWakeupFunctionalityApi shall be TRUE. [Error.] ; VR-GPT-07: If GptEnableDisableNotificationApi is TRUE, a channel relying on notification shall set GptNotification to a valid C identifier. [Warning.] ; VR-GPT-09: GptChannelTickValueMax shall be greater than 0 and shall not exceed the counter width of the selected hardware channel. [Error.] ; VR-GPT-08: GptNotification, when set, shall be a valid C identifier or the literal NULL. [Error.]</Dependency>
+          <Params>
+            <ParamDto>
+              <Name>GptChannelId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..4294967295</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Gpt Channel Id</Label>
+              <Description>ECUC_Gpt_00308 - Channel Id of the GPT channel. This value is assigned to the symbolic name derived from the GptChannelConfiguration container short name.</Description>
+              <Min>0</Min>
+              <Max>4294967295</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelMode</Name>
+              <Kind>4</Kind>
+              <Value>GPT_CH_MODE_CONTINUOUS</Value>
+              <Meta>enum · GPT_CH_MODE_CONTINUOUS / GPT_CH_MODE_ONESHOT</Meta>
+              <EnumLiterals>
+                <string>GPT_CH_MODE_CONTINUOUS</string>
+                <string>GPT_CH_MODE_ONESHOT</string>
+              </EnumLiterals>
+              <Required>true</Required>
+              <Label>Gpt Channel Mode</Label>
+              <Description>ECUC_Gpt_00309 - Behaviour of the timer channel after the target time is reached: GPT_CH_MODE_CONTINUOUS (timer continues from zero) or GPT_CH_MODE_ONESHOT (timer stops automatically).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelTickFrequency</Name>
+              <Kind>2</Kind>
+              <Value>4000000</Value>
+              <Meta>float · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>true</Required>
+              <Label>Gpt Channel Tick Frequency</Label>
+              <Description>ECUC_Gpt_00331 - Tick frequency of the timer channel in Hz.</Description>
+              <Min>0</Min>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelTickValueMax</Name>
+              <Kind>1</Kind>
+              <Value>65535</Value>
+              <Meta>integer · 0..18446744073709551615</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Gpt Channel Tick Value Max</Label>
+              <Description>ECUC_Gpt_00332 - Maximum value in ticks the timer channel is able to count. With the next tick the timer rolls over to zero.</Description>
+              <Min>0</Min>
+              <Max>18446744073709551615</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptEnableWakeup</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Gpt Enable Wakeup</Label>
+              <Description>ECUC_Gpt_00311 - Enables wakeup capability of the MCU for this channel.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptNotification</Name>
+              <Kind>6</Kind>
+              <Value>Gpt_TimerOut_ISR_Notification</Value>
+              <Meta>function</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Gpt Notification</Label>
+              <Description>ECUC_Gpt_00312 - Callback invoked when the timer channel reaches its target time. Set to NULL when no notification is used.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptHardwareChannel</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..255</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Gpt Hardware Channel</Label>
+              <Description>K-Stack extension: physical timer channel index within the timer module that backs this logical GPT channel. Not defined in AUTOSAR_SWS_GPTDriver.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelPrescaler</Name>
+              <Kind>1</Kind>
+              <Value>2</Value>
+              <Meta>integer · 1..65535</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Gpt Channel Prescaler</Label>
+              <Description>K-Stack extension: per-channel clock prescale/divider factor. AUTOSAR expresses channel timing solely via GptChannelTickFrequency; this attribute is a vendor hardware detail.</Description>
+              <Min>1</Min>
+              <Max>65535</Max>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptS32kTimer</Name>
+              <Kind>4</Kind>
+              <Value>LPTMR0</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>LPTMR0</string>
+                <string>LPIT0_CH0</string>
+                <string>LPIT0_CH1</string>
+                <string>LPIT0_CH2</string>
+                <string>LPIT0_CH3</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>S32K timer</Label>
+              <Description>The S32K1xx timer behind this channel. Gpt.c drives LPTMR0 (the 1 ms timer, Gpt_Get1msTime) and LPIT0 channel 0 (the 100 µs timer, Gpt_Get_100_usTime); any other is not started.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptS32kPeriodUs</Name>
+              <Kind>1</Kind>
+              <Value>1000</Value>
+              <Meta>uint32 · µs</Meta>
+              <EnumLiterals/>
+              <Unit>µs</Unit>
+              <Required>false</Required>
+              <Label>Period</Label>
+              <Description>Interrupt period in µs: compareValue of peripherals_lptmr_1.c (LPTMR0) or period of peripherals_lpit_config_1.c (LPIT0). Checked against the timer clock; the SDK file sets the hardware.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptS32kLptmrClockSource</Name>
+              <Kind>4</Kind>
+              <Value>LPTMR_CLOCKSOURCE_SIRCDIV2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>LPTMR_CLOCKSOURCE_SIRCDIV2</string>
+                <string>LPTMR_CLOCKSOURCE_1KHZ_LPO</string>
+                <string>LPTMR_CLOCKSOURCE_RTC</string>
+                <string>LPTMR_CLOCKSOURCE_PCC</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>LPTMR clock</Label>
+              <Description>LPTMR0 only: clockSelect of peripherals_lptmr_1.c. SIRCDIV2 needs the Mcu SIRC with DIV2 enabled; PCC uses the LPTMR0 PCC clock. Ignored for LPIT0 channels, which run on the LPIT0 PCC clock.</Description>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>GptChannelClkSrcRef</Name>
+              <Dest>GptClockReferencePoint</Dest>
+              <Target/>
+              <Label>Gpt Channel Clk Src Ref</Label>
+              <Description>Reference to the GptClockReferencePoint that supplies this channel's input clock. The referenced point in turn names an McuClockReferencePoint (ECUC_Gpt_00330).</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+          </Refs>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>GptChannel_100us</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Gpt/GptChannelConfigSet/GptChannelConfiguration</DefinitionPath>
+          <IsList>true</IsList>
+          <Label>Gpt Channel Configuration</Label>
+          <Description>ECUC_Gpt_00184 - Channel-specific configuration of the GPT Driver.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Dependency>VR-GPT-01: GptChannelId values shall be unique across all GptChannelConfiguration instances, start at 0 and be contiguous with no gaps. [Error.] ; VR-GPT-02: GptChannelClkSrcRef shall be set and shall resolve to an existing GptClockReferencePoint. [Error.] ; VR-GPT-03: GptChannelTickFrequency shall be greater than 0 and shall be derivable from the frequency of the McuClockReferencePoint reached through GptChannelClkSrcRef (ECUC_Gpt_00330 requires the editor to check this automatically). [Error.] ; VR-GPT-05: If GptEnableWakeup is TRUE on any channel, GptWakeupFunctionalityApi shall be TRUE. [Error.] ; VR-GPT-07: If GptEnableDisableNotificationApi is TRUE, a channel relying on notification shall set GptNotification to a valid C identifier. [Warning.] ; VR-GPT-09: GptChannelTickValueMax shall be greater than 0 and shall not exceed the counter width of the selected hardware channel. [Error.] ; VR-GPT-08: GptNotification, when set, shall be a valid C identifier or the literal NULL. [Error.]</Dependency>
+          <Params>
+            <ParamDto>
+              <Name>GptChannelId</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>integer · 0..4294967295</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Gpt Channel Id</Label>
+              <Description>ECUC_Gpt_00308 - Channel Id of the GPT channel. This value is assigned to the symbolic name derived from the GptChannelConfiguration container short name.</Description>
+              <Min>0</Min>
+              <Max>4294967295</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelMode</Name>
+              <Kind>4</Kind>
+              <Value>GPT_CH_MODE_CONTINUOUS</Value>
+              <Meta>enum · GPT_CH_MODE_CONTINUOUS / GPT_CH_MODE_ONESHOT</Meta>
+              <EnumLiterals>
+                <string>GPT_CH_MODE_CONTINUOUS</string>
+                <string>GPT_CH_MODE_ONESHOT</string>
+              </EnumLiterals>
+              <Required>true</Required>
+              <Label>Gpt Channel Mode</Label>
+              <Description>ECUC_Gpt_00309 - Behaviour of the timer channel after the target time is reached: GPT_CH_MODE_CONTINUOUS (timer continues from zero) or GPT_CH_MODE_ONESHOT (timer stops automatically).</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelTickFrequency</Name>
+              <Kind>2</Kind>
+              <Value>8000000</Value>
+              <Meta>float · Hz</Meta>
+              <EnumLiterals/>
+              <Unit>Hz</Unit>
+              <Required>true</Required>
+              <Label>Gpt Channel Tick Frequency</Label>
+              <Description>ECUC_Gpt_00331 - Tick frequency of the timer channel in Hz.</Description>
+              <Min>0</Min>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelTickValueMax</Name>
+              <Kind>1</Kind>
+              <Value>65535</Value>
+              <Meta>integer · 0..18446744073709551615</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Gpt Channel Tick Value Max</Label>
+              <Description>ECUC_Gpt_00332 - Maximum value in ticks the timer channel is able to count. With the next tick the timer rolls over to zero.</Description>
+              <Min>0</Min>
+              <Max>18446744073709551615</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptEnableWakeup</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>true</Required>
+              <Label>Gpt Enable Wakeup</Label>
+              <Description>ECUC_Gpt_00311 - Enables wakeup capability of the MCU for this channel.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptNotification</Name>
+              <Kind>6</Kind>
+              <Value>Gpt_LPIT_TimerOut_ISR_Notification</Value>
+              <Meta>function</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Gpt Notification</Label>
+              <Description>ECUC_Gpt_00312 - Callback invoked when the timer channel reaches its target time. Set to NULL when no notification is used.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptHardwareChannel</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..255</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Gpt Hardware Channel</Label>
+              <Description>K-Stack extension: physical timer channel index within the timer module that backs this logical GPT channel. Not defined in AUTOSAR_SWS_GPTDriver.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptChannelPrescaler</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>integer · 1..65535</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Gpt Channel Prescaler</Label>
+              <Description>K-Stack extension: per-channel clock prescale/divider factor. AUTOSAR expresses channel timing solely via GptChannelTickFrequency; this attribute is a vendor hardware detail.</Description>
+              <Min>1</Min>
+              <Max>65535</Max>
+              <Dependency>K-Stack extension</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptS32kTimer</Name>
+              <Kind>4</Kind>
+              <Value>LPIT0_CH0</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>LPTMR0</string>
+                <string>LPIT0_CH0</string>
+                <string>LPIT0_CH1</string>
+                <string>LPIT0_CH2</string>
+                <string>LPIT0_CH3</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>S32K timer</Label>
+              <Description>The S32K1xx timer behind this channel. Gpt.c drives LPTMR0 (the 1 ms timer, Gpt_Get1msTime) and LPIT0 channel 0 (the 100 µs timer, Gpt_Get_100_usTime); any other is not started.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptS32kPeriodUs</Name>
+              <Kind>1</Kind>
+              <Value>100</Value>
+              <Meta>uint32 · µs</Meta>
+              <EnumLiterals/>
+              <Unit>µs</Unit>
+              <Required>false</Required>
+              <Label>Period</Label>
+              <Description>Interrupt period in µs: compareValue of peripherals_lptmr_1.c (LPTMR0) or period of peripherals_lpit_config_1.c (LPIT0). Checked against the timer clock; the SDK file sets the hardware.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>GptS32kLptmrClockSource</Name>
+              <Kind>4</Kind>
+              <Value>LPTMR_CLOCKSOURCE_SIRCDIV2</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>LPTMR_CLOCKSOURCE_SIRCDIV2</string>
+                <string>LPTMR_CLOCKSOURCE_1KHZ_LPO</string>
+                <string>LPTMR_CLOCKSOURCE_RTC</string>
+                <string>LPTMR_CLOCKSOURCE_PCC</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>LPTMR clock</Label>
+              <Description>LPTMR0 only: clockSelect of peripherals_lptmr_1.c. SIRCDIV2 needs the Mcu SIRC with DIV2 enabled; PCC uses the LPTMR0 PCC clock. Ignored for LPIT0 channels, which run on the LPIT0 PCC clock.</Description>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>GptChannelClkSrcRef</Name>
+              <Dest>GptClockReferencePoint</Dest>
+              <Target/>
+              <Label>Gpt Channel Clk Src Ref</Label>
+              <Description>Reference to the GptClockReferencePoint that supplies this channel's input clock. The referenced point in turn names an McuClockReferencePoint (ECUC_Gpt_00330).</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+          </Refs>
+          <Subs/>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>GptConfigurationOfOptApiServices</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Gpt/GptConfigurationOfOptApiServices</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Gpt Configuration Of Opt Api Services</Label>
+      <Description>ECUC_Gpt_00185 - All configuration switches for the optional API services of the GPT driver.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-GPT-06: If GptWakeupFunctionalityApi is TRUE, GptReportWakeupSource on GptDriverConfiguration should also be configured. [Warning.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>GptDeinitApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Deinit Api</Label>
+          <Description>ECUC_Gpt_00314 - Adds / removes the service Gpt_DeInit() from the code.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptEnableDisableNotificationApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Enable Disable Notification Api</Label>
+          <Description>ECUC_Gpt_00315 - Adds / removes the services Gpt_EnableNotification() and Gpt_DisableNotification().</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptTimeElapsedApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Time Elapsed Api</Label>
+          <Description>ECUC_Gpt_00317 - Adds / removes the service Gpt_GetTimeElapsed().</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptTimeRemainingApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Time Remaining Api</Label>
+          <Description>ECUC_Gpt_00318 - Adds / removes the service Gpt_GetTimeRemaining().</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Version Info Api</Label>
+          <Description>ECUC_Gpt_00319 - Adds / removes the service Gpt_GetVersionInfo().</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptWakeupFunctionalityApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Wakeup Functionality Api</Label>
+          <Description>ECUC_Gpt_00320 - Adds / removes the wakeup functionality API (Gpt_EnableWakeup(), Gpt_DisableWakeup(), Gpt_CheckWakeup()).</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>GptDriverConfiguration</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Gpt/GptDriverConfiguration</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Gpt Driver Configuration</Label>
+      <Description>ECUC_Gpt_00183 - Module-wide configuration (parameters) of the GPT Driver. A direct child of Gpt and a sibling of GptChannelConfigSet.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-GPT-11: At least one GptClockReferencePoint instance shall exist under GptDriverConfiguration. [Error.] ; VR-GPT-12: The generated Gpt_Cfg.h switches shall agree with the configured API parameters; a hardcoded STD_ON that contradicts the model is a generator defect, not a configuration one, and cannot be detected by this rule alone. [Error.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>GptDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Dev Error Detect</Label>
+          <Description>ECUC_Gpt_00321 - Enables development error detection and reporting to the Det.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptPredefTimer100us32bitEnable</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Predef Timer100us32bit Enable</Label>
+          <Description>ECUC_Gpt_00335 - Enables the 100us 32-bit predefined timer.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptPredefTimer1usEnablingGrade</Name>
+          <Kind>4</Kind>
+          <Value>GPT_PREDEF_TIMER_1US_DISABLED</Value>
+          <Meta>enum · GPT_PREDEF_TIMER_1US_DISABLED / GPT_PREDEF_TIMER_1US_16BIT / GPT_PREDEF_TIMER_1US_16_24BIT / GPT_PREDEF_TIMER_1US_16_24_32BIT</Meta>
+          <EnumLiterals>
+            <string>GPT_PREDEF_TIMER_1US_DISABLED</string>
+            <string>GPT_PREDEF_TIMER_1US_16BIT</string>
+            <string>GPT_PREDEF_TIMER_1US_16_24BIT</string>
+            <string>GPT_PREDEF_TIMER_1US_16_24_32BIT</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Gpt Predef Timer1us Enabling Grade</Label>
+          <Description>ECUC_Gpt_00334 - Selects which of the 1us predefined timers are enabled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>GptReportWakeupSource</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Gpt Report Wakeup Source</Label>
+          <Description>ECUC_Gpt_00322 - Enables reporting of the wakeup source to the EcuM.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs>
+        <ContainerDto>
+          <ShortName>GptClockReferencePoint</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Gpt/GptDriverConfiguration/GptClockReferencePoint</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Gpt Clock Reference Point</Label>
+          <Description>ECUC_Gpt_00329 - Holds a reference to a container of type McuClockReferencePoint (module Mcu). A container is needed to support multiple clock references (hardware dependent).</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Dependency>VR-GPT-04: GptClockReference shall name an McuClockReferencePoint physically connected to the GPT hardware peripheral. [Warning.]</Dependency>
+          <Params/>
+          <Refs>
+            <RefDto>
+              <Name>GptClockReference</Name>
+              <Dest>McuClockReferencePoint</Dest>
+              <Target/>
+              <Label>Gpt Clock Reference</Label>
+              <Description>ECUC_Gpt_00330 - Reference to a container of type McuClockReferencePoint, selecting the input clock. The desired GPT frequency must match the selected MCU frequency; this is checked automatically (see VR-GPT-03).</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+          </Refs>
+          <Subs/>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

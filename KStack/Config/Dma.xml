@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Dma</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Dma</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>DmaGeneralConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>Channels</Name>
+          <Kind>0</Kind>
+          <Value>all</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Channels</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Priority</Name>
+          <Kind>0</Kind>
+          <Value>configurable</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Priority</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Linking</Name>
+          <Kind>0</Kind>
+          <Value>supported</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Linking</Label>
+        </ParamDto>
+      </Params>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

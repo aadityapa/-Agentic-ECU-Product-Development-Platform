@@ -1,0 +1,475 @@
+{
+  "Name": "Commercial_Vehicle_Air_Brake_ABS_ECU",
+  "Variant": "PostBuild",
+  "Target": "S32K144",
+  "SchemaVersion": "AUTOSAR_00046",
+  "Description": "Commercial Vehicle Air Brake ABS ECU",
+  "GenFolder": "D:\\AI ECU\\projects\\8b08b87f-6f38-45ff-9e45-c307c0f20bb9\\generated\\src\\bsw",
+  "WorkspacePath": "D:\\AI ECU\\KStack",
+  "InputFolder": "D:\\AI ECU\\KStack\\Input",
+  "ConfigFolder": "D:\\AI ECU\\KStack\\Config",
+  "EcuNodeName": "Commercial_Vehicle_Air_Brake_ABS_ECU",
+  "DeviceVendor": "NXP",
+  "DeviceFamily": "S32K1xx",
+  "DevicePartNumber": "S32K144",
+  "DevicePackage": "LQFP100",
+  "NetworkChannels": {
+    "BI_ABSx25_J1939_Dev_v10": "CAN1"
+  },
+  "InputFiles": [
+    {
+      "Path": "D:\\AI ECU\\KStack\\Input\\BI_ABSx25_J1939_Dev_v10.dbc",
+      "Kind": "Comm",
+      "Format": ".dbc",
+      "Channel": "CAN1",
+      "NetworkName": "BI_ABSx25_J1939_Dev_v10",
+      "Node": "Commercial_Vehicle_Air_Brake_ABS_ECU",
+      "Status": "pending",
+      "Hash": "9C16A53CEFD817EB30B0FC8783889D247B6A823F75B35BACA34CE2193DB9BD25"
+    }
+  ],
+  "ModuleRefs": [
+    {
+      "ShortName": "Os",
+      "File": "Config/Os.xml"
+    },
+    {
+      "ShortName": "EcuM",
+      "File": "Config/EcuM.xml"
+    },
+    {
+      "ShortName": "BswM",
+      "File": "Config/BswM.xml"
+    },
+    {
+      "ShortName": "Com",
+      "File": "Config/Com.xml"
+    },
+    {
+      "ShortName": "PduR",
+      "File": "Config/PduR.xml"
+    },
+    {
+      "ShortName": "CanIf",
+      "File": "Config/CanIf.xml"
+    },
+    {
+      "ShortName": "CanTp",
+      "File": "Config/CanTp.xml"
+    },
+    {
+      "ShortName": "Dcm",
+      "File": "Config/Dcm.xml"
+    },
+    {
+      "ShortName": "Dem",
+      "File": "Config/Dem.xml"
+    },
+    {
+      "ShortName": "NvM",
+      "File": "Config/NvM.xml"
+    },
+    {
+      "ShortName": "Adc",
+      "File": "Config/Adc.xml"
+    },
+    {
+      "ShortName": "Dio",
+      "File": "Config/Dio.xml"
+    },
+    {
+      "ShortName": "Dma",
+      "File": "Config/Dma.xml"
+    },
+    {
+      "ShortName": "Fee",
+      "File": "Config/Fee.xml"
+    },
+    {
+      "ShortName": "Fls",
+      "File": "Config/Fls.xml"
+    },
+    {
+      "ShortName": "Gpt",
+      "File": "Config/Gpt.xml"
+    },
+    {
+      "ShortName": "Icu",
+      "File": "Config/Icu.xml"
+    },
+    {
+      "ShortName": "Mcu",
+      "File": "Config/Mcu.xml"
+    },
+    {
+      "ShortName": "Port",
+      "File": "Config/Port.xml"
+    },
+    {
+      "ShortName": "Pwm",
+      "File": "Config/Pwm.xml"
+    },
+    {
+      "ShortName": "Spi",
+      "File": "Config/Spi.xml"
+    },
+    {
+      "ShortName": "Wdg",
+      "File": "Config/Wdg.xml"
+    }
+  ],
+  "Modules": [],
+  "Composition": {
+    "Name": "Commercial_Vehicle_Air_Brake_ABS_ECU_Composition",
+    "DataTypes": [],
+    "Interfaces": [],
+    "Components": [
+      {
+        "Name": "MultichannelAntilockBrakingSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "MultichannelAntilockBrakingSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "MultichannelAntilockBraking_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "MultichannelAntilockBraking_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "MultichannelAntilockBraking_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "MultichannelAntilockBraking_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "MultichannelAntilockBraking_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "ElectronicBrakeforceCoordinationSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "ElectronicBrakeforceCoordinationSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "ElectronicBrakeforceCoordination_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "ElectronicBrakeforceCoordination_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "ElectronicBrakeforceCoordination_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "ElectronicBrakeforceCoordination_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "ElectronicBrakeforceCoordination_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "CalibrationAndHILSupportSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "CalibrationAndHILSupportSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "CalibrationAndHILSupport_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "CalibrationAndHILSupport_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "CalibrationAndHILSupport_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "CalibrationAndHILSupport_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "CalibrationAndHILSupport_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "WheelspeedEstimationSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "WheelspeedEstimationSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "WheelspeedEstimation_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "WheelspeedEstimation_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "WheelspeedEstimation_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "WheelspeedEstimation_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "WheelspeedEstimation_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "WheelslipDetectionSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "WheelslipDetectionSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "WheelslipDetection_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "WheelslipDetection_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "WheelslipDetection_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "WheelslipDetection_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "WheelslipDetection_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "PressureModulationControlSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "PressureModulationControlSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "PressureModulationControl_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "PressureModulationControl_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "PressureModulationControl_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "PressureModulationControl_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "PressureModulationControl_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "RoadsurfaceAdaptationSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "RoadsurfaceAdaptationSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "RoadsurfaceAdaptation_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "RoadsurfaceAdaptation_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "RoadsurfaceAdaptation_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "RoadsurfaceAdaptation_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "RoadsurfaceAdaptation_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      },
+      {
+        "Name": "SignalPlausibilityAndFaultIsolationSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "SignalPlausibilityAndFaultIsolationSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "SignalPlausibilityAndFaultIsolation_Out",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Requires": [
+          {
+            "Name": "SignalPlausibilityAndFaultIsolation_In",
+            "Direction": 1,
+            "InterfaceName": "",
+            "InitValue": "0"
+          }
+        ],
+        "Runnables": [
+          {
+            "Symbol": "SignalPlausibilityAndFaultIsolation_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "SignalPlausibilityAndFaultIsolation_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0.01 s"
+          }
+        ],
+        "Pims": [
+          {
+            "Name": "SignalPlausibilityAndFaultIsolation_state",
+            "TypeName": "uint16",
+            "InitValue": "0"
+          }
+        ]
+      }
+    ],
+    "Connectors": [],
+    "NetworkSignals": []
+  }
+}

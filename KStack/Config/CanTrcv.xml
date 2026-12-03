@@ -1,0 +1,110 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>CanTrcv</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/CanTrcv</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>CanTrcvGeneral</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>CanTrcvDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Trcv Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTrcvWakeUpSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Trcv Wake Up Support</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTrcvVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Trcv Version Info Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>CanTrcvConfigSet</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>CanTrcvChannel_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>CanTrcvChannelId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Trcv Channel Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanTrcvChannelUsed</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Trcv Channel Used</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanTrcvWakeupByBusUsed</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Trcv Wakeup By Bus Used</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanTrcvInitState</Name>
+              <Kind>4</Kind>
+              <Value>CANTRCV_TRCVMODE_NORMAL</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CANTRCV_TRCVMODE_NORMAL</string>
+                <string>CANTRCV_TRCVMODE_STANDBY</string>
+                <string>CANTRCV_TRCVMODE_SLEEP</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Trcv Init State</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

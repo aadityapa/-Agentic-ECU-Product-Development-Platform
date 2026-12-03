@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+*.log
+
+# Secrets — never commit the real key
+.env
+backend/.env
+
+# Project data (local JSON project store)
+backend/data/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local project data, knowledge base and customer documents (never commit)
+projects/
+_to_delete/
+
+# Third-party / customer source trees and build output kept next to the app
+S32DS_Projects/
+deploy/release/
+Claude outputs/
+*.tsbuildinfo

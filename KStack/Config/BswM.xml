@@ -1,0 +1,127 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>BswM</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/BswM</DefinitionRef>
+  <Layer>System</Layer>
+  <Status>1</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>BswMGeneral</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>BswMDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Bsw MDev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>BswMVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Bsw MVersion Info Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>BswMMainFunctionPeriod</Name>
+          <Kind>2</Kind>
+          <Value>0.01</Value>
+          <Meta>float · s</Meta>
+          <EnumLiterals />
+          <Unit>s</Unit>
+          <Required>false</Required>
+          <Label>Bsw MMain Function Period</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>BswMConfig</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>BswMModeRequestPort_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>BswMModeRequestId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint16</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Bsw MMode Request Id</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>BswMActionList_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>BswMActionListExecutionType</Name>
+              <Kind>4</Kind>
+              <Value>CONDITION</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>CONDITION</string>
+                <string>TRIGGER</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Bsw MAction List Execution Type</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>BswMRule_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>BswMRuleInitState</Name>
+              <Kind>4</Kind>
+              <Value>BSWM_FALSE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>BSWM_FALSE</string>
+                <string>BSWM_TRUE</string>
+                <string>BSWM_UNDEFINED</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Bsw MRule Init State</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

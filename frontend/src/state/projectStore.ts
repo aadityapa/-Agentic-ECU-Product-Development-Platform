@@ -1,0 +1,197 @@
+// Minimal client-side project state via a React hook + context.
+// Deliberately dependency-free (no Redux/Zustand) for Phase 1.
+
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+} from "react";
+import type { Project, ProjectSetup } from "../types/project";
+import { projectClient } from "../api/projectClient";
+import { documentClient } from "../api/documentClient";
+import { ecuSelectClient } from "../api/ecuSelectClient";
+import type { WizardOutcome, WizardResult } from "../components/Wizard/SetupWizard";
+import { workspaceClient, type ProjectWorkspace } from "../api/workspaceClient";
+
+export interface ProjectState {
+  project: Project | null;
+  activeTab: string;
+  busy: boolean;
+  error: string | null;
+  createProject: (name: string) => Promise<void>;
+  createConfigured: (setup: WizardResult) => Promise<WizardOutcome>;
+  importFiles: (files: FileList | File[]) => Promise<void>;
+  createManual: (text: string, name?: string) => Promise<void>;
+  openProject: (id: string) => Promise<void>;
+  closeProject: () => Promise<void>;
+  updateSetup: (setup: ProjectSetup) => Promise<void>;
+  refreshProject: () => Promise<void>;
+  setActiveTab: (tab: string) => void;
+  clearError: () => void;
+}
+
+const Ctx = createContext<ProjectState | null>(null);
+
+export function ProjectProvider({
+  children,
+  initialProject = null,
+}: {
+  children: ReactNode;
+  initialProject?: Project | null;
+}) {
+  const [project, setProject] = useState<Project | null>(initialProject);
+  const [activeTab, setActiveTab] = useState<string>("dashboard");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(
+    async (fn: () => Promise<Project | null>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const p = await fn();
+        setProject(p);
+        if (p) setActiveTab("dashboard");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+
+  const createProject = useCallback(
+    (name: string) => run(() => projectClient.create(name)),
+    [run],
+  );
+  // Wizard path: create the project, then save its ECU + hardware in one go.
+  const createConfigured = useCallback(
+    async (setup: WizardResult) => {
+      setBusy(true);
+      setError(null);
+      try {
+        // refuse a bad project folder before anything is created
+        if (setup.setup?.location.trim()) {
+          const chk = await workspaceClient.check(setup.setup.location, setup.name);
+          if (!chk.ok) throw new Error(chk.message);
+        }
+        const created = await projectClient.create(setup.name);
+        await ecuSelectClient.confirm(
+          created.id, setup.ecuNo, setup.requirement, setup.variantId, setup.hardware, setup.custom);
+        // project folder, K-Stack project (with DBC files and pin mapping), workspace project
+        let workspace: ProjectWorkspace | null = null;
+        let warning: string | null = null;
+        if (setup.setup?.location.trim()) {
+          try {
+            workspace = await workspaceClient.create(created.id, setup.setup);
+            for (const d of setup.dbc) workspace = await workspaceClient.addDbc(created.id, d.file, d.channel);
+          } catch (e) {
+            warning = `The project was created, but not everything in its folder: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        }
+        // the requirement documents from the ECU step go into the project's requirements
+        if (setup.docs?.length) {
+          try {
+            await documentClient.upload(created.id, setup.docs);
+          } catch (e) {
+            const msg = `The requirement documents were not imported: ${e instanceof Error ? e.message : String(e)}. Add them on the Requirements tab.`;
+            warning = warning ? `${warning} ${msg}` : msg;
+          }
+        }
+        setProject(await projectClient.get(created.id));
+        setActiveTab("dashboard");
+        return { workspace, warning };
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+  const importFiles = useCallback(
+    (files: FileList | File[]) =>
+      run(async () => {
+        const res = await documentClient.importCreate(files);
+        return res.project;
+      }),
+    [run],
+  );
+  const createManual = useCallback(
+    (text: string, name?: string) =>
+      run(async () => {
+        const res = await documentClient.manualCreate(text, name);
+        return res.project;
+      }),
+    [run],
+  );
+  const openProject = useCallback(
+    (id: string) => run(() => projectClient.open(id)),
+    [run],
+  );
+  const updateSetup = useCallback(
+    async (setup: ProjectSetup) => {
+      if (!project) return;
+      setBusy(true);
+      setError(null);
+      try {
+        const updated = await projectClient.updateSetup(project.id, setup);
+        setProject(updated);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [project],
+  );
+
+  const refreshProject = useCallback(async () => {
+    if (!project) return;
+    try {
+      setProject(await projectClient.get(project.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [project]);
+
+  const closeProject = useCallback(async () => {
+    if (project) {
+      try {
+        await projectClient.close(project.id);
+      } catch {
+        /* closing is best-effort in Phase 1 */
+      }
+    }
+    setProject(null);
+    setActiveTab("dashboard");
+  }, [project]);
+
+  const value: ProjectState = {
+    project,
+    activeTab,
+    busy,
+    error,
+    createProject,
+    createConfigured,
+    importFiles,
+    createManual,
+    openProject,
+    closeProject,
+    updateSetup,
+    refreshProject,
+    setActiveTab,
+    clearError: () => setError(null),
+  };
+
+  // createElement avoids requiring JSX in a .ts file.
+  return createElement(Ctx.Provider, { value }, children);
+}
+
+export function useProject(): ProjectState {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useProject must be used within ProjectProvider");
+  return ctx;
+}

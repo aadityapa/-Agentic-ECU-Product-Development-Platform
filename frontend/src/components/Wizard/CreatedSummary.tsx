@@ -1,0 +1,130 @@
+import { useState } from "react";
+import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
+
+// What was created for the project, with the buttons that hand it over to
+// K-Stack and the IDE. Shown at the end of the wizard and on the Dashboard.
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const when = (iso: string | undefined) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
+
+export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
+  workspace: ProjectWorkspace;
+  compact?: boolean;
+  /** Called with the updated project after a sync or a code generation. */
+  onWorkspace?: (w: ProjectWorkspace) => void;
+}) {
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState("");
+  // the Dashboard owns the project state; the wizard's last screen keeps its own
+  const [local, setLocal] = useState<ProjectWorkspace | null>(null);
+  const ws = onWorkspace ? workspace : (local ?? workspace);
+  const update = (w: ProjectWorkspace) => (onWorkspace ? onWorkspace(w) : setLocal(w));
+
+  const open = async (target: "kstack" | "ide" | "folder") => {
+    setBusy(target);
+    setStatus(null);
+    try {
+      const r = await workspaceClient.open(ws.projectId, target);
+      setStatus({ ok: r.ok, text: r.message || (r.ok ? "Opened." : "Could not open it.") });
+      // opening K-Stack syncs the inputs (and generates when set up): show it
+      if (target === "kstack") {
+        const w = await workspaceClient.get(ws.projectId).catch(() => null);
+        if (w) update(w);
+      }
+    } catch (e) {
+      setStatus({ ok: false, text: errText(e) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const generate = async () => {
+    setBusy("generate");
+    setStatus(null);
+    try {
+      const w = await workspaceClient.generateCode(ws.projectId);
+      update(w);
+      const g = w.lastGenerate;
+      setStatus({ ok: !!g?.ok, text: g?.message ?? "Done." });
+    } catch (e) {
+      setStatus({ ok: false, text: errText(e) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className={`made ${compact ? "made--compact" : ""}`}>
+      <ul className="made__list">
+        {ws.items.map((it) => (
+          <li key={it.key} className={`made__item ${it.ok ? "" : "is-bad"}`}>
+            <span className="made__mark" aria-hidden="true">{it.ok ? "✓" : "!"}</span>
+            <div>
+              <div className="made__title">{it.title}<span className="made__detail">{it.detail}</span></div>
+              {it.path && <code className="made__path">{it.path}</code>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {ws.notes.length > 0 && (
+        <div className="wiz__note">
+          <strong>To check in K-Stack</strong>
+          <ul>{ws.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </div>
+      )}
+      <dl className="made__state">
+        <dt>Input files</dt>
+        <dd>
+          {ws.dbcFiles.length} in K-Stack Input, kept up to date with your folders automatically
+          {ws.lastSync && (
+            <span className="wiz__hint">
+              {" "}Last change {when(ws.lastSync.at)}: {[
+                ws.lastSync.added.length ? `added ${ws.lastSync.added.join(", ")}` : "",
+                ws.lastSync.changed.length ? `updated ${ws.lastSync.changed.join(", ")}` : "",
+                ws.lastSync.removed.length ? `removed ${ws.lastSync.removed.join(", ")}` : "",
+              ].filter(Boolean).join("; ")}.
+            </span>
+          )}
+        </dd>
+        <dt>Generated code</dt>
+        <dd>
+          {(ws.genFiles ?? 0) > 0 ? `${ws.genFiles} files in src/bsw` : "None yet"}
+          {ws.lastGenerate && <span className="wiz__hint"> Last run {when(ws.lastGenerate.at)}: {ws.lastGenerate.message}</span>}
+          {!ws.generateConfigured && (
+            <span className="wiz__hint"> Press Generate in K-Stack. Automatic generation works on Windows.</span>
+          )}
+          {ws.automation === "ui" && !ws.lastGenerate && (
+            <span className="wiz__hint"> Open in K-Stack presses Sync / Update and Generate for you.</span>
+          )}
+        </dd>
+      </dl>
+      <div className="made__actions">
+        <button className="btn btn--primary" disabled={!ws.kpaPath || busy !== ""} onClick={() => void open("kstack")}>
+          {busy === "kstack" ? (ws.generateConfigured ? "Updating and generating…" : "Updating inputs…") : "Open in K-Stack"}
+        </button>
+        {ws.generateConfigured && (
+          <button className="btn" disabled={!ws.kpaPath || busy !== ""} onClick={() => void generate()}>
+            {busy === "generate" ? "Generating…" : "Generate code"}
+          </button>
+        )}
+        <button className="btn" disabled={!ws.ideProjectPath || busy !== ""} onClick={() => void open("ide")}>
+          {busy === "ide" ? "Opening…" : ws.platformLabel ? `Open ${ws.platformLabel}` : "Open workspace folder"}
+        </button>
+        <button className="btn" disabled={busy !== ""} onClick={() => void open("folder")}>Open project folder</button>
+      </div>
+      {status && <p className={status.ok ? "made__ok" : "wiz__error"} role="status">{status.text}</p>}
+      {(ws.lastGenerate?.steps ?? []).length > 0 && (
+        <ol className="made__steps" aria-label="What was done in K-Stack">
+          {(ws.lastGenerate?.steps ?? []).map((s, i) => (
+            <li key={i} className={s.ok ? "" : "is-bad"}><strong>{s.name}</strong> {s.detail}</li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

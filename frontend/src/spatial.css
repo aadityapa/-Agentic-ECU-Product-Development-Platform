@@ -1,0 +1,337 @@
+/* Spatial UI. Loaded last: it replaces the metal/carbon skin with glass
+   windows floating in an environment.
+
+   Model
+   - The page is an environment (a dusk-lit room), never a flat colour.
+   - Top-level surfaces are windows and ornaments made of glass: they blur
+     what is behind them, have a lit top edge and float clear of the edges.
+   - Depth comes from layers, not borders: window < panel < control, each a
+     little brighter. Wells (inputs, code, tables) are darker than their panel.
+   - Looking at something lights it: hover brightens and lifts slightly.
+   Only top-level surfaces use backdrop blur; panels inside them are plain
+   translucent fills, so the page stays fast. */
+
+:root {
+  --env-0: #070b14;
+  --env-1: #101a2e;
+  --light-blue: 86, 132, 255;
+  --light-teal: 38, 208, 190;
+  --light-warm: 255, 176, 112;
+
+  --glass-window: rgba(148, 170, 214, .10);
+  --glass-panel: rgba(255, 255, 255, .055);
+  --glass-control: rgba(255, 255, 255, .09);
+  --glass-hover: rgba(255, 255, 255, .15);
+  --glass-well: rgba(3, 8, 18, .34);
+  --edge: rgba(255, 255, 255, .13);
+  --edge-soft: rgba(255, 255, 255, .07);
+  --lit: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .04);
+  --float-1: 0 8px 24px rgba(0, 4, 14, .28);
+  --float-2: 0 18px 50px rgba(0, 4, 14, .42);
+  --float-3: 0 34px 90px rgba(0, 4, 14, .55);
+  --blur: blur(30px) saturate(165%);
+  --r-window: 28px;
+  --r-panel: 18px;
+  --r-control: 12px;
+  --gap: 14px;
+
+  /* the old tokens, re-pointed: every component that uses them turns to glass */
+  --bg: var(--glass-well);
+  --bg-2: var(--glass-well);
+  --bg-panel: var(--glass-panel);
+  --bg-elev: var(--glass-control);
+  --border: var(--edge);
+  --border-soft: var(--edge-soft);
+  --text: rgba(255, 255, 255, .94);
+  --text-dim: rgba(226, 234, 250, .62);
+  --accent: #7ba6ff;
+  --accent-2: #5fe3d3;
+  --ok: #5fe0a0;
+  --warn: #ffc56b;
+  --err: #ff7f8c;
+  --radius: var(--r-control);
+  --grad-panel: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.04));
+  --grad-accent: linear-gradient(135deg, #8fb4ff, #7ba6ff);
+  --grad-accent-soft: linear-gradient(180deg, rgba(123,166,255,.20), rgba(123,166,255,.08));
+  --shadow-1: var(--float-1);
+  --shadow-2: var(--float-2);
+  --shadow-3: var(--float-3);
+  --glow-accent: 0 0 0 1px rgba(123,166,255,.45), var(--float-2);
+  --ring: 0 0 0 2px rgba(255,255,255,.85), 0 0 0 5px rgba(123,166,255,.45);
+  --metal: var(--grad-panel);
+  --carbon: none;
+  --bezel: var(--lit);
+  --gloss: none;
+}
+
+/* ---------- Environment ---------- */
+html { background: var(--env-0); }
+body {
+  font-size: 14px;
+  letter-spacing: .005em;
+  background-color: var(--env-0);
+  background-image:
+    radial-gradient(1100px 700px at 12% -8%, rgba(var(--light-blue), .26), transparent 62%),
+    radial-gradient(900px 620px at 96% 6%, rgba(var(--light-teal), .20), transparent 60%),
+    radial-gradient(1000px 560px at 70% 112%, rgba(var(--light-warm), .16), transparent 62%),
+    radial-gradient(700px 500px at 0% 100%, rgba(var(--light-blue), .14), transparent 60%),
+    linear-gradient(160deg, var(--env-1), var(--env-0) 70%);
+  background-size: auto;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* ---------- App frame: everything floats ---------- */
+/* menus and status share one row, so the work window gets the height */
+.app {
+  padding: var(--gap); gap: 10px; background: none;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.app > .titlebar, .app > .workflow, .app > .app__body { grid-column: 1 / -1; }
+.app > .titlebar { grid-row: 1; }
+.app > .menubar { grid-row: 2; grid-column: 1; }
+.app > .notifbar { grid-row: 2; grid-column: 2; }
+.app > .workflow { grid-row: 3; }
+.app > .app__body { grid-row: 4; min-height: 0; }
+@media (max-width: 760px) {
+  .app > .menubar, .app > .notifbar { grid-column: 1 / -1; grid-row: auto; }
+  .app > .workflow, .app > .app__body { grid-row: auto; }
+  .app { grid-template-rows: none; grid-auto-rows: auto; height: auto; min-height: 100vh; }
+}
+.app__body { border-radius: var(--r-window); overflow: hidden; }
+
+/* top ornament: brand + menus share one glass bar */
+.titlebar, .menubar, .notifbar, .workflow {
+  background: var(--glass-window);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  border-image: none;
+  box-shadow: var(--lit), var(--float-1);
+}
+.titlebar { border-radius: 22px; padding: 10px 18px; }
+.titlebar::after { display: none; }
+.menubar { border-radius: 999px; padding: 4px 8px; }
+.notifbar { border-radius: 999px; padding-top: 6px; padding-bottom: 6px; min-width: 0; }
+.workflow { border-radius: 999px; padding-top: 7px; padding-bottom: 7px; }
+.titlebar__logo { -webkit-background-clip: border-box; background-clip: border-box; background: none; color: var(--accent-2);
+  filter: none; animation: none; }
+.titlebar__title, .empty__heading, .card__value, .cov__val {
+  background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text); text-shadow: none; }
+.titlebar__title { font-weight: 600; letter-spacing: -.01em; }
+
+.menu__button { border-radius: 999px; }
+.menu__button:hover, .menu__button[aria-expanded="true"] { background: var(--glass-hover); }
+.menu__dropdown, .asst, .modal, .vdrawer {
+  background: rgba(30, 42, 68, .58);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  box-shadow: var(--lit), var(--float-3);
+}
+.menu__dropdown { border-radius: var(--r-panel); padding: 6px; margin-top: 8px; }
+.menu__item { border-radius: 10px; }
+.menu__item:hover:not(:disabled) { background: var(--glass-hover); color: var(--text); }
+
+/* workflow progress */
+.workflow__fill, .an__fill { background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: 0 0 14px rgba(95,227,211,.45); animation: none; }
+.workflow__stage { border-radius: 999px; }
+.workflow__stage--active { color: var(--text); background: var(--glass-control); border-color: var(--edge); box-shadow: var(--lit); }
+
+/* ---------- Main window: tab ornament + content window ---------- */
+.tabhost { gap: var(--gap); }
+.rail {
+  background: var(--glass-window);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-window);
+  box-shadow: var(--lit), var(--float-2);
+  align-self: flex-start;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.rail .tabstrip, .tabstrip { background: none; border: 0; }
+.rail__grouplabel { color: rgba(226,234,250,.42); letter-spacing: .06em; }
+.navitem { border-radius: 999px; padding-left: 12px; padding-right: 12px; color: var(--text-dim); }
+.navitem:hover { background: var(--glass-control); color: var(--text); }
+.navitem__icon { color: currentColor; opacity: .8; }
+.navitem.is-active {
+  background: rgba(255,255,255,.90); color: #0d1626; font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0,4,14,.30);
+}
+.navitem.is-active::before { display: none; }
+.navitem.is-active .navitem__icon { color: #0d1626; opacity: 1; transform: none; }
+.navitem.is-active:hover { background: #fff; color: #0d1626; }
+.navitem__dot--pending { background: rgba(255,255,255,.22); }
+
+.tabpanel {
+  background: var(--glass-window);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-window);
+  box-shadow: var(--lit), var(--float-2);
+}
+
+/* ---------- Panels inside a window ---------- */
+.card, .dash__panel, .an__col, .arch__view, .decision, .module, .artifact, .cov__card, .setup__section,
+.clar__section, .dev, .req__right, .lp__row, .swc, .action, .aux, .build__card, .build__paths, .build__result,
+.wsp, .made, .ecu, .an__ecu {
+  background: var(--glass-panel);
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--r-panel);
+  box-shadow: var(--lit);
+}
+.card::before, .an__ecu::after, .empty::before, .empty::after { display: none; }
+.card, .dev, .cov__card, .dash__panel, .module, .action {
+  transition: background .2s var(--ease), transform .25s var(--ease-out), box-shadow .25s var(--ease-out);
+}
+.card:hover, .dev:hover, .cov__card:hover, .module:hover, .action:hover {
+  background: var(--glass-hover);
+  transform: translateY(-2px) scale(1.012);
+  box-shadow: var(--lit), var(--float-2);
+  border-color: var(--edge);
+}
+.dash__panel:hover { transform: none; box-shadow: var(--lit); }
+.action--primary { background: rgba(123,166,255,.16); border-color: rgba(123,166,255,.35); }
+.action__icon { color: var(--accent-2); filter: none; }
+.an__ecu { background: rgba(123,166,255,.12); border-color: rgba(123,166,255,.30); }
+
+/* ---------- Controls ---------- */
+.btn, .menu__button, .asst__starter {
+  border-radius: 999px;
+}
+.btn:not(.btn--primary):not(.btn--danger) {
+  background: var(--glass-control); border: 1px solid var(--edge-soft); color: var(--text);
+  box-shadow: var(--lit);
+}
+.btn:not(.btn--primary):not(.btn--danger):hover:not(:disabled) {
+  background: var(--glass-hover); border-color: var(--edge); box-shadow: var(--lit), var(--float-1); transform: translateY(-1px);
+}
+.btn--primary {
+  background: rgba(255,255,255,.92); color: #0d1626; border-color: transparent; font-weight: 600;
+  text-shadow: none; box-shadow: 0 8px 22px rgba(0,4,14,.32);
+}
+.btn--primary::before { display: none; }
+.btn--primary:hover:not(:disabled) { background: #fff; transform: translateY(-1px) scale(1.02); box-shadow: 0 12px 30px rgba(0,4,14,.40); }
+.btn--primary:disabled { background: rgba(255,255,255,.28); color: rgba(13,22,38,.7); box-shadow: none; }
+.btn--danger { border-radius: 999px; }
+.btn--warn { color: var(--warn); }
+.btn:active:not(:disabled), .navitem:active, .action:active { transform: scale(.97); }
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea,
+.field__input, .modal__input, .wiz__input, .asst__input {
+  background: var(--glass-well);
+  border: 1px solid var(--edge-soft);
+  border-radius: var(--r-control);
+  color: var(--text);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.25);
+}
+select option { background: #1b2740; color: #fff; }
+input::placeholder, textarea::placeholder { color: rgba(226,234,250,.40); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible,
+.asst__input:focus-visible, .asst__open:focus-visible, .asst__starter:focus-visible, .asst__link:focus-visible {
+  outline: none; box-shadow: var(--ring);
+}
+.navitem.is-active:focus-visible { box-shadow: var(--ring); }
+
+.badge, .sev, .appr, .pri, .tstat, .prov, .tag, .chip, .build__badge { border-radius: 999px; box-shadow: none; }
+
+/* tables and sticky heads keep their own glass so rows do not show through */
+.wsp__table th, .vdrawer__head, .trace thead th {
+  background: rgba(34, 46, 74, .82);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.trace tbody tr:hover, .wsp__table tbody tr:hover { background: rgba(255,255,255,.05); }
+pre, code, .asst__code, .build__mono { border-radius: 10px; }
+.asst__code { background: rgba(3,8,18,.5); }
+
+/* ---------- Dialogs and the wizard: windows in front of a dimmed room ---------- */
+.modal__backdrop { background: rgba(4,8,18,.38); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.modal { border-radius: var(--r-window); }
+.vdrawer { top: var(--gap); right: var(--gap); height: calc(100vh - 2 * var(--gap)); border-radius: var(--r-window); }
+
+.wiz {
+  padding: var(--gap); gap: var(--gap);
+  background-color: var(--env-0);
+  background-image:
+    radial-gradient(1100px 700px at 12% -8%, rgba(var(--light-blue), .26), transparent 62%),
+    radial-gradient(900px 620px at 96% 6%, rgba(var(--light-teal), .20), transparent 60%),
+    radial-gradient(1000px 560px at 70% 112%, rgba(var(--light-warm), .16), transparent 62%),
+    linear-gradient(160deg, var(--env-1), var(--env-0) 70%);
+}
+.wiz__top {
+  background: var(--glass-window); border: 1px solid var(--edge); border-radius: 999px;
+  box-shadow: var(--lit), var(--float-1); padding: 8px 10px 8px 20px;
+}
+.wiz__step { border-radius: 999px; }
+.wiz__step:not(:disabled):hover { background: var(--glass-control); }
+.wiz__step.is-current { background: rgba(255,255,255,.90); color: #0d1626; font-weight: 600; }
+.wiz__step.is-current .wiz__stepno { background: #0d1626; border-color: #0d1626; color: #fff; }
+.wiz__step.is-done .wiz__stepno { background: rgba(95,224,160,.18); border-color: rgba(95,224,160,.45); }
+.wiz__main { gap: var(--gap); }
+.wiz__form, .wiz__main > :not(.wiz__form) {
+  background: var(--glass-window); border: 1px solid var(--edge); border-radius: var(--r-window);
+  box-shadow: var(--lit), var(--float-2); overflow: hidden;
+}
+.wiz__nav { background: rgba(255,255,255,.04); border-top-color: var(--edge-soft); }
+
+/* ---------- Assistant: its own window beside the work ---------- */
+.asst { top: var(--gap); right: var(--gap); bottom: var(--gap); border-radius: var(--r-window); overflow: hidden; }
+.asst__open {
+  background: rgba(40, 54, 84, .55); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge); color: var(--text); box-shadow: var(--lit), var(--float-2); padding: 12px 20px;
+}
+.asst__open:hover { background: rgba(255,255,255,.92); color: #0d1626; transform: translateY(-2px) scale(1.03); }
+.asst__msg--user { background: rgba(255,255,255,.90); color: #0d1626; border-radius: 18px 18px 6px 18px; }
+.asst__msg--assistant { background: var(--glass-panel); border-color: var(--edge-soft); border-radius: 6px 18px 18px 18px; box-shadow: var(--lit); }
+.asst__starter { border-radius: 16px; background: var(--glass-panel); border-color: var(--edge-soft); }
+.asst__starter:hover { background: var(--glass-hover); border-color: var(--edge); }
+.asst__warn { background: rgba(255,197,107,.10); }
+
+/* ---------- Scrollbars ---------- */
+* { scrollbar-color: rgba(255,255,255,.22) transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(255,255,255,.20); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.34); background-clip: padding-box; }
+
+/* ---------- Windows arrive from slightly behind ---------- */
+@keyframes spatialIn { from { opacity: 0; transform: scale(.975) translateY(8px); } to { opacity: 1; transform: none; } }
+.tabpanel, .asst, .modal, .vdrawer, .wiz__form { animation: spatialIn .34s var(--ease-out) both; }
+.dash, .req, .clar, .setup, .arch, .mods, .ctrl, .cfg, .lp, .hw, .empty__inner, .placeholder, .an { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+/* no blur available: make the glass denser so text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-window: rgba(28, 38, 62, .94); }
+  .menu__dropdown, .asst, .modal, .vdrawer, .asst__open { background: rgba(28, 38, 62, .97); }
+}
+@media (max-width: 760px) {
+  :root { --gap: 8px; --r-window: 20px; }
+}
+
+/* the start page is a window too */
+.empty { padding: 0; }
+.empty__inner {
+  background: var(--glass-window);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge); border-radius: var(--r-window);
+  box-shadow: var(--lit), var(--float-2);
+  padding: 44px 48px 40px;
+  animation: spatialIn .34s var(--ease-out) both;
+}
+.ecu, .wsp, .made { overflow: hidden; }
+.stage, .stage3d, .pcb, .wire { border-radius: 14px; }
+
+/* the assistant is on every page: above the wizard and the dialogs */
+.asst__open { z-index: 90; display: inline-flex; align-items: center; gap: 9px; }
+.asst { z-index: 95; }
+.asst__icon { flex: none; }
+.asst__file { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 14px; gap: 8px; }
+.asst__filehead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.asst__filehead > div { min-width: 0; }
+.asst__filetitle { font-weight: 600; font-size: 14px; }
+.asst__filehint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.asst__filetext { flex: 1; min-height: 0; resize: none; font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre; overflow: auto; }
+.asst__filefoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--text-dim); }
+.asst__fileupd { display: block; margin-top: 8px; padding: 0; background: none; border: 0; color: var(--accent-2); font-size: 12px; text-align: left; }
+.asst__fileupd:hover { text-decoration: underline; }
+@media (max-width: 760px) { .asst__open span { display: none; } .asst__open { padding: 12px; } }

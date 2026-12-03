@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR>
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Rte</SHORT-NAME>
+      <ELEMENTS>
+        <COMPOSITION-SW-COMPONENT-TYPE>
+          <SHORT-NAME>EcuComposition</SHORT-NAME>
+          <CONNECTORS>
+        <!-- PeriodicAndEventdrivenTrackingSwc.PeriodicAndEventdrivenTracking_Out  -->  LowpowerAndBatterybackedOperationSwc.LowpowerAndBatterybackedOperation_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_0</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+        <!-- LowpowerAndBatterybackedOperationSwc.LowpowerAndBatterybackedOperation_Out  -->  TamperAndPowerlossReportingSwc.TamperAndPowerlossReporting_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_1</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+        <!-- TamperAndPowerlossReportingSwc.TamperAndPowerlossReporting_Out  -->  RemoteConfigurationAndOTAUpdatesSwc.RemoteConfigurationAndOTAUpdates_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_2</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+        <!-- RemoteConfigurationAndOTAUpdatesSwc.RemoteConfigurationAndOTAUpdates_Out  -->  StoreandforwardTelemetrySwc.StoreandforwardTelemetry_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_3</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+        <!-- StoreandforwardTelemetrySwc.StoreandforwardTelemetry_Out  -->  GeofencingAndTripeventReportingSwc.GeofencingAndTripeventReporting_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_4</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+        <!-- GeofencingAndTripeventReportingSwc.GeofencingAndTripeventReporting_Out  -->  PositionAndTimeEstimationSwc.PositionAndTimeEstimation_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_5</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+        <!-- PositionAndTimeEstimationSwc.PositionAndTimeEstimation_Out  -->  AdaptiveReportingControlSwc.AdaptiveReportingControl_In  (sender-receiver) -->
+        <ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Conn_6</SHORT-NAME></ASSEMBLY-SW-CONNECTOR>
+          </CONNECTORS>
+        </COMPOSITION-SW-COMPONENT-TYPE>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

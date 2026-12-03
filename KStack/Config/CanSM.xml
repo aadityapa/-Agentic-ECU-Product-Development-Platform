@@ -1,0 +1,204 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>CanSM</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/CanSM</DefinitionRef>
+  <Layer>Communication</Layer>
+  <Status>1</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>CanSMConfiguration</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Can SMConfiguration</Label>
+      <Description>This container contains the global parameters of the CanSM and sub containers, which are for the CAN network specific configuration.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>CanSMModeRequestRepetitionMax</Name>
+          <Kind>1</Kind>
+          <Value>20</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can SMMode Request Repetition Max</Label>
+          <Description>Maximum number of times the CanSM repeats a communication mode request to the lower layer (CanIf) if the requested mode was not confirmed within CanSMModeRequestRepetitionTime.</Description>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanSMModeRequestRepetitionTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can SMMode Request Repetition Time</Label>
+          <Description>Time period in milliseconds between two repetitions of a communication mode request to the lower layer.</Description>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>CanSMManagerNetwork</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Can SMManager Network</Label>
+          <Description>This container contains the CAN network specific parameters of each CAN network.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>CanSMBorCounterL1ToL2</Name>
+              <Kind>1</Kind>
+              <Value>100</Value>
+              <Meta>integer · 0..255</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can SMBor Counter L1 To L2</Label>
+              <Description>This threshold defines at which bus-off-counter value the bus-off recovery state machine switches from level 1 to level 2.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanSMBorTimeL1</Name>
+              <Kind>2</Kind>
+              <Value>100</Value>
+              <Meta>float · 0..65</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can SMBor Time L1</Label>
+              <Description>This time parameter defines in seconds the duration of the bus-off recovery time in level 1 (short recovery time).</Description>
+              <Min>0</Min>
+              <Max>65</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanSMBorTimeL2</Name>
+              <Kind>2</Kind>
+              <Value>100</Value>
+              <Meta>float · 0..65</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can SMBor Time L2</Label>
+              <Description>This time parameter defines in seconds the duration of the bus-off recovery time in level 2 (long recovery time).</Description>
+              <Min>0</Min>
+              <Max>65</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanSMBorTimeTxEnsured</Name>
+              <Kind>2</Kind>
+              <Value>100</Value>
+              <Meta>float · 0..65</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can SMBor Time Tx Ensured</Label>
+              <Description>This parameter defines in seconds the duration of the bus-off event check. This check assesses if the recovery has been successful after the recovery re-enables the transmit path. If a new bus-off occurs within this time, CanSM treats it as a sequential bus-off without successful recovery.</Description>
+              <Min>0</Min>
+              <Max>65</Max>
+              <Dependency>local – dependency: CANSM_BOR_TX_CONFIRMATION_POLLING disabled</Dependency>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanSMBorTxConfirmationPolling</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can SMBor Tx Confirmation Polling</Label>
+              <Description>This parameter shall configure if the CanSM polls the CanIf_GetTxConfirmationState API to decide the bus-off state to be recovered, instead of using the CanSMBorTimeTxEnsured parameter for this decision.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanIfTransceiverId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..255</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can If Transceiver Id</Label>
+              <Description>K-Stack / reference-code extension. Integer handle of the CAN transceiver in the CanIf module (distinct from CanSMTransceiverId, which references the CanIfTrcvDrvCfg structure pointer). Provides the numeric ID used in CanIf_SetTrcvMode() calls. Cross-referenced from AUTOSAR_SWS_COM: ComHandleId pattern (ECUC_Com_00165) for flat integer handles.</Description>
+              <Min>0</Min>
+              <Max>255</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanSMEnableBusOffDelay</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can SMEnable Bus Off Delay</Label>
+              <Description>Enables or disables the optional bus-off delay feature for this network, whereby the CanSM calls a configurable User_GetBusOffDelay callout (see CanSMGetBusOffDelayFunction / CanSMGetBusOffDelayHeader in CanSMGeneral) to obtain an additional recovery delay in cycles. This per-network enable flag is not separately itemized as a CanStateManagerNetworks parameter table entry in this AUTOSAR_SWS_CAN_StateManager extract, but is consistent with the CANSM_ENABLEDBUSOFFDELAY macro and the optional CanSMGetBusOffDelayFunction member documented under CanSMGeneral.</Description>
+            </ParamDto>
+          </Params>
+          <Refs>
+            <RefDto>
+              <Name>CanSMComMNetworkHandleRef</Name>
+              <Dest>ComMChannel</Dest>
+              <Target />
+              <Label>Can SMCom MNetwork Handle Ref</Label>
+              <Description>Unique handle to identify one certain CAN network. Reference to one of the network handles configured for the ComM.</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+              <Dependency>local – dependency: ComM</Dependency>
+            </RefDto>
+            <RefDto>
+              <Name>CanSMCanifTrcvCfgRef</Name>
+              <Dest>CanIfTrcvDrvCfg</Dest>
+              <Target />
+              <Label>Can SMCanif Trcv Cfg Ref</Label>
+              <Description>ID of the CAN transceiver assigned to the configured network handle. Reference to one of the transceivers of CanTrcv configuration.</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+              <Dependency>local – dependency: CanIf</Dependency>
+            </RefDto>
+            <RefDto>
+              <Name>CanSMCanIfCtrlCfgRef</Name>
+              <Dest>CanIfCtrlDrvCfg</Dest>
+              <Target />
+              <Label>Can SMCan If Ctrl Cfg Ref</Label>
+              <Description>Reference to the CanIf controller configuration (CanIfCtrlDrvCfg) this CanSM network manages.</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>true</Required>
+            </RefDto>
+            <RefDto>
+              <Name>CanSMTransceiverPnSupport</Name>
+              <Dest>CanTrcvChannel</Dest>
+              <Target />
+              <Label>Can SMTransceiver Pn Support</Label>
+              <Description>Indicates the ability of partial networking for the configured CAN transceiver. The information about the ability of the transceiver to support the selective wake-up function is held in the parameter CanTrcvHwPnSupport.</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+              <Dependency>local – dependency: CanTrcv</Dependency>
+            </RefDto>
+            <RefDto>
+              <Name>CanSMBusOffDemEvent</Name>
+              <Dest>DemEventParameter</Dest>
+              <Target />
+              <Label>Can SMBus Off Dem Event</Label>
+              <Description>K-Stack / reference-code extension. Direct reference to the DEM event ID to be reported via Dem_SetEventStatus() when this specific network experiences a bus-off. Provided as an alternative/shorthand to the full CanSMDemEventParameterRefs sub-container. Only compiled when USE_DEM is defined. Cross-referenced from AUTOSAR_SWS_COM: ComErrorNotification (ECUC_Com_00499) callback-reference pattern.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+            <RefDto>
+              <Name>CanSMDemEventParameterRefs</Name>
+              <Dest>DemEventParameter</Dest>
+              <Target />
+              <Label>Can SMDem Event Parameter Refs</Label>
+              <Description>Reference to the CanSMDemEventParameterRefsType structure containing CANSM_E_BUS_OFF and CANSM_E_MODE_REQUEST_TIMEOUT DemEventParameter references, which shall be invoked via Dem_SetEventStatus() when the corresponding error occurs. The AUTOSAR SWS defines this as the CanSMDemEventParameterRefs container (CANSM127, network-scoped, standardized error references extensible with vendor-specific ones); the reference code stores it as a single struct pointer member per network rather than as a nested ECUC sub-container of named reference parameters.</Description>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Required>false</Required>
+            </RefDto>
+          </Refs>
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

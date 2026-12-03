@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR>
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>EcucModuleConfigurations</SHORT-NAME>
+      <ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>Eth</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Eth</DEFINITION-REF>
+    <!-- RECOMMENDATION: MCAL driver (datasheet sourced); all options retained. -->
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>EthConfig</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Eth/EthConfig</DEFINITION-REF>
+              <PARAMETER-VALUES>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Eth/EthConfig/Controllers</DEFINITION-REF>
+            <VALUE>all</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Eth/EthConfig/Speed</DEFINITION-REF>
+            <VALUE>100/1000</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Eth/EthConfig/Rmii</DEFINITION-REF>
+            <VALUE>supported</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Eth/EthConfig/Tsn</DEFINITION-REF>
+            <VALUE>optional</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Eth/EthConfig/Vlan</DEFINITION-REF>
+            <VALUE>supported</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+              </PARAMETER-VALUES>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

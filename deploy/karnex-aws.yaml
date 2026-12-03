@@ -1,0 +1,252 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  ECU AI Development Assistant (Karnex) - one server for the team. Opens only to the
+  office IP addresses, keeps projects on an encrypted disk with daily snapshots, reads
+  the OpenAI key from Parameter Store (/ecu-ai/openai-api-key) and the release from S3.
+
+Parameters:
+  OfficeCidr:
+    Type: String
+    Description: Public IP address of the office, as a.b.c.d/32 (or a range).
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: Write it like 203.0.113.10/32
+  OfficeCidr2:
+    Type: String
+    Default: ""
+    Description: Optional second office or VPN address (a.b.c.d/32). Leave empty if none.
+  Domain:
+    Type: String
+    Default: ""
+    Description: Domain name for the site (for example ecu.example.com). Leave empty until the DNS record exists.
+  InstanceType:
+    Type: String
+    Default: t3a.large
+    AllowedValues: [t3a.medium, t3a.large, t3a.xlarge, t3.large, t3.xlarge]
+    Description: t3a.large = 2 vCPU, 8 GB memory (AMD; the cheapest 8 GB type in Mumbai).
+  DiskSizeGb:
+    Type: Number
+    Default: 60
+    MinValue: 30
+    MaxValue: 500
+
+Conditions:
+  HasOffice2: !Not [!Equals [!Ref OfficeCidr2, ""]]
+  HasDomain: !Not [!Equals [!Ref Domain, ""]]
+
+Resources:
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      VersioningConfiguration: {Status: Enabled}
+      LifecycleConfiguration:
+        Rules:
+          - Id: OldReleases
+            Status: Enabled
+            NoncurrentVersionExpiration: {NoncurrentDays: 60}
+      Tags: [{Key: Name, Value: ecu-ai-releases}]
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore    # browser shell (Session Manager), no SSH
+      Policies:
+        - PolicyName: karnex-release-and-key
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub "${ReleaseBucket.Arn}/*"
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt ReleaseBucket.Arn
+              - Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/ecu-ai/*"
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ECU AI assistant - web only from the office
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref OfficeCidr, Description: Office HTTPS}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref OfficeCidr, Description: Office HTTP}
+        - !If
+          - HasOffice2
+          - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref OfficeCidr2, Description: Second office HTTPS}
+          - !Ref AWS::NoValue
+        - !If
+          - HasOffice2
+          - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref OfficeCidr2, Description: Second office HTTP}
+          - !Ref AWS::NoValue
+        # with a domain, port 80 must be reachable for the HTTPS certificate check;
+        # it only redirects to HTTPS, which stays office-only
+        - !If
+          - HasDomain
+          - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Certificate check and redirect}
+          - !Ref AWS::NoValue
+      Tags: [{Key: Name, Value: ecu-ai-web}]
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}"
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      SecurityGroupIds: [!GetAtt ServerSecurityGroup.GroupId]
+      MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: !Ref DiskSizeGb, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false}
+      PropagateTagsToVolumeOnCreation: true
+      Tags:
+        - {Key: Name, Value: ecu-ai-server}
+        - {Key: Backup, Value: ecu-ai}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          exec > /var/log/karnex-setup.log 2>&1
+          set -eux
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y docker.io docker-compose-v2
+          snap install aws-cli --classic || true
+          systemctl enable --now docker
+          mkdir -p /opt/karnex /data/projects
+          echo "${ReleaseBucket}" > /opt/karnex/bucket
+          echo "${AWS::Region}" > /opt/karnex/region
+          echo "${Domain}" > /opt/karnex/domain
+
+          cat > /usr/local/bin/karnex-deploy <<'EOS'
+          #!/bin/bash
+          # Installs the release from S3 with the OpenAI key from Parameter Store, then
+          # (re)starts the app. Run again after uploading a new release or changing the key.
+          set -eu
+          B=$(cat /opt/karnex/bucket); R=$(cat /opt/karnex/region); D=$(cat /opt/karnex/domain 2>/dev/null || true)
+          AWS=/snap/bin/aws
+          cd /opt/karnex
+          $AWS s3 cp "s3://$B/release/karnex.tar.gz" release.tar.gz --region "$R" --only-show-errors
+          rm -rf app.new && mkdir app.new && tar -xzf release.tar.gz -C app.new
+          KEY=$($AWS ssm get-parameter --name /ecu-ai/openai-api-key --with-decryption \
+                --query Parameter.Value --output text --region "$R" 2>/dev/null || true)
+          umask 077
+          if [ -n "$KEY" ] && [ "$KEY" != "None" ]; then
+            printf 'OPENAI_API_KEY=%s\n' "$KEY" > secrets.env
+          else
+            : > secrets.env
+            echo "No OpenAI key in Parameter Store (/ecu-ai/openai-api-key): the app uses its built-in engine."
+          fi
+          umask 022
+          if [ -n "$D" ]; then
+            printf '%s {\n\tencode gzip\n\treverse_proxy app:8009\n}\n' "$D" > Caddyfile
+          else
+            printf ':80 {\n\tencode gzip\n\treverse_proxy app:8009\n}\n' > Caddyfile
+          fi
+          rm -rf app.old
+          if [ -d app ]; then mv app app.old; fi
+          mv app.new app
+          docker compose -f app/deploy/docker-compose.yml up -d --build --remove-orphans
+          docker compose -f app/deploy/docker-compose.yml restart web
+          docker image prune -f >/dev/null
+          echo "Karnex is running."
+          EOS
+          chmod 755 /usr/local/bin/karnex-deploy
+
+          cat > /usr/local/bin/karnex-domain <<'EOS'
+          #!/bin/bash
+          # karnex-domain ecu.example.com  - serve the site on that name with HTTPS
+          set -eu
+          echo "$1" > /opt/karnex/domain
+          cd /opt/karnex
+          printf '%s {\n\tencode gzip\n\treverse_proxy app:8009\n}\n' "$1" > Caddyfile
+          docker compose -f app/deploy/docker-compose.yml restart web
+          EOS
+          chmod 755 /usr/local/bin/karnex-domain
+
+          # the first release is uploaded after the stack exists: wait for it
+          cat > /usr/local/bin/karnex-first-start <<'EOS'
+          #!/bin/bash
+          B=$(cat /opt/karnex/bucket); R=$(cat /opt/karnex/region)
+          for i in $(seq 1 720); do
+            if /snap/bin/aws s3api head-object --bucket "$B" --key release/karnex.tar.gz --region "$R" >/dev/null 2>&1; then
+              sleep 20
+              /usr/local/bin/karnex-deploy && exit 0
+            fi
+            sleep 30
+          done
+          EOS
+          chmod 755 /usr/local/bin/karnex-first-start
+          nohup /usr/local/bin/karnex-first-start >> /var/log/karnex-deploy.log 2>&1 &
+
+  ServerAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Server
+      Tags: [{Key: Name, Value: ecu-ai-server}]
+
+  BackupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: dlm.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+
+  DailyBackup:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: Karnex server disk daily snapshot kept 14 days
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt BackupRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags: [{Key: Backup, Value: ecu-ai}]
+        Schedules:
+          - Name: Daily
+            CopyTags: true
+            CreateRule: {Interval: 24, IntervalUnit: HOURS, Times: ["18:30"]}
+            RetainRule: {Count: 14}
+
+Outputs:
+  SiteAddress:
+    Description: Open this from the office
+    Value: !If [HasDomain, !Sub "https://${Domain}", !Sub "http://${ServerAddress}"]
+  ServerIp:
+    Description: Fixed public IP of the server (point the domain's A record here)
+    Value: !Ref ServerAddress
+  ReleaseUpload:
+    Description: Upload the release file here (it is installed automatically the first time)
+    Value: !Sub "s3://${ReleaseBucket}/release/karnex.tar.gz"
+  KeyParameter:
+    Description: Parameter Store name of the OpenAI key (SecureString)
+    Value: /ecu-ai/openai-api-key
+  Shell:
+    Description: Server shell without SSH
+    Value: EC2 > Instances > ecu-ai-server > Connect > Session Manager

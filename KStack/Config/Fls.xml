@@ -1,0 +1,506 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Fls</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Fls</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>FlsConfigSet</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Fls/FlsConfigSet</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Fls Config Set</Label>
+      <Description>Container for runtime configuration parameters of the flash driver. Implementation Type: Fls_ConfigType. This configuration contains 1 FlsConfigSet instance, generated as FlsConfigdata[0] in Fls_Cfg.c.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>FlsAcErase</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Erase</Label>
+          <Description>Address offset in RAM to which the erase flash access code shall be loaded. Used as function pointer to access the erase flash access code.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsAcWrite</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Write</Label>
+          <Description>Address offset in RAM to which the write flash access code shall be loaded. Used as function pointer to access the write flash access code.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsCallCycle</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Call Cycle</Label>
+          <Description>Cycle time of calls of the flash driver's main function (in seconds). Only relevant if deadline monitoring for internal functionality has to be done in software.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsDefaultMode</Name>
+          <Kind>4</Kind>
+          <Value>MEMIF_MODE_FAST</Value>
+          <Meta>enum · MEMIF_MODE_FAST / MEMIF_MODE_SLOW</Meta>
+          <EnumLiterals>
+            <string>MEMIF_MODE_FAST</string>
+            <string>MEMIF_MODE_SLOW</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Fls Default Mode</Label>
+          <Description>This parameter is the default FLS device mode after initialization. Implementation Type: MemIf_ModeType.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsJobEndNotification</Name>
+          <Kind>6</Kind>
+          <Value>Fee_JobEndNotification</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Fls Job End Notification</Label>
+          <Description>Mapped to the job end notification routine provided by some upper layer module, typically the Fee module.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsJobErrorNotification</Name>
+          <Kind>6</Kind>
+          <Value>Fee_JobErrorNotification</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Fls Job Error Notification</Label>
+          <Description>Mapped to the job error notification routine provided by some upper layer module, typically the Fee module.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsMaxReadFastMode</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Max Read Fast Mode</Label>
+          <Description>The maximum number of bytes to read or compare in one cycle of the flash driver's job processing function in fast mode.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsMaxReadNormalMode</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Max Read Normal Mode</Label>
+          <Description>The maximum number of bytes to read or compare in one cycle of the flash driver's job processing function in normal mode.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsMaxWriteFastMode</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Max Write Fast Mode</Label>
+          <Description>The maximum number of bytes to write in one cycle of the flash driver's job processing function in fast mode. Has to correspond to the page list settings.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsMaxWriteNormalMode</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Max Write Normal Mode</Label>
+          <Description>The maximum number of bytes to write in one cycle of the flash driver's job processing function in normal mode. Has to correspond to the page list settings.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsProtection</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Protection</Label>
+          <Description>Erase/write protection settings. Only relevant if supported by hardware.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>FlsSector</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Fls/FlsConfigSet/FlsSector</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Fls Sector</Label>
+          <Description>Configuration of one flash sector group (sectors of equal size).</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>FlsNumberOfSectors</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>integer · 0..65535</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Fls Number Of Sectors</Label>
+              <Description>Number of sectors in this sector group.</Description>
+              <Min>0</Min>
+              <Max>65535</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>FlsPageSize</Name>
+              <Kind>3</Kind>
+              <Value>0x8</Value>
+              <Meta>integer · 0..4294967295</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Fls Page Size</Label>
+              <Description>Size of one flash page in bytes (smallest programmable unit / write granularity).</Description>
+              <Min>0</Min>
+              <Max>4294967295</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>FlsSectorSize</Name>
+              <Kind>3</Kind>
+              <Value>0x1000</Value>
+              <Meta>integer · 0..4294967295</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Fls Sector Size</Label>
+              <Description>Size of one sector in bytes (erase granularity).</Description>
+              <Min>0</Min>
+              <Max>4294967295</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>FlsSectorStartaddress</Name>
+              <Kind>3</Kind>
+              <Value>0x0</Value>
+              <Meta>integer · 0..4294967295</Meta>
+              <EnumLiterals />
+              <Required>true</Required>
+              <Label>Fls Sector Startaddress</Label>
+              <Description>Start address of this sector group within the flash device.</Description>
+              <Min>0</Min>
+              <Max>4294967295</Max>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>FlsGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Fls/FlsGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Fls General</Label>
+      <Description>Container for general parameters of the flash driver. These parameters are always pre-compile. Modelled in Fls.xml as FlsGeneral_Node (K-Stack tooling '_Node' suffix); all 16 parameter names match the AUTOSAR SWS FlsGeneral container exactly, and are also generated as macros in Fls_Cfg.h.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>FlsAcLoadOnJobStart</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Load On Job Start</Label>
+          <Description>The flash driver shall load the flash access code to RAM whenever an erase or write job is started and unload it after that job has been finished or canceled.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsBaseAddress</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Base Address</Label>
+          <Description>The flash memory start address. Defines the lower boundary for read / write / erase and compare jobs.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsBlankCheckApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Blank Check Api</Label>
+          <Description>Compile switch to enable/disable the Fls_BlankCheck function.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsCancelApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Cancel Api</Label>
+          <Description>Compile switch to enable and disable the Fls_Cancel function.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsCompareApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Compare Api</Label>
+          <Description>Compile switch to enable and disable the Fls_Compare function.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Dev Error Detect</Label>
+          <Description>Switches the development error detection and notification on or off.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsDriverIndex</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..254</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Driver Index</Label>
+          <Description>Index of the driver, used by FEE.</Description>
+          <Min>0</Min>
+          <Max>254</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsEraseVerificationEnabled</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Erase Verification Enabled</Label>
+          <Description>Compile switch to enable erase verification.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsGetJobResultApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Get Job Result Api</Label>
+          <Description>Compile switch to enable and disable the Fls_GetJobResult function.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsGetStatusApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Get Status Api</Label>
+          <Description>Compile switch to enable and disable the Fls_GetStatus function.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsSetModeApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Set Mode Api</Label>
+          <Description>Compile switch to enable and disable the Fls_SetMode function.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsTimeoutSupervisionEnabled</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Timeout Supervision Enabled</Label>
+          <Description>Compile switch to enable timeout supervision for read/erase/write/compare jobs.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsTotalSize</Name>
+          <Kind>3</Kind>
+          <Value>0x80000</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Total Size</Label>
+          <Description>The total amount of flash memory in bytes. In conjunction with FlsBaseAddress defines the upper boundary for read / write / erase and compare jobs.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsUseInterrupts</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Use Interrupts</Label>
+          <Description>Job processing triggered by hardware interrupt. Scope: local; dependency: only available if supported by underlying flash hardware.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Version Info Api</Label>
+          <Description>Pre-processor switch to enable / disable the API to read out the module's version information.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsWriteVerificationEnabled</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Write Verification Enabled</Label>
+          <Description>Compile switch to enable write verification.</Description>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>FlsPublishedInformation</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Fls/FlsPublishedInformation</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Fls Published Information</Label>
+      <Description>Additional published parameters not covered by CommonPublishedInformation container. Note that these parameters do not have any configuration class setting (Value Configuration Class = Published Information), since they are published information. Modelled in Fls.xml as FlsPublishedInformation_Node (K-Stack tooling '_Node' suffix); all 9 parameter names match the AUTOSAR SWS FlsPublishedInformation container exactly, and are also generated as macros in Fls_Cfg.h.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>FlsAcLocationErase</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Location Erase</Label>
+          <Description>Position in RAM to which the erase flash access code has to be loaded. Only relevant if the erase flash access code is not position independent.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsAcLocationWrite</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Location Write</Label>
+          <Description>Position in RAM to which the write flash access code has to be loaded. Only relevant if the write flash access code is not position independent.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsAcSizeErase</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Size Erase</Label>
+          <Description>Number of bytes in RAM needed for the erase flash access code.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsAcSizeWrite</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Ac Size Write</Label>
+          <Description>Number of bytes in RAM needed for the write flash access code.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsErasedValue</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Erased Value</Label>
+          <Description>The contents of an erased flash memory cell.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsEraseTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Erase Time</Label>
+          <Description>Maximum time to erase one complete flash sector.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsExpectedHwId</Name>
+          <Kind>5</Kind>
+          <Value>0</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Expected Hw Id</Label>
+          <Description>Unique identifier of the hardware device that is expected by this driver. Only relevant for external flash drivers.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsSpecifiedEraseCycles</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Specified Erase Cycles</Label>
+          <Description>Number of erase cycles specified for the flash device (usually given in the device data sheet).</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>FlsWriteTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Fls Write Time</Label>
+          <Description>Maximum time to program one complete flash page.</Description>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

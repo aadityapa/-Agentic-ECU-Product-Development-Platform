@@ -1,0 +1,385 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Eep</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Eep</DefinitionRef>
+  <Layer>Memory</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>EepGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Eep/EepGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Eep General</Label>
+      <Description>Container for general configuration parameters of the EEPROM driver. These parameters are always pre-compile.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-GEN-01: EepWriteCycleReduction: XML (True) conflicts with header macro EEP_WRITE_CYCLE_REDUCTION (STD_OFF) in Eep_Cfg.h. Align before code generation. [Warning.] ; VR-GEN-02: EepDriverIndex shall be unique across all configured Eep module instances; only one instance (Id 0) is present in this configuration. [Info.] ; VR-GEN-03: If EepUseInterrupts = True, the underlying EEPROM hardware/peripheral shall support interrupt-controlled job processing. [Warning – verify hardware capability.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>EepDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Dev Error Detect</Label>
+          <Description>Switches the development error detection and notification on or off. True: detection and notification is enabled. False: detection and notification is disabled.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepDriverIndex</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..254</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Driver Index</Label>
+          <Description>Specifies the InstanceId of this module instance. If only one instance is present it shall have the Id 0.</Description>
+          <Min>0</Min>
+          <Max>254</Max>
+          <Dependency>scope: ECU</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepUseInterrupts</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Use Interrupts</Label>
+          <Description>Switches to activate or deactivate interrupt controlled job processing. True: Interrupt controlled job processing enabled. False: Interrupt controlled job processing disabled.</Description>
+          <Dependency>scope: local – dependency: usually only supported by some internal EEPROM peripherals</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Version Info Api</Label>
+          <Description>Pre-processor switch to enable / disable the API to read out the module's version information. True: Version info API enabled. False: Version info API disabled.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepWriteCycleReduction</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Write Cycle Reduction</Label>
+          <Description>Switches to activate or deactivate write cycle reduction (EEPROM value is read and compared before being overwritten). True: Write cycle reduction enabled. False: Write cycle reduction disabled.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>EepEcucPartitionRef</Name>
+          <Dest>EcucPartition</Dest>
+          <Target />
+          <Label>Eep Ecuc Partition Ref</Label>
+          <Description>Maps the EEP driver to zero or one ECUC partition to make the driver API available in this partition.</Description>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>false</Required>
+          <Dependency>scope: ECU</Dependency>
+        </RefDto>
+      </Refs>
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>EepInitConfiguration</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Eep/EepInitConfiguration</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Eep Init Configuration</Label>
+      <Description>Container for runtime configuration parameters of the EEPROM driver. Implementation Type: Eep_ConfigType.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-INIT-01: EepJobCallCycle = 0 in both XML and C sample is outside the AUTOSAR-specified range ]0..INF[ (strictly positive). Set to the actual EEPROM driver main-function call period before integration. [Error.] ; VR-INIT-02: EepJobEndNotification in Eep.xml is incorrectly set to 'Ea_JobErrorNotification' instead of 'Ea_JobEndNotification'. This is inconsistent with the C sample (Eep_Lcfg.c), which correctly references Ea_JobEndNotification. Correct the XML before regenerating code, or verify the C sample is the authoritative source. [Error.] ; VR-INIT-03: EepFastReadBlockSize/EepFastWriteBlockSize equal EepNormalReadBlockSize/EepNormalWriteBlockSize (8 bytes each), indicating no hardware burst-mode size differentiation is configured; consistent with EepDefaultMode = MEMIF_MODE_FAST being used uniformly. [Info.] ; VR-INIT-04: EepSize (0x1000 = 4096 bytes) shall not exceed the physical EEPROM device capacity and shall be consistent with EepTotalSize in EepPublishedInformation (currently both are 0x1000 – consistent). [Info.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>EepBaseAddress</Name>
+          <Kind>3</Kind>
+          <Value>0x14000000 | C sample</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Base Address</Label>
+          <Description>This parameter is the EEPROM device base address. Implementation Type: Eep_AddressType.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepDefaultMode</Name>
+          <Kind>4</Kind>
+          <Value>MEMIF_MODE_FAST</Value>
+          <Meta>enum · MEMIF_MODE_FAST / MEMIF_MODE_SLOW(default)</Meta>
+          <EnumLiterals>
+            <string>MEMIF_MODE_FAST</string>
+            <string>MEMIF_MODE_SLOW(default)</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Eep Default Mode</Label>
+          <Description>This parameter is the default EEPROM device mode after initialization. Implementation Type: MemIf_ModeType.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepFastReadBlockSize</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0x0..0xFFFFFFFF</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Fast Read Block Size</Label>
+          <Description>Number of bytes read within one job processing cycle in fast mode. If the hardware does not support burst mode this parameter shall be set to the same value as EepNormalReadBlockSize. Implementation Type: Eep_LengthType.</Description>
+          <Min>0x0</Min>
+          <Max>0xFFFFFFFF</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepFastWriteBlockSize</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0x0..0xFFFFFFFF</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Eep Fast Write Block Size</Label>
+          <Description>Number of bytes written within one job processing cycle in fast mode. If the hardware does not support burst mode this parameter shall be set to the same value as EepNormalWriteBlockSize. Implementation Type: Eep_LengthType.</Description>
+          <Min>0x0</Min>
+          <Max>0xFFFFFFFF</Max>
+          <Dependency>scope: local – dependency: optional, only available if hardware allows writing several bytes in one step (e.g. external EEPROMs with burst mode capability)</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepJobCallCycle</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Eep Job Call Cycle</Label>
+          <Description>Call cycle time of the EEPROM driver's main function. Unit: [s].</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepJobEndNotification</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Eep Job End Notification</Label>
+          <Description>This parameter is a reference to a callback function for positive job result (see EEP045).</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepJobErrorNotification</Name>
+          <Kind>6</Kind>
+          <Value>NULL</Value>
+          <Meta>function</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Eep Job Error Notification</Label>
+          <Description>This parameter is a reference to a callback function for negative job result (see EEP046).</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepNormalReadBlockSize</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0x0..0xFFFFFFFF</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Normal Read Block Size</Label>
+          <Description>Number of bytes read within one job processing cycle in normal mode. Implementation Type: Eep_LengthType.</Description>
+          <Min>0x0</Min>
+          <Max>0xFFFFFFFF</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepNormalWriteBlockSize</Name>
+          <Kind>3</Kind>
+          <Value>0x8</Value>
+          <Meta>integer · 0x0..0xFFFFFFFF</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Eep Normal Write Block Size</Label>
+          <Description>Number of bytes written within one job processing cycle in normal mode. Implementation Type: Eep_LengthType.</Description>
+          <Min>0x0</Min>
+          <Max>0xFFFFFFFF</Max>
+          <Dependency>scope: local – dependency: optional, only available if the hardware allows configuration</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepSize</Name>
+          <Kind>3</Kind>
+          <Value>0x1000</Value>
+          <Meta>integer · 0x0..0xFFFFFFFF</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Size</Label>
+          <Description>This parameter is the used size of EEPROM device in bytes. Implementation Type: Eep_LengthType.</Description>
+          <Min>0x0</Min>
+          <Max>0xFFFFFFFF</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>EepPublishedInformation</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Eep/EepPublishedInformation</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Eep Published Information</Label>
+      <Description>Additional published parameters not covered by CommonPublishedInformation container. Note that these parameters do not have any configuration class setting, since they are published information.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-PUB-01: EepTotalSize shall equal EepSize configured in EepInitConfiguration (currently both 0x1000 = 4096 bytes – consistent). [Info.] ; VR-PUB-02: EepEraseTime, EepEraseUnitSize, EepEraseValue, EepReadUnitSize, EepSpecifiedEraseCycles, and EepWriteTime are all configured as 0 in this XML/header pair, indicating these device-characteristic values have not yet been populated from the actual EEPROM hardware datasheet. Update before production release. [Warning.] ; VR-PUB-03: EepAllowedWriteCycles = 10 appears low for typical EEPROM hardware (commonly 100,000+ cycles); verify this value against the actual device datasheet before relying on it for endurance calculations. [Warning – likely placeholder value.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>EepAllowedWriteCycles</Name>
+          <Kind>3</Kind>
+          <Value>0xA</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Allowed Write Cycles</Label>
+          <Description>Specified maximum number of write cycles under worst case conditions of specific EEPROM hardware (e.g. +90°C).</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepEraseTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Erase Time</Label>
+          <Description>Maximum time for erasing one EEPROM data unit.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepEraseUnitSize</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Erase Unit Size</Label>
+          <Description>Size of smallest erasable EEPROM data unit in bytes.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepEraseValue</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Erase Value</Label>
+          <Description>Value of an erased EEPROM cell.</Description>
+          <Min>0</Min>
+          <Max>255</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepMinimumAddressType</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Minimum Address Type</Label>
+          <Description>Minimum expected size of Eep_AddressType.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepMinimumLengthType</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Minimum Length Type</Label>
+          <Description>Minimum expected size of Eep_LengthType.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepReadUnitSize</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Read Unit Size</Label>
+          <Description>Size of smallest readable EEPROM data unit in bytes.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepSpecifiedEraseCycles</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Specified Erase Cycles</Label>
+          <Description>Number of erase cycles specified for the EEP device (usually given in the device data sheet).</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepTotalSize</Name>
+          <Kind>3</Kind>
+          <Value>0x1000</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Total Size</Label>
+          <Description>Total size of EEPROM in bytes. Implementation Type: Eep_LengthType.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepWriteTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Write Time</Label>
+          <Description>Maximum time for writing one EEPROM data unit.</Description>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+        <ParamDto>
+          <Name>EepWriteUnitSize</Name>
+          <Kind>3</Kind>
+          <Value>0x0</Value>
+          <Meta>integer · 0..4294967295</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Eep Write Unit Size</Label>
+          <Description>Size of smallest writeable EEPROM data unit in bytes.</Description>
+          <Min>0</Min>
+          <Max>4294967295</Max>
+          <Dependency>scope: local</Dependency>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

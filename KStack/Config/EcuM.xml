@@ -1,0 +1,129 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>EcuM</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/EcuM</DefinitionRef>
+  <Layer>System</Layer>
+  <Status>1</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>EcuMGeneral</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>EcuMDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ecu MDev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>EcuMVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ecu MVersion Info Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>EcuMIncludeDem</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ecu MInclude Dem</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>EcuMIncludeDet</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Ecu MInclude Det</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>EcuMMainFunctionPeriod</Name>
+          <Kind>2</Kind>
+          <Value>0.01</Value>
+          <Meta>float · s</Meta>
+          <EnumLiterals />
+          <Unit>s</Unit>
+          <Required>false</Required>
+          <Label>Ecu MMain Function Period</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>EcuMConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>EcuMNvramReadAllTimeout</Name>
+          <Kind>2</Kind>
+          <Value>1</Value>
+          <Meta>float · s</Meta>
+          <EnumLiterals />
+          <Unit>s</Unit>
+          <Required>false</Required>
+          <Label>Ecu MNvram Read All Timeout</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>EcuMRunMinimumDuration</Name>
+          <Kind>2</Kind>
+          <Value>0.05</Value>
+          <Meta>float · s</Meta>
+          <EnumLiterals />
+          <Unit>s</Unit>
+          <Required>false</Required>
+          <Label>Ecu MRun Minimum Duration</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>EcuMWakeupSource_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>EcuMWakeupSourceId</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint32</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Ecu MWakeup Source Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>EcuMValidationTimeout</Name>
+              <Kind>2</Kind>
+              <Value>0.05</Value>
+              <Meta>float · s</Meta>
+              <EnumLiterals />
+              <Unit>s</Unit>
+              <Required>false</Required>
+              <Label>Ecu MValidation Timeout</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

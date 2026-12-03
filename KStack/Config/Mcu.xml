@@ -1,0 +1,343 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Mcu</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Mcu</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>McuGeneralConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>McuDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Mcu Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>McuGetRamStateApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Mcu Get Ram State Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>McuInitClock</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Mcu Init Clock</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>McuNoPll</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Mcu No Pll</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>McuVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Mcu Version Info Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>McuModuleConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>McuRamSectorSettingConf_0</ShortName>
+          <DefinitionPath />
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>McuRamDefaultValue</Name>
+              <Kind>3</Kind>
+              <Value>0x00</Value>
+              <Meta>uint32 · hex</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Ram Default Value</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>McuRamSectionBaseAddress</Name>
+              <Kind>3</Kind>
+              <Value>0x70000000</Value>
+              <Meta>uint32 · hex</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Ram Section Base Address</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>McuRamSectionSize</Name>
+              <Kind>1</Kind>
+              <Value>262144</Value>
+              <Meta>uint32 · bytes</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Ram Section Size</Label>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs />
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>McuClockSettingConfig_SOSC</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>SOSC</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:mcu</Origin>
+          <Params>
+            <ParamDto>
+              <Name>McuClockSettingId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Setting Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>McuClockSource</Name>
+              <Kind>5</Kind>
+              <Value>SOSC</Value>
+              <Meta />
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Source</Label>
+              <Description>Clock source SOSC. Max core 112 MHz.</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>McuClockReferencePoint_SOSC</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig/McuClockReferencePoint</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>SOSC</Badge>
+              <LowerMult>1</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:mcu</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>McuClockReferencePointFrequency</Name>
+                  <Kind>2</Kind>
+                  <Value>112000000</Value>
+                  <Meta>float · Hz</Meta>
+                  <EnumLiterals />
+                  <Unit>Hz</Unit>
+                  <Required>false</Required>
+                  <Label>Mcu Clock Reference Point Frequency</Label>
+                  <Description>Reference clock frequency for SOSC (Hz).</Description>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>McuClockSettingConfig_SIRC</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>SIRC</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:mcu</Origin>
+          <Params>
+            <ParamDto>
+              <Name>McuClockSettingId</Name>
+              <Kind>1</Kind>
+              <Value>1</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Setting Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>McuClockSource</Name>
+              <Kind>5</Kind>
+              <Value>SIRC</Value>
+              <Meta />
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Source</Label>
+              <Description>Clock source SIRC. Max core 112 MHz.</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>McuClockReferencePoint_SIRC</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig/McuClockReferencePoint</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>SIRC</Badge>
+              <LowerMult>1</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:mcu</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>McuClockReferencePointFrequency</Name>
+                  <Kind>2</Kind>
+                  <Value>112000000</Value>
+                  <Meta>float · Hz</Meta>
+                  <EnumLiterals />
+                  <Unit>Hz</Unit>
+                  <Required>false</Required>
+                  <Label>Mcu Clock Reference Point Frequency</Label>
+                  <Description>Reference clock frequency for SIRC (Hz).</Description>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>McuClockSettingConfig_FIRC</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>FIRC</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:mcu</Origin>
+          <Params>
+            <ParamDto>
+              <Name>McuClockSettingId</Name>
+              <Kind>1</Kind>
+              <Value>2</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Setting Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>McuClockSource</Name>
+              <Kind>5</Kind>
+              <Value>FIRC</Value>
+              <Meta />
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Source</Label>
+              <Description>Clock source FIRC. Max core 112 MHz.</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>McuClockReferencePoint_FIRC</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig/McuClockReferencePoint</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>FIRC</Badge>
+              <LowerMult>1</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:mcu</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>McuClockReferencePointFrequency</Name>
+                  <Kind>2</Kind>
+                  <Value>112000000</Value>
+                  <Meta>float · Hz</Meta>
+                  <EnumLiterals />
+                  <Unit>Hz</Unit>
+                  <Required>false</Required>
+                  <Label>Mcu Clock Reference Point Frequency</Label>
+                  <Description>Reference clock frequency for FIRC (Hz).</Description>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>McuClockSettingConfig_SPLL</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig</DefinitionPath>
+          <IsList>true</IsList>
+          <Badge>SPLL</Badge>
+          <LowerMult>0</LowerMult>
+          <UpperMult>2147483647</UpperMult>
+          <Origin>device:mcu</Origin>
+          <Params>
+            <ParamDto>
+              <Name>McuClockSettingId</Name>
+              <Kind>1</Kind>
+              <Value>3</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Setting Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>McuClockSource</Name>
+              <Kind>5</Kind>
+              <Value>SPLL</Value>
+              <Meta />
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Mcu Clock Source</Label>
+              <Description>Clock source SPLL. Max core 112 MHz.</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>McuClockReferencePoint_SPLL</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Mcu/McuModuleConfiguration/McuClockSettingConfig/McuClockReferencePoint</DefinitionPath>
+              <IsList>true</IsList>
+              <Badge>SPLL</Badge>
+              <LowerMult>1</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Origin>device:mcu</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>McuClockReferencePointFrequency</Name>
+                  <Kind>2</Kind>
+                  <Value>112000000</Value>
+                  <Meta>float · Hz</Meta>
+                  <EnumLiterals />
+                  <Unit>Hz</Unit>
+                  <Required>false</Required>
+                  <Label>Mcu Clock Reference Point Frequency</Label>
+                  <Description>Reference clock frequency for SPLL (Hz).</Description>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

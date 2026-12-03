@@ -1,0 +1,538 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: Other ABS
+VAL_TABLE_ XBR_Status 2 "Limp_Home_XBR_With_Errors" 1 "XBR_Normal_Mode" 0 "No_XBR" ;
+VAL_TABLE_ SOLENOID 3 "Both_3_2_solenoid_Not_available" 2 "Both_3_2_solenoid_available" 1 "Only_Front_3_2_available" 0 "Only_Rear_3_2_Available" ;
+VAL_TABLE_ vtSig_Info_3M_2M_Axle 3 "Only_Rear_Right" 2 "Only_Rear_Left" 1 "Only_Front_Right" 0 "Only_Front_Left" ;
+VAL_TABLE_ vtSig_MV_Available_Information 3 "Rear_Right" 2 "Rear_Left" 1 "Front_Right" 0 "Front_Left" ;
+VAL_TABLE_ vtSig_MV_Config_Available 2 "4S_2M" 1 "4S_3M" 0 "4S_4M" ;
+VAL_TABLE_ vtSig_ABS_Status 2 "Limp_Home_ABS_With_Errors" 1 "ABS_Normal_Mode" 0 "No_ABS" ;
+VAL_TABLE_ vtSig_Retarder_Output 1 "Enable" 0 "Disable" ;
+VAL_TABLE_ vtSig_External_BrkSwitch 1 "ON" 0 "OFF" ;
+VAL_TABLE_ vtSig_Front_3_2_Solenoid_Status 1 "Activate" 0 "Deactivate" ;
+VAL_TABLE_ vtSig_Rear_3_2_Solenoid_Status 1 "Activate" 0 "Deactivate" ;
+VAL_TABLE_ vtSig_HSA_Activation_SwitchStatu 1 "ON" 0 "OFF" ;
+VAL_TABLE_ PrkBrkStatus 1 "PrkBrk_Set" 0 "PrkBrk_Not_Set" ;
+VAL_TABLE_ BOTH_SHORT 1 "Error : Both Shorted" 0 "No Error" ;
+VAL_TABLE_ Batt_Voltage_Errror 1 "Above/Below Threshold" 0 "Normal_Voltage" ;
+VAL_TABLE_ WSS_Error 1 "Error" 0 "No_Error" ;
+VAL_TABLE_ MV_Error 1 "Error" 0 "No_Error" ;
+VAL_TABLE_ EBD_ActiveStatus 1 "EBD _Active" 0 "EBD_NotActvbut AvailablewithABS " ;
+VAL_TABLE_ WhlLockDetect_Flag 1 "Wheel_Lock" 0 "No_Wheel_Lock" ;
+VAL_TABLE_ ABS_Mode 3 "RELEASE" 2 "HOLD" 1 "APPLY" 0 "INACTIVE" ;
+VAL_TABLE_ HillHolderMode 7 "NotAvailable" 6 "HillHolderNotFunctional" 3 "101_NotDefined" 2 "ActvButWillBeInactvInShrtTime" 1 "Active" 0 "Inactive" ;
+VAL_TABLE_ ABS_FllyOperational 1 "Fully_Operational" 0 "NotFully_Operational" ;
+VAL_TABLE_ EBS_RedWrngState 1 "ON" 0 "OFF" ;
+VAL_TABLE_ ABS_EBS_AmberWrngState 1 "On" 0 "Off" ;
+VAL_TABLE_ ABS_Active 1 "ABS_Active" 0 "ABS_PassiveBut_Installed" ;
+VAL_TABLE_ EBS_BrkSwitch 1 "BrkPdl_BeingPressed" 0 "BrkPdl_NotBeingPressed" ;
+VAL_TABLE_ BrkSwitch 17 "Not_Available" 16 "Error" 1 "BrkPdl_Depressed" 0 "BrkPdl_Released" ;
+
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ Right_Right_Vwc : 0|13@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ Right_Right_Vwa : 0|13@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ RelSpeed_RearAxle_RightWheel_2 : 0|8@1+ (0.0625,-7.8125) [-7.8125|7.8125] "km/h" Vector__XXX
+ SG_ RelSpeed_RearAxle_LeftWheel_2 : 0|8@1+ (0.0625,-7.8125) [-7.8125|7.8125] "km/h" Vector__XXX
+ SG_ FrontAxelSpeed : 0|8@1+ (1,0) [0|250] "km/h" Vector__XXX
+ SG_ Rear_Right_WheelAcceleration : 0|16@1- (0.05,0) [-1638.4|1638.35] "m/sec2" Vector__XXX
+ SG_ Front_Right_WheelAcceleration : 0|16@1- (0.05,0) [-1638.4|1638.35] "m/sec2" Vector__XXX
+ SG_ Rear_Left_WheelAcceleration : 0|16@1- (0.05,0) [-1638.4|1638.35] "m/sec2" Vector__XXX
+ SG_ Front_Left_WheelAcceleration : 0|16@1- (0.05,0) [-1638.4|1638.35] "m/sec2" Vector__XXX
+ SG_ EBD_TargetSlip : 0|8@1+ (0.5,0) [0|100] "%" Vector__XXX
+ SG_ Error8 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error7 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error6 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error5 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error4 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error3 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error2 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Error1 : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BrkAppPrsrHghRng_RrAxl_RghtWhl_3 : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHghRng_RrAxl_LftWhl_3 : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHghRng_RrAxl_RghtWhl_2 : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHghRng_RrAxl_LftWhl_2 : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHghRng_RrAxl_RghtWhl_1 : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHghRng_RrAxl_LftWhl_1 : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHighRng_FrntAxl_RhtWhl : 0|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ BrkAppPrsrHighRng_FrntAxl_LftWhl : 0|8@1+ (5,0) [0|255] "kPa" Vector__XXX
+ SG_ EBD_BrkForceDistribution : 0|8@1+ (0.1,0) [0|0] "%" Vector__XXX
+
+BO_ 2364539648 EEC2: 8 Other
+ SG_ Accelerator_Pedal_Position : 8|8@1+ (0.4,0) [0|0] "8" Vector__XXX
+
+BO_ 2561713163 Development_Rear_Right_Wheel: 8 ABS
+ SG_ Rear_Right_A60ms : 48|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Rear_Right_A50ms : 32|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Rear_Right_A40ms : 16|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Rear_Right_A20ms : 0|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+
+BO_ 2561712907 Development_Rear_Left_Wheel: 8 ABS
+ SG_ Rear_Left_A40ms : 16|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Rear_Left_A60ms : 48|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Rear_Left_A50ms : 32|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Rear_Left_A20ms : 0|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+
+BO_ 2561712651 Development_Front_Right_Wheel: 8 ABS
+ SG_ Front_Right_A50ms : 32|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Front_Right_A40ms : 16|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Front_Right_A60ms : 48|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Front_Right_A20ms : 0|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+
+BO_ 2561712395 Development_Front_Left_Wheel: 8 ABS
+ SG_ Front_Left_A50ms : 32|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Front_Left_A40ms : 16|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Front_Left_A60ms : 48|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+ SG_ Front_Left_A20ms : 0|16@1+ (0.1,-250) [0|0] "m/sec2" Vector__XXX
+
+BO_ 2561672971 Development_1: 8 ABS
+ SG_ CurrentBattVoltage : 48|16@1+ (0.001,0) [0|0] "" Vector__XXX
+ SG_ Left_Rear_MV_Available : 47|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Left_Front_MV_Available : 46|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Right_Rear_MV_Available : 41|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Right_Front_MV_Available : 40|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ vehicle_config : 6|2@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ ONLY_LR_IN_REAR_AXLE : 45|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ONLY_LF_IN_FRONT_AXLE : 44|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ONLY_RR_IN_REAR_AXLE : 43|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ONLY_RF_IN_FRONT_AXLE : 42|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ABS_Activation_Counter : 24|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ WheelBasedVehSpd : 8|16@1+ (0.00390625,0) [0|250.996] "km/h" Vector__XXX
+ SG_ ABS_FullyOperational : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ABS_EBS_AmbrWrngState : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ABS_Active : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2561672715 Dev_Error: 8 ABS
+ SG_ CAN_Buffer_Status : 48|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ InvalidMV_Config : 33|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ AccPedal_TimeOut_Error : 32|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Break_Status : 34|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Break_Timeout_Error : 35|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ TEMP_LOW : 31|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ TEMP_HIGH : 30|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_WSS_BOTH_SHORT : 29|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_WSS_BOTH_SHORT : 28|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_WSS_BOTH_SHORT : 27|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_WSS_BOTH_SHORT : 26|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Batt_LowVoltage : 25|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Batt_HighVoltage : 24|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_WSS_ShortToGND : 23|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_WSS_ShortToBatt : 22|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_WSS_OpenSocket : 21|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_MV_ShortToGND : 20|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_MV_ShortToBatt : 19|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RR_MV_OpenSocket : 18|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_WSS_ShortToGND : 17|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_WSS_ShortToBatt : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_WSS_OpenSocket : 15|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_MV_ShortToGND : 14|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_MV_ShortToBatt : 13|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RF_MV_OpenSocket : 12|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_WSS_ShortToGND : 11|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_WSS_ShortToBatt : 10|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_WSS_OpenSocket : 9|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_MV_ShortToGND : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_MV_ShortToBatt : 7|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LR_MV_OpenSocket : 6|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_WSS_ShortToGND : 5|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_WSS_ShortToBatt : 4|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_WSS_OpenSocket : 3|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_MV_ShortToGND : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_MV_ShortToBatt : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LF_MV_OpenSocket : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2564485387 ABS_DiagResponse: 8 Vector__XXX
+
+BO_ 2564502513 DiagRequestAll: 8 Other
+
+BO_ 2564426737 DiagnosticRequest: 8 Vector__XXX
+
+BO_ 2561671691 DEV_Frequency: 8 ABS
+ SG_ Rear_Right_Frequency : 48|12@1+ (0.5,0) [0|2047.5] "" Vector__XXX
+ SG_ Rear_Left_Frequency : 32|12@1+ (0.5,0) [0|2047.5] "" Vector__XXX
+ SG_ Front_Left_Frequency : 16|12@1+ (0.5,0) [0|2047.5] "" Vector__XXX
+ SG_ Front_Right_Frequency : 0|12@1+ (0.5,0) [0|2047.5] "" Vector__XXX
+
+BO_ 2561671435 DEV_RPM: 8 ABS
+ SG_ Rear_Right_RPM : 48|12@1+ (0.5,0) [0|1228.5] "" Vector__XXX
+ SG_ Rear_Left_RPM : 32|12@1+ (0.5,0) [0|1228.5] "" Vector__XXX
+ SG_ Front_Right_RPM : 16|12@1+ (0.5,0) [0|1228.5] "" Vector__XXX
+ SG_ Front_Left_RPM : 0|12@1+ (0.5,0) [0|1228.5] "" Vector__XXX
+
+BO_ 2561672203 DEV_Angular_Acceleration: 8 ABS
+ SG_ Rear_Right_Angular_Acceleration : 48|16@1+ (0.1,-250) [0|0] "rad/sec2" Vector__XXX
+ SG_ Rear_Left_Angular_Acceleration : 32|16@1+ (0.1,-250) [0|0] "rad/sec2" Vector__XXX
+ SG_ Front_Right_Angular_Acceleration : 16|16@1+ (0.1,-250) [0|0] "rad/sec2" Vector__XXX
+ SG_ Front_Left_Angular_Acceleration : 0|16@1+ (0.1,-250) [0|0] "rad/sec2" Vector__XXX
+
+BO_ 2561671947 DEV_Angular_Velocity: 8 ABS
+ SG_ Rear_Right_Angular_Velocity : 48|16@1+ (0.01,0) [0|655.35] "radian/sec" Vector__XXX
+ SG_ Rear_Left_Angular_Velocity : 32|16@1+ (0.01,0) [0|655.35] "radian/sec" Vector__XXX
+ SG_ Front_Right_Angular_Velocity : 16|16@1+ (0.01,0) [0|655.35] "radian/sec" Vector__XXX
+ SG_ Front_Left_Angular_Velocity : 0|16@1+ (0.01,0) [0|655.35] "radian/sec" Vector__XXX
+
+BO_ 2561672459 Development: 8 ABS
+ SG_ XBR_Status : 35|2@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Invaild_3_2_Config : 61|1@1- (1,0) [0|0] "" Vector__XXX
+ SG_ Solenoid_3_2_Availability : 32|3@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ ABS_Status : 59|2@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Retarder_Output : 58|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Rear_3_2_Solenoid_Status : 57|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ HSA_Activation_SwitchStatus : 56|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Fnot_3_2_Solenoid_Status : 55|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ External_BrkSwitch : 54|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ EBD_ActiveStatus : 62|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ WhlLckDetectFlg_RR : 53|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ WhlLckDetectFlg_LR : 52|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ WhlLckDetectFlg_RF : 51|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ WhlLckDetectFlg_LF : 50|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Rear_Right_ABS_Mode : 48|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Rear_Left_ABS_Mode : 46|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Front_Right_ABS_Mode : 44|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Front_Left_ABS_Mode : 42|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Unladen_identification_flag : 41|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Laden_identification_flag : 40|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ RearAxleRightWheelSlip : 24|8@1+ (1,-100) [-100|155] "%" Vector__XXX
+ SG_ RearAxleLeftWheelSlip : 16|8@1+ (1,-100) [-100|155] "%" Vector__XXX
+ SG_ FrontAxleRightWheelSlip : 8|8@1+ (1,-100) [-100|155] "%" Vector__XXX
+ SG_ FrontAxleLeftWheelSlip : 0|8@1+ (1,-100) [-100|155] "%" Vector__XXX
+
+BO_ 2162819083 Request_PGN: 8 ABS
+ SG_ Requested_PGN_NO : 0|24@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 2298375691 WheelSpeedInfo: 8 ABS
+ SG_ RearAxlRightWhlSpeed : 48|16@1+ (0.00390625,0) [0|250.996] "km/h" Vector__XXX
+ SG_ RearAxlLeftWhlSpeed : 32|16@1+ (0.00390625,0) [0|250.996] "km/h" Vector__XXX
+ SG_ FrntAxlRghtWhlSpeed : 16|16@1+ (0.00390625,0) [0|250.996] "km/h" Vector__XXX
+ SG_ FrntAxlLeftWhlSpeed : 0|16@1+ (0.00390625,0) [0|250.996] "km/h" Vector__XXX
+
+BO_ 2566767627 EBC5: 1 ABS
+ SG_ HillHolderMode : 5|3@1+ (1,0) [0|7] "" Vector__XXX
+
+BO_ 2566831883 EBC2: 7 ABS
+ SG_ RelSpeed_RearAxle_RightWheel : 39|13@1+ (0.0625,-250) [-250|261.9375] "km/h" Vector__XXX
+ SG_ RelSpeed_RearAxle_LeftWheel : 26|13@1+ (0.0625,-250) [-250|261.9375] "km/h" Vector__XXX
+ SG_ RelSpeed_Frontaxle_Rightwheel : 13|13@1+ (0.0625,-250) [-250|261.9375] "km/h" Vector__XXX
+ SG_ RelSpeed_Frontaxle_Leftwheel : 0|13@1+ (0.0625,-250) [-250|261.9375] "km/h" Vector__XXX
+
+BO_ 2565865739 EBC_1: 6 ABS
+ SG_ ABS_FullyOperational : 40|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ EBS_RedWrngState : 42|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ABS_EBS_AmbrWrngState : 44|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ABS_Active : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2565865982 EBC1: 8 Other
+ SG_ BrkPdlPosition : 8|8@1+ (0.4,0) [0|100] "%"  ABS
+ SG_ EBS_BrkSwitch : 6|2@1+ (1,0) [0|3] ""  ABS
+
+BO_ 2566844672 CCSV_1: 8 Other
+ SG_ PrkBrkStatus : 2|2@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ BrkSwitch : 28|2@1+ (1,0) [0|3] ""  ABS
+
+BO_ 2566844683 CCSV: 3 ABS
+ SG_ WheelBasedVehSpd : 8|16@1+ (0.00390625,0) [0|250.996] "km/h" Vector__XXX
+
+
+
+CM_ BO_ 3221225472 "This is a message for not used signals, created by Vector CANdb++ DBC OLE DB Provider.";
+BA_DEF_ BO_  "J1939FdTpADT" INT 0 255;
+BA_DEF_ BO_  "J1939FdTpADS" INT 0 52;
+BA_DEF_ BO_  "J1939PgAppearanceOnBus" ENUM  "Default","CAN_Extended","CANFD_Extended";
+BA_DEF_ BO_  "J1939CPgSendTimeout" INT -1 3600000;
+BA_DEF_ BO_  "J1939CPgTOS" INT 0 7;
+BA_DEF_ BO_  "J1939CPgTF" INT 0 7;
+BA_DEF_ BU_  "J1939MultiPgSendTimeout" INT 0 3600000;
+BA_DEF_ BU_  "J1939MultiPgSizeThreshold" INT 0 64;
+BA_DEF_ BU_  "J1939MultiPgBroadcastType" ENUM  "FBFF","FEFF";
+BA_DEF_  "DatabaseVersion" STRING ;
+BA_DEF_ BO_  "FsJ1939UseCrcAndCounter" STRING ;
+BA_DEF_ BO_  "FsJ1939NeedsSHM" ENUM  "No","Yes";
+BA_DEF_ BO_  "FsJ1939Delay" INT 0 1000;
+BA_DEF_ BO_  "TpJ1939VarDlc" ENUM  "No","Yes";
+BA_DEF_ SG_  "SigType" ENUM  "Default","Range","RangeSigned","ASCII","Discrete","Control","ReferencePGN","DTC","StringDelimiter","StringLength","StringLengthControl","MessageCounter","MessageChecksum";
+BA_DEF_ SG_  "GenSigILSupport" ENUM  "No","Yes";
+BA_DEF_ SG_  "GenSigSendType" ENUM  "Cyclic","OnWrite","OnWriteWithRepetition","OnChange","OnChangeWithRepetition","IfActive","IfActiveWithRepetition","NoSigSendType";
+BA_DEF_ BO_  "GenMsgFastOnStart" INT 0 100000;
+BA_DEF_ SG_  "GenSigInactiveValue" INT 0 0;
+BA_DEF_ BO_  "GenMsgCycleTimeFast" INT 0 3600000;
+BA_DEF_ BO_  "GenMsgNrOfRepetition" INT 0 1000000;
+BA_DEF_ SG_  "GenSigStartValue" INT 0 2147483647;
+BA_DEF_ BO_  "GenMsgDelayTime" INT 0 1000;
+BA_DEF_ BO_  "GenMsgILSupport" ENUM  "No","Yes";
+BA_DEF_ BO_  "GenMsgStartDelayTime" INT 0 100000;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BU_  "ECU" STRING ;
+BA_DEF_ BU_  "NmJ1939SystemInstance" INT 0 15;
+BA_DEF_ BU_  "NmJ1939System" INT 0 127;
+BA_DEF_ BU_  "NmJ1939ManufacturerCode" INT 0 2047;
+BA_DEF_ BU_  "NmJ1939IndustryGroup" INT 0 7;
+BA_DEF_ BU_  "NmJ1939IdentityNumber" INT 0 2097151;
+BA_DEF_ BU_  "NmJ1939FunctionInstance" INT 0 7;
+BA_DEF_ BU_  "NmJ1939Function" INT 0 255;
+BA_DEF_ BU_  "NmJ1939ECUInstance" INT 0 7;
+BA_DEF_ BU_  "NmJ1939AAC" INT 0 1;
+BA_DEF_ BU_  "NmStationAddress" INT 0 255;
+BA_DEF_ BO_  "GenMsgSendType" ENUM  "cyclic","NotUsed","NotUsed","NotUsed","NotUsed","NotUsed","NotUsed","IfActive","noMsgSendType";
+BA_DEF_ BO_  "GenMsgRequestable" INT 0 1;
+BA_DEF_ BO_  "GenMsgCycleTime" INT 0 3600000;
+BA_DEF_ SG_  "SPN" INT 0 524287;
+BA_DEF_  "DBName" STRING ;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_  "ProtocolType" STRING ;
+BA_DEF_ BO_  "VFrameFormat" ENUM  "StandardCAN","ExtendedCAN","reserved","J1939PG","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_DEF_  "J1939FdTpADT" 0;
+BA_DEF_DEF_  "J1939FdTpADS" 0;
+BA_DEF_DEF_  "J1939PgAppearanceOnBus" "Default";
+BA_DEF_DEF_  "J1939CPgSendTimeout" -1;
+BA_DEF_DEF_  "J1939CPgTOS" 2;
+BA_DEF_DEF_  "J1939CPgTF" 0;
+BA_DEF_DEF_  "J1939MultiPgSendTimeout" 2;
+BA_DEF_DEF_  "J1939MultiPgSizeThreshold" 56;
+BA_DEF_DEF_  "J1939MultiPgBroadcastType" "FBFF";
+BA_DEF_DEF_  "DatabaseVersion" "";
+BA_DEF_DEF_  "FsJ1939UseCrcAndCounter" "";
+BA_DEF_DEF_  "FsJ1939NeedsSHM" "No";
+BA_DEF_DEF_  "FsJ1939Delay" 0;
+BA_DEF_DEF_  "TpJ1939VarDlc" "No";
+BA_DEF_DEF_  "SigType" "Default";
+BA_DEF_DEF_  "GenSigILSupport" "Yes";
+BA_DEF_DEF_  "GenSigSendType" "NoSigSendType";
+BA_DEF_DEF_  "GenMsgFastOnStart" 0;
+BA_DEF_DEF_  "GenSigInactiveValue" 0;
+BA_DEF_DEF_  "GenMsgCycleTimeFast" 0;
+BA_DEF_DEF_  "GenMsgNrOfRepetition" 0;
+BA_DEF_DEF_  "GenSigStartValue" 0;
+BA_DEF_DEF_  "GenMsgDelayTime" 0;
+BA_DEF_DEF_  "GenMsgILSupport" "Yes";
+BA_DEF_DEF_  "GenMsgStartDelayTime" 0;
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "ECU" "";
+BA_DEF_DEF_  "NmJ1939SystemInstance" 0;
+BA_DEF_DEF_  "NmJ1939System" 0;
+BA_DEF_DEF_  "NmJ1939ManufacturerCode" 0;
+BA_DEF_DEF_  "NmJ1939IndustryGroup" 0;
+BA_DEF_DEF_  "NmJ1939IdentityNumber" 0;
+BA_DEF_DEF_  "NmJ1939FunctionInstance" 0;
+BA_DEF_DEF_  "NmJ1939Function" 0;
+BA_DEF_DEF_  "NmJ1939ECUInstance" 0;
+BA_DEF_DEF_  "NmJ1939AAC" 0;
+BA_DEF_DEF_  "NmStationAddress" 254;
+BA_DEF_DEF_  "GenMsgSendType" "noMsgSendType";
+BA_DEF_DEF_  "GenMsgRequestable" 1;
+BA_DEF_DEF_  "GenMsgCycleTime" 0;
+BA_DEF_DEF_  "SPN" 0;
+BA_DEF_DEF_  "DBName" "";
+BA_DEF_DEF_  "BusType" "CAN";
+BA_DEF_DEF_  "ProtocolType" "J1939";
+BA_DEF_DEF_  "VFrameFormat" "J1939PG";
+BA_ "BusType" "CAN";
+BA_ "DBName" "CANdb1";
+BA_ "NmStationAddress" BU_ ABS 11;
+BA_ "GenMsgCycleTime" BO_ 2364539648 50;
+BA_ "VFrameFormat" BO_ 2364539648 1;
+BA_ "GenMsgCycleTime" BO_ 2561713163 10;
+BA_ "VFrameFormat" BO_ 2561713163 1;
+BA_ "GenMsgCycleTime" BO_ 2561712907 10;
+BA_ "VFrameFormat" BO_ 2561712907 1;
+BA_ "GenMsgCycleTime" BO_ 2561712651 10;
+BA_ "VFrameFormat" BO_ 2561712651 1;
+BA_ "GenMsgCycleTime" BO_ 2561712395 10;
+BA_ "VFrameFormat" BO_ 2561712395 1;
+BA_ "GenMsgCycleTime" BO_ 2561672971 5;
+BA_ "GenMsgSendType" BO_ 2561672971 0;
+BA_ "VFrameFormat" BO_ 2561672971 1;
+BA_ "GenMsgCycleTime" BO_ 2561672715 100;
+BA_ "GenMsgSendType" BO_ 2561672715 0;
+BA_ "VFrameFormat" BO_ 2561672715 1;
+BA_ "VFrameFormat" BO_ 2564485387 1;
+BA_ "VFrameFormat" BO_ 2564502513 1;
+BA_ "VFrameFormat" BO_ 2564426737 1;
+BA_ "GenMsgSendType" BO_ 2561671691 0;
+BA_ "GenMsgCycleTime" BO_ 2561671691 5;
+BA_ "VFrameFormat" BO_ 2561671691 1;
+BA_ "GenMsgSendType" BO_ 2561671435 0;
+BA_ "GenMsgCycleTime" BO_ 2561671435 5;
+BA_ "VFrameFormat" BO_ 2561671435 1;
+BA_ "GenMsgSendType" BO_ 2561672203 0;
+BA_ "GenMsgCycleTime" BO_ 2561672203 10;
+BA_ "VFrameFormat" BO_ 2561672203 1;
+BA_ "GenMsgSendType" BO_ 2561671947 0;
+BA_ "GenMsgCycleTime" BO_ 2561671947 100;
+BA_ "VFrameFormat" BO_ 2561671947 1;
+BA_ "GenMsgSendType" BO_ 2561672459 0;
+BA_ "GenMsgCycleTime" BO_ 2561672459 5;
+BA_ "VFrameFormat" BO_ 2561672459 1;
+BA_ "GenMsgCycleTime" BO_ 2162819083 100;
+BA_ "VFrameFormat" BO_ 2162819083 1;
+BA_ "GenMsgSendType" BO_ 2298375691 0;
+BA_ "GenMsgCycleTime" BO_ 2298375691 5;
+BA_ "VFrameFormat" BO_ 2298375691 1;
+BA_ "GenMsgSendType" BO_ 2566767627 0;
+BA_ "GenMsgCycleTime" BO_ 2566767627 100;
+BA_ "VFrameFormat" BO_ 2566767627 1;
+BA_ "GenMsgSendType" BO_ 2566831883 0;
+BA_ "GenMsgCycleTime" BO_ 2566831883 100;
+BA_ "VFrameFormat" BO_ 2566831883 1;
+BA_ "GenMsgSendType" BO_ 2565865739 0;
+BA_ "GenMsgCycleTime" BO_ 2565865739 100;
+BA_ "VFrameFormat" BO_ 2565865739 1;
+BA_ "GenMsgCycleTime" BO_ 2565865982 100;
+BA_ "GenMsgSendType" BO_ 2565865982 0;
+BA_ "VFrameFormat" BO_ 2565865982 1;
+BA_ "GenMsgCycleTime" BO_ 2566844672 100;
+BA_ "GenMsgSendType" BO_ 2566844672 0;
+BA_ "VFrameFormat" BO_ 2566844672 1;
+BA_ "GenMsgCycleTime" BO_ 2566844683 100;
+BA_ "GenMsgSendType" BO_ 2566844683 0;
+BA_ "VFrameFormat" BO_ 2566844683 1;
+BA_ "GenSigStartValue" SG_ 3221225472 RelSpeed_RearAxle_RightWheel_2 0;
+BA_ "SPN" SG_ 3221225472 RelSpeed_RearAxle_RightWheel_2 910;
+BA_ "GenSigStartValue" SG_ 3221225472 RelSpeed_RearAxle_LeftWheel_2 0;
+BA_ "SPN" SG_ 3221225472 RelSpeed_RearAxle_LeftWheel_2 909;
+BA_ "SPN" SG_ 3221225472 FrontAxelSpeed 904;
+BA_ "GenSigStartValue" SG_ 3221225472 EBD_TargetSlip 2;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHghRng_RrAxl_RghtWhl_3 1098;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHghRng_RrAxl_LftWhl_3 1097;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHghRng_RrAxl_RghtWhl_2 1096;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHghRng_RrAxl_LftWhl_2 1095;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHghRng_RrAxl_RghtWhl_1 1094;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHghRng_RrAxl_LftWhl_1 1093;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHighRng_FrntAxl_RhtWhl 1092;
+BA_ "SPN" SG_ 3221225472 BrkAppPrsrHighRng_FrntAxl_LftWhl 1091;
+BA_ "GenSigStartValue" SG_ 2561713163 Rear_Right_A60ms 2500;
+BA_ "GenSigStartValue" SG_ 2561713163 Rear_Right_A50ms 2500;
+BA_ "GenSigStartValue" SG_ 2561713163 Rear_Right_A40ms 2500;
+BA_ "GenSigStartValue" SG_ 2561713163 Rear_Right_A20ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712907 Rear_Left_A40ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712907 Rear_Left_A60ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712907 Rear_Left_A50ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712907 Rear_Left_A20ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712651 Front_Right_A50ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712651 Front_Right_A40ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712651 Front_Right_A60ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712651 Front_Right_A20ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712395 Front_Left_A50ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712395 Front_Left_A40ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712395 Front_Left_A60ms 2500;
+BA_ "GenSigStartValue" SG_ 2561712395 Front_Left_A20ms 2500;
+BA_ "SPN" SG_ 2561672971 WheelBasedVehSpd 84;
+BA_ "SPN" SG_ 2561672971 ABS_FullyOperational 1243;
+BA_ "SPN" SG_ 2561672971 ABS_EBS_AmbrWrngState 1438;
+BA_ "SPN" SG_ 2561672971 ABS_Active 563;
+BA_ "GenSigStartValue" SG_ 2561672203 Rear_Right_Angular_Acceleration 2500;
+BA_ "GenSigStartValue" SG_ 2561672203 Rear_Left_Angular_Acceleration 2500;
+BA_ "GenSigStartValue" SG_ 2561672203 Front_Right_Angular_Acceleration 2500;
+BA_ "GenSigStartValue" SG_ 2561672203 Front_Left_Angular_Acceleration 2500;
+BA_ "GenSigStartValue" SG_ 2561672459 RearAxleRightWheelSlip 100;
+BA_ "GenSigStartValue" SG_ 2561672459 RearAxleLeftWheelSlip 100;
+BA_ "GenSigStartValue" SG_ 2561672459 FrontAxleRightWheelSlip 100;
+BA_ "GenSigStartValue" SG_ 2561672459 FrontAxleLeftWheelSlip 100;
+BA_ "GenSigStartValue" SG_ 2566831883 RelSpeed_RearAxle_RightWheel 4000;
+BA_ "SPN" SG_ 2566831883 RelSpeed_RearAxle_RightWheel 908;
+BA_ "GenSigStartValue" SG_ 2566831883 RelSpeed_RearAxle_LeftWheel 4000;
+BA_ "SPN" SG_ 2566831883 RelSpeed_RearAxle_LeftWheel 907;
+BA_ "GenSigStartValue" SG_ 2566831883 RelSpeed_Frontaxle_Rightwheel 4000;
+BA_ "SPN" SG_ 2566831883 RelSpeed_Frontaxle_Rightwheel 906;
+BA_ "GenSigStartValue" SG_ 2566831883 RelSpeed_Frontaxle_Leftwheel 4000;
+BA_ "SPN" SG_ 2566831883 RelSpeed_Frontaxle_Leftwheel 905;
+BA_ "SPN" SG_ 2565865739 ABS_FullyOperational 1243;
+BA_ "SPN" SG_ 2565865739 EBS_RedWrngState 1439;
+BA_ "SPN" SG_ 2565865739 ABS_EBS_AmbrWrngState 1438;
+BA_ "SPN" SG_ 2565865739 ABS_Active 563;
+BA_ "SPN" SG_ 2565865982 BrkPdlPosition 521;
+BA_ "SPN" SG_ 2565865982 EBS_BrkSwitch 1121;
+BA_ "SPN" SG_ 2566844672 BrkSwitch 597;
+BA_ "SPN" SG_ 2566844683 WheelBasedVehSpd 84;
+VAL_ 2561672971 vehicle_config 2 "4S_2M" 1 "4S_3M" 0 "4S_4M" ;
+VAL_ 2561672971 ABS_FullyOperational 1 "Fully_Operational" 0 "NotFully_Operational" ;
+VAL_ 2561672971 ABS_EBS_AmbrWrngState 1 "On" 0 "Off" ;
+VAL_ 2561672971 ABS_Active 1 "ABS_Active" 0 "ABS_PassiveBut_Installed" ;
+VAL_ 2561672715 RR_WSS_BOTH_SHORT 1 "Error : Both Shorted" 0 "No Error" ;
+VAL_ 2561672715 RF_WSS_BOTH_SHORT 1 "Error : Both Shorted" 0 "No Error" ;
+VAL_ 2561672715 LR_WSS_BOTH_SHORT 1 "Error : Both Shorted" 0 "No Error" ;
+VAL_ 2561672715 LF_WSS_BOTH_SHORT 1 "Error : Both Shorted" 0 "No Error" ;
+VAL_ 2561672715 Batt_LowVoltage 1 "Below Threshold" 0 "Normal_Voltage" ;
+VAL_ 2561672715 Batt_HighVoltage 1 "Above Threshold" 0 "Normal_Voltage" ;
+VAL_ 2561672715 RR_WSS_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RR_WSS_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RR_WSS_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RR_MV_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RR_MV_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RR_MV_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RF_WSS_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RF_WSS_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RF_WSS_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RF_MV_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RF_MV_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 RF_MV_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LR_WSS_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LR_WSS_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LR_WSS_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LR_MV_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LR_MV_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LR_MV_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LF_WSS_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LF_WSS_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LF_WSS_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LF_MV_ShortToGND 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LF_MV_ShortToBatt 1 "Error" 0 "No_Error" ;
+VAL_ 2561672715 LF_MV_OpenSocket 1 "Error" 0 "No_Error" ;
+VAL_ 2561672459 XBR_Status 2 "Limp_Home_XBR_With_Errors" 1 "XBR_Normal_Mode" 0 "No_XBR" ;
+VAL_ 2561672459 Solenoid_3_2_Availability 3 "Both_3_2_solenoid_Not_available" 2 "Both_3_2_solenoid_available" 1 "Only_Front_3_2_available" 0 "Only_Rear_3_2_Available" ;
+VAL_ 2561672459 ABS_Status 2 "Limp_Home_ABS_With_Errors" 1 "ABS_Normal_Mode" 0 "No_ABS" ;
+VAL_ 2561672459 Retarder_Output 1 "Enable" 0 "Disable" ;
+VAL_ 2561672459 Rear_3_2_Solenoid_Status 1 "Activate" 0 "Deactivate" ;
+VAL_ 2561672459 HSA_Activation_SwitchStatus 1 "ON" 0 "OFF" ;
+VAL_ 2561672459 Fnot_3_2_Solenoid_Status 1 "Activate" 0 "Deactivate" ;
+VAL_ 2561672459 External_BrkSwitch 1 "ON" 0 "OFF" ;
+VAL_ 2561672459 EBD_ActiveStatus 1 "EBD _Active" 0 "EBD_NotActvbut AvailablewithABS " ;
+VAL_ 2561672459 WhlLckDetectFlg_RR 1 "Wheel_Lock" 0 "No_Wheel_Lock" ;
+VAL_ 2561672459 WhlLckDetectFlg_LR 1 "Wheel_Lock" 0 "No_Wheel_Lock" ;
+VAL_ 2561672459 WhlLckDetectFlg_RF 1 "Wheel_Lock" 0 "No_Wheel_Lock" ;
+VAL_ 2561672459 WhlLckDetectFlg_LF 1 "Wheel_Lock" 0 "No_Wheel_Lock" ;
+VAL_ 2561672459 Rear_Right_ABS_Mode 3 "NONE" 2 "EXAUST" 1 "HOLD" 0 "APPLY" ;
+VAL_ 2561672459 Rear_Left_ABS_Mode 3 "NONE" 2 "EXAUST" 1 "HOLD" 0 "APPLY" ;
+VAL_ 2561672459 Front_Right_ABS_Mode 3 "NONE" 2 "EXAUST" 1 "HOLD" 0 "APPLY" ;
+VAL_ 2561672459 Front_Left_ABS_Mode 3 "NONE" 2 "EXAUST" 1 "HOLD" 0 "APPLY" ;
+VAL_ 2566767627 HillHolderMode 7 "NotAvailable" 6 "HillHolderNotFunctional" 3 "101_NotDefined" 2 "ActvButWillBeInactvInShrtTime" 1 "Active" 0 "Inactive" ;
+VAL_ 2565865739 ABS_FullyOperational 1 "Fully_Operational" 0 "NotFully_Operational" ;
+VAL_ 2565865739 EBS_RedWrngState 1 "ON" 0 "OFF" ;
+VAL_ 2565865739 ABS_EBS_AmbrWrngState 1 "On" 0 "Off" ;
+VAL_ 2565865739 ABS_Active 1 "ABS_Active" 0 "ABS_PassiveBut_Installed" ;
+VAL_ 2565865982 EBS_BrkSwitch 1 "BrkPdl_BeingPressed" 0 "BrkPdl_NotBeingPressed" ;
+VAL_ 2566844672 PrkBrkStatus 1 "PrkBrk_Set" 0 "PrkBrk_Not_Set" ;
+VAL_ 2566844672 BrkSwitch 17 "Not_Available" 16 "Error" 1 "BrkPdl_Depressed" 0 "BrkPdl_Released" ;
+

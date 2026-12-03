@@ -1,0 +1,12 @@
+**/.env
+**/.venv
+**/venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+frontend/*.tsbuildinfo
+projects
+_to_delete
+build_tools
+deploy/release

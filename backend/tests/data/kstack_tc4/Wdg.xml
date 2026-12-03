@@ -1,0 +1,264 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Wdg</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Wdg</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>WdgGeneral</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>WdgDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Wdg Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Wdg Version Info Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgDisableAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Wdg Disable Allowed</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgIndex</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>uint8 · 0..0</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Watchdog instance</Label>
+          <Description>WDOG instance Wdg.c passes to the SDK (WDOG_DRV_Init / Trigger / SetTimeout). S32K1xx has one WDOG: 0.</Description>
+          <Min>0</Min>
+          <Max>0</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgRunArea</Name>
+          <Kind>4</Kind>
+          <Value>WDG_RUNAREA_RAM</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>WDG_RUNAREA_RAM</string>
+            <string>WDG_RUNAREA_ROM</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Run area</Label>
+          <Description>Wdg_GeneralType.WdgRunArea. Recorded only - Wdg.c does not read it.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgS32kClockSource</Name>
+          <Kind>4</Kind>
+          <Value>WDOG_LPO_CLOCK</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>WDOG_LPO_CLOCK</string>
+            <string>WDOG_BUS_CLOCK</string>
+            <string>WDOG_SIRC_CLOCK</string>
+            <string>WDOG_SOSC_CLOCK</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>WDOG clock</Label>
+          <Description>WDG_CLOCK_SOURCE: the clock the WDOG counts (CS[CLK]). LPO_CLK (128 kHz) is the usual choice - it keeps running whatever the Mcu does to the system clocks. The bus clock follows the run mode, and SIRC / SOSC must be initialised by Mcu. Needs Wdg.c of BSW-0019 or later.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgS32kPrescaler</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Prescaler /256</Label>
+          <Description>WDG_PRESCALER_ENABLE: divide the WDOG clock by 256 (CS[PRES]). TOVAL is 16 bit, so without it the longest timeout is 65535 clock cycles - 512 ms at the LPO, under 2 ms at a 40 MHz bus.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgS32kRefreshPeriodUs</Name>
+          <Kind>1</Kind>
+          <Value>1000</Value>
+          <Meta>uint32 · us</Meta>
+          <EnumLiterals/>
+          <Unit>us</Unit>
+          <Required>false</Required>
+          <Label>Refresh tick (LPIT0 ch 1)</Label>
+          <Description>Period of LPIT_WDG_REFRESH in peripherals_lpit_config_1.c - the LPIT0 channel 1 interrupt that runs Wdg_TriggerISR. Wdg.c counts each one as 1 ms, so it must be 1000 us; the SDK file sets the hardware.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>WdgSettingsConfig</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>WdgDefaultMode</Name>
+          <Kind>4</Kind>
+          <Value>WDGIF_SLOW_MODE</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>WDGIF_OFF_MODE</string>
+            <string>WDGIF_SLOW_MODE</string>
+            <string>WDGIF_FAST_MODE</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Wdg Default Mode</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgInitialTimeout</Name>
+          <Kind>2</Kind>
+          <Value>0.6</Value>
+          <Meta>float · s</Meta>
+          <EnumLiterals/>
+          <Unit>s</Unit>
+          <Required>false</Required>
+          <Label>Wdg Initial Timeout</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>WdgMaxTimeout</Name>
+          <Kind>2</Kind>
+          <Value>1</Value>
+          <Meta>float · s</Meta>
+          <EnumLiterals/>
+          <Unit>s</Unit>
+          <Required>false</Required>
+          <Label>Wdg Max Timeout</Label>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs>
+        <ContainerDto>
+          <ShortName>WdgSettingsFast</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Wdg/WdgSettingsConfig/WdgSettingsFast</DefinitionPath>
+          <IsList>false</IsList>
+          <Description>WDGIF_FAST_MODE: the WDOG timeout and window Wdg_SetMode(FAST) programs.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Origin>s32k:wdg</Origin>
+          <Params>
+            <ParamDto>
+              <Name>WdgS32kTimeout</Name>
+              <Kind>1</Kind>
+              <Value>35</Value>
+              <Meta>uint16 · ms</Meta>
+              <EnumLiterals/>
+              <Unit>ms</Unit>
+              <Required>false</Required>
+              <Label>Timeout</Label>
+              <Description>WDOG timeout in FAST mode (Wdg_SettingsFastType.TimeoutValue). Programmed as ms x (WDOG clock / prescaler) / 1000 ticks - 2 ms each at the 128 kHz LPO / 256, at most 65535 ticks.</Description>
+              <Min>1</Min>
+              <Max>65535</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>WdgS32kWindowEnabled</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Window mode</Label>
+              <Description>WDOG window mode: a refresh before the window opens resets the MCU too. Wdg_TriggerISR then refreshes at window open + 7 ms; without it at half the timeout.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>WdgS32kWindowOpen</Name>
+              <Kind>1</Kind>
+              <Value>15</Value>
+              <Meta>uint16 · ms</Meta>
+              <EnumLiterals/>
+              <Unit>ms</Unit>
+              <Required>false</Required>
+              <Label>Window open</Label>
+              <Description>Time after a refresh before the next one is allowed (WDOG WIN). Must leave room for the refresh at window open + 7 ms before the timeout.</Description>
+              <Min>0</Min>
+              <Max>65535</Max>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>WdgSettingsSlow</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Wdg/WdgSettingsConfig/WdgSettingsSlow</DefinitionPath>
+          <IsList>false</IsList>
+          <Description>WDGIF_SLOW_MODE: the WDOG timeout and window Wdg_SetMode(SLOW) programs.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Origin>s32k:wdg</Origin>
+          <Params>
+            <ParamDto>
+              <Name>WdgS32kTimeout</Name>
+              <Kind>1</Kind>
+              <Value>500</Value>
+              <Meta>uint16 · ms</Meta>
+              <EnumLiterals/>
+              <Unit>ms</Unit>
+              <Required>false</Required>
+              <Label>Timeout</Label>
+              <Description>WDOG timeout in SLOW mode (Wdg_SettingsSlowType.TimeoutValue). Programmed as ms x (WDOG clock / prescaler) / 1000 ticks - 2 ms each at the 128 kHz LPO / 256, at most 65535 ticks.</Description>
+              <Min>1</Min>
+              <Max>65535</Max>
+            </ParamDto>
+            <ParamDto>
+              <Name>WdgS32kWindowEnabled</Name>
+              <Kind>0</Kind>
+              <Value>False</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Window mode</Label>
+              <Description>WDOG window mode: a refresh before the window opens resets the MCU too. Wdg_TriggerISR then refreshes at window open + 7 ms; without it at half the timeout.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>WdgS32kWindowOpen</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint16 · ms</Meta>
+              <EnumLiterals/>
+              <Unit>ms</Unit>
+              <Required>false</Required>
+              <Label>Window open</Label>
+              <Description>Time after a refresh before the next one is allowed (WDOG WIN). Must leave room for the refresh at window open + 7 ms before the timeout.</Description>
+              <Min>0</Min>
+              <Max>65535</Max>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>WdgSettingsOff</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Wdg/WdgSettingsConfig/WdgSettingsOff</DefinitionPath>
+          <IsList>false</IsList>
+          <Description>OFF mode: Wdg_SetMode(WDGIF_OFF_MODE) disables the WDOG when WdgDisableAllowed is on. Wdg_SettingsOffType.WdgOffModeEnabled is generated from WdgDisableAllowed.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Origin>s32k:wdg</Origin>
+          <Params/>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

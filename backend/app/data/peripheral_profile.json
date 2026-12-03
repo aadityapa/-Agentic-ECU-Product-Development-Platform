@@ -1,0 +1,831 @@
+{
+ "version": 1,
+ "about": "Tier-1 peripheral settings: the few values an engineer sets. Everything else stays as K-Stack writes it. Each field names the K-Stack module, the container (last part of its DefinitionPath) and one or more parameter names; the first name found in the project's XML is used. 'families' limits a field to MCU families (AURIX, S32K, SAM, RH850). 'unconfirmed' marks AUTOSAR standard names not yet seen in a K-Stack file. Edit this file when K-Stack renames a parameter; the program does not need to change.",
+ "groups": [
+  {
+   "id": "adcUnit",
+   "title": "ADC units",
+   "scope": "adcUnit",
+   "help": "Applies to every analog input on the unit.",
+   "fields": [
+    {
+     "id": "resolution",
+     "label": "Resolution",
+     "type": "choice",
+     "unit": "bit",
+     "default": "12",
+     "choices": [
+      {
+       "label": "8 bit",
+       "value": "8",
+       "match": "8"
+      },
+      {
+       "label": "10 bit",
+       "value": "10",
+       "match": "10"
+      },
+      {
+       "label": "12 bit",
+       "value": "12",
+       "match": "12"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Adc",
+       "container": "AdcHwUnit",
+       "params": [
+        "AdcResolution"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ai",
+   "title": "Analog inputs",
+   "scope": "signal",
+   "kinds": [
+    "ai"
+   ],
+   "help": "Sampling on the ADC channel, and the conversion of the raw value into the signal's unit (IoHwAb).",
+   "fields": [
+    {
+     "id": "sampleTimeNs",
+     "label": "Sample time",
+     "type": "number",
+     "unit": "ns",
+     "default": 1000,
+     "min": 38,
+     "max": 100000,
+     "families": [
+      "AURIX"
+     ],
+     "targets": [
+      {
+       "module": "Adc",
+       "container": "AdcChannel",
+       "params": [
+        "AdcChannelSampleTimeNs"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "sampleCycles",
+     "label": "Sample time",
+     "type": "number",
+     "unit": "ADC clock cycles",
+     "default": 12,
+     "min": 2,
+     "max": 255,
+     "families": [
+      "S32K",
+      "SAM",
+      "RH850"
+     ],
+     "targets": [
+      {
+       "module": "Adc",
+       "container": "AdcChannel",
+       "params": [
+        "AdcChannelSampTime"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "refHigh",
+     "label": "Reference voltage",
+     "type": "number",
+     "unit": "V",
+     "default": 5,
+     "min": 1,
+     "max": 5.5,
+     "step": 0.1,
+     "targets": [
+      {
+       "module": "Adc",
+       "container": "AdcChannel",
+       "params": [
+        "AdcChannelRefVoltsHigh"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "scaleNum",
+     "label": "Scale: multiply by",
+     "type": "number",
+     "default": 1,
+     "min": -2147483648,
+     "max": 2147483647,
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbAnalogInput",
+       "params": [
+        "IoHwAbScaleNumerator"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "scaleDen",
+     "label": "Scale: divide by",
+     "type": "number",
+     "default": 1,
+     "min": 1,
+     "max": 2147483647,
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbAnalogInput",
+       "params": [
+        "IoHwAbScaleDenominator"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "offset",
+     "label": "Offset",
+     "type": "number",
+     "default": 0,
+     "min": -2147483648,
+     "max": 2147483647,
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbAnalogInput",
+       "params": [
+        "IoHwAbScaleOffset"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "unit",
+     "label": "Unit",
+     "type": "text",
+     "default": "",
+     "placeholder": "mV, bar, °C",
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbAnalogInput",
+       "params": [
+        "IoHwAbUnit"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "filter",
+     "label": "Filter (2^n samples)",
+     "type": "number",
+     "default": 0,
+     "min": 0,
+     "max": 8,
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbAnalogInput",
+       "params": [
+        "IoHwAbFilterShift"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "di",
+   "title": "Digital inputs",
+   "scope": "signal",
+   "kinds": [
+    "di"
+   ],
+   "fields": [
+    {
+     "id": "activeLevel",
+     "label": "Active level",
+     "type": "choice",
+     "default": "high",
+     "choices": [
+      {
+       "label": "Active high",
+       "value": "high",
+       "match": "HIGH"
+      },
+      {
+       "label": "Active low",
+       "value": "low",
+       "match": "LOW"
+      }
+     ],
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbDigitalInput",
+       "params": [
+        "IoHwAbActiveLevel"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "debounce",
+     "label": "Debounce",
+     "type": "number",
+     "unit": "cycles",
+     "default": 0,
+     "min": 0,
+     "max": 255,
+     "help": "Number of IoHwAb main-function cycles the input has to stay stable.",
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbDigitalInput",
+       "params": [
+        "IoHwAbDebounceCount"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wss",
+   "title": "Wheel-speed and frequency inputs",
+   "scope": "signal",
+   "kinds": [
+    "wss"
+   ],
+   "fields": [
+    {
+     "id": "edge",
+     "label": "Start edge",
+     "type": "choice",
+     "default": "rising",
+     "choices": [
+      {
+       "label": "Rising",
+       "value": "rising",
+       "match": "RISING"
+      },
+      {
+       "label": "Falling",
+       "value": "falling",
+       "match": "FALLING"
+      },
+      {
+       "label": "Both",
+       "value": "both",
+       "match": "BOTH"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Icu",
+       "container": "IcuChannel",
+       "params": [
+        "IcuDefaultStartEdge"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mode",
+     "label": "Measurement",
+     "type": "choice",
+     "default": "measure",
+     "choices": [
+      {
+       "label": "Signal measurement (period)",
+       "value": "measure",
+       "match": "SIGNAL_MEASUREMENT"
+      },
+      {
+       "label": "Edge counter",
+       "value": "count",
+       "match": "EDGE_COUNTER"
+      },
+      {
+       "label": "Timestamp",
+       "value": "timestamp",
+       "match": "TIMESTAMP"
+      },
+      {
+       "label": "Edge detect",
+       "value": "detect",
+       "match": "EDGE_DETECT"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Icu",
+       "container": "IcuChannel",
+       "params": [
+        "IcuMeasurementMode"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pwm",
+   "title": "PWM outputs",
+   "scope": "signal",
+   "kinds": [
+    "pwmOut",
+    "hbridge"
+   ],
+   "help": "Period and duty are the values at start-up; the application changes the duty while running.",
+   "create": {
+    "module": "Pwm",
+    "parent": "PwmChannelConfigSet",
+    "container": "PwmChannel",
+    "definitionPath": "/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel",
+    "prefix": "PwmChannel_",
+    "always": true,
+    "extra": [
+     {
+      "name": "PwmChannelId",
+      "kind": 1,
+      "value": "$index",
+      "meta": "uint8",
+      "label": "Pwm Channel Id"
+     },
+     {
+      "name": "PwmChannelClass",
+      "kind": 4,
+      "value": "PWM_VARIABLE_PERIOD",
+      "meta": "enum",
+      "label": "Pwm Channel Class",
+      "literals": [
+       "PWM_VARIABLE_PERIOD",
+       "PWM_FIXED_PERIOD",
+       "PWM_FIXED_PERIOD_SHIFTED"
+      ]
+     }
+    ]
+   },
+   "fields": [
+    {
+     "id": "frequency",
+     "label": "Frequency",
+     "type": "number",
+     "unit": "Hz",
+     "default": 1000,
+     "min": 1,
+     "max": 1000000,
+     "unconfirmed": true,
+     "convert": "hzToPeriodS",
+     "targets": [
+      {
+       "module": "Pwm",
+       "container": "PwmChannel",
+       "params": [
+        "PwmPeriodDefault"
+       ],
+       "kind": 2,
+       "meta": "float · s"
+      }
+     ]
+    },
+    {
+     "id": "duty",
+     "label": "Start duty",
+     "type": "number",
+     "unit": "%",
+     "default": 0,
+     "min": 0,
+     "max": 100,
+     "step": 0.1,
+     "unconfirmed": true,
+     "convert": "percentTo0x8000",
+     "targets": [
+      {
+       "module": "Pwm",
+       "container": "PwmChannel",
+       "params": [
+        "PwmDutycycleDefault"
+       ],
+       "kind": 1,
+       "meta": "uint16 · 0..0x8000"
+      }
+     ]
+    },
+    {
+     "id": "polarity",
+     "label": "Polarity",
+     "type": "choice",
+     "default": "high",
+     "unconfirmed": true,
+     "choices": [
+      {
+       "label": "High active",
+       "value": "high",
+       "match": "HIGH",
+       "literal": "PWM_HIGH"
+      },
+      {
+       "label": "Low active",
+       "value": "low",
+       "match": "LOW",
+       "literal": "PWM_LOW"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Pwm",
+       "container": "PwmChannel",
+       "params": [
+        "PwmPolarity"
+       ],
+       "kind": 4
+      }
+     ]
+    },
+    {
+     "id": "idle",
+     "label": "Idle level",
+     "type": "choice",
+     "default": "low",
+     "unconfirmed": true,
+     "choices": [
+      {
+       "label": "Low",
+       "value": "low",
+       "match": "LOW",
+       "literal": "PWM_LOW"
+      },
+      {
+       "label": "High",
+       "value": "high",
+       "match": "HIGH",
+       "literal": "PWM_HIGH"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Pwm",
+       "container": "PwmChannel",
+       "params": [
+        "PwmIdleState"
+       ],
+       "kind": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "do",
+   "title": "Switched outputs",
+   "scope": "signal",
+   "kinds": [
+    "hsOut",
+    "lsOut"
+   ],
+   "fields": [
+    {
+     "id": "activeLevel",
+     "label": "Active level",
+     "type": "choice",
+     "default": "high",
+     "choices": [
+      {
+       "label": "Active high",
+       "value": "high",
+       "match": "HIGH"
+      },
+      {
+       "label": "Active low",
+       "value": "low",
+       "match": "LOW"
+      }
+     ],
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbDigitalOutput",
+       "params": [
+        "IoHwAbActiveLevel"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "initValue",
+     "label": "At start-up",
+     "type": "choice",
+     "default": "off",
+     "choices": [
+      {
+       "label": "Off",
+       "value": "off",
+       "match": "INACTIVE"
+      },
+      {
+       "label": "On",
+       "value": "on",
+       "match": "ACTIVE"
+      }
+     ],
+     "targets": [
+      {
+       "module": "IoHwAb",
+       "container": "IoHwAbDigitalOutput",
+       "params": [
+        "IoHwAbInitValue"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "spi",
+   "title": "SPI devices",
+   "scope": "spiDevice",
+   "fields": [
+    {
+     "id": "baud",
+     "label": "Baud rate",
+     "type": "number",
+     "unit": "Hz",
+     "default": 1000000,
+     "min": 1000,
+     "max": 50000000,
+     "targets": [
+      {
+       "module": "Spi",
+       "container": "SpiExternalDevice",
+       "params": [
+        "SpiBaudrate"
+       ],
+       "kind": 1
+      }
+     ]
+    },
+    {
+     "id": "cpol",
+     "label": "Clock idle level",
+     "type": "choice",
+     "default": "low",
+     "choices": [
+      {
+       "label": "Low (CPOL 0)",
+       "value": "low",
+       "match": "LOW",
+       "literal": "SPI_LOW"
+      },
+      {
+       "label": "High (CPOL 1)",
+       "value": "high",
+       "match": "HIGH",
+       "literal": "SPI_HIGH"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Spi",
+       "container": "SpiExternalDevice",
+       "params": [
+        "SpiClockPolarity"
+       ],
+       "kind": 4
+      }
+     ]
+    },
+    {
+     "id": "edge",
+     "label": "Data shifted on",
+     "type": "choice",
+     "default": "leading",
+     "choices": [
+      {
+       "label": "Leading edge (CPHA 0)",
+       "value": "leading",
+       "match": "LEADING",
+       "literal": "SPI_EDGE_LEADING"
+      },
+      {
+       "label": "Trailing edge (CPHA 1)",
+       "value": "trailing",
+       "match": "TRAILING",
+       "literal": "SPI_EDGE_TRAILING"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Spi",
+       "container": "SpiExternalDevice",
+       "params": [
+        "SpiDataShiftEdge"
+       ],
+       "kind": 4
+      }
+     ]
+    },
+    {
+     "id": "csPolarity",
+     "label": "Chip select active",
+     "type": "choice",
+     "default": "low",
+     "choices": [
+      {
+       "label": "Low",
+       "value": "low",
+       "match": "LOW",
+       "literal": "SPI_LOW"
+      },
+      {
+       "label": "High",
+       "value": "high",
+       "match": "HIGH",
+       "literal": "SPI_HIGH"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Spi",
+       "container": "SpiExternalDevice",
+       "params": [
+        "SpiCsPolarity"
+       ],
+       "kind": 4
+      }
+     ]
+    }
+   ],
+   "create": {
+    "module": "Spi",
+    "parent": "SpiDriver",
+    "container": "SpiExternalDevice",
+    "definitionPath": "/AUTOSAR/EcucDefs/Spi/SpiDriver/SpiExternalDevice",
+    "prefix": "SpiExternalDevice_"
+   }
+  },
+  {
+   "id": "gpt",
+   "title": "Timer (GPT)",
+   "scope": "single",
+   "fields": [
+    {
+     "id": "tick",
+     "label": "Tick frequency",
+     "type": "number",
+     "unit": "Hz",
+     "default": 1000000,
+     "min": 1,
+     "max": 200000000,
+     "targets": [
+      {
+       "module": "Gpt",
+       "container": "GptChannelConfiguration",
+       "params": [
+        "GptChannelTickFrequency"
+       ],
+       "kind": 2
+      }
+     ]
+    },
+    {
+     "id": "mode",
+     "label": "Mode",
+     "type": "choice",
+     "default": "continuous",
+     "choices": [
+      {
+       "label": "Continuous",
+       "value": "continuous",
+       "match": "CONTINUOUS",
+       "literal": "GPT_CH_MODE_CONTINUOUS"
+      },
+      {
+       "label": "One-shot",
+       "value": "oneshot",
+       "match": "ONESHOT",
+       "literal": "GPT_CH_MODE_ONESHOT"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Gpt",
+       "container": "GptChannelConfiguration",
+       "params": [
+        "GptChannelMode"
+       ],
+       "kind": 4
+      }
+     ]
+    }
+   ],
+   "create": {
+    "module": "Gpt",
+    "parent": "GptChannelConfigSet",
+    "container": "GptChannelConfiguration",
+    "definitionPath": "/AUTOSAR/EcucDefs/Gpt/GptChannelConfigSet/GptChannelConfiguration",
+    "prefix": "GptChannel_",
+    "name": "GptChannel_Main"
+   }
+  },
+  {
+   "id": "wdg",
+   "title": "Watchdog",
+   "scope": "single",
+   "fields": [
+    {
+     "id": "mode",
+     "label": "Mode at start-up",
+     "type": "choice",
+     "default": "off",
+     "choices": [
+      {
+       "label": "Off",
+       "value": "off",
+       "match": "OFF",
+       "literal": "WDGIF_OFF_MODE"
+      },
+      {
+       "label": "Slow",
+       "value": "slow",
+       "match": "SLOW",
+       "literal": "WDGIF_SLOW_MODE"
+      },
+      {
+       "label": "Fast",
+       "value": "fast",
+       "match": "FAST",
+       "literal": "WDGIF_FAST_MODE"
+      }
+     ],
+     "targets": [
+      {
+       "module": "Wdg",
+       "container": "WdgSettingsConfig",
+       "params": [
+        "WdgDefaultMode"
+       ],
+       "kind": 4
+      }
+     ]
+    },
+    {
+     "id": "initialTimeout",
+     "label": "Initial timeout",
+     "type": "number",
+     "unit": "ms",
+     "default": 100,
+     "min": 1,
+     "max": 60000,
+     "convert": "msToS",
+     "targets": [
+      {
+       "module": "Wdg",
+       "container": "WdgSettingsConfig",
+       "params": [
+        "WdgInitialTimeout"
+       ],
+       "kind": 2
+      }
+     ]
+    },
+    {
+     "id": "maxTimeout",
+     "label": "Maximum timeout",
+     "type": "number",
+     "unit": "ms",
+     "default": 500,
+     "min": 1,
+     "max": 60000,
+     "convert": "msToS",
+     "targets": [
+      {
+       "module": "Wdg",
+       "container": "WdgSettingsConfig",
+       "params": [
+        "WdgMaxTimeout"
+       ],
+       "kind": 2
+      }
+     ]
+    }
+   ],
+   "create": {
+    "module": "Wdg",
+    "parent": "",
+    "container": "WdgSettingsConfig",
+    "definitionPath": "/AUTOSAR/EcucDefs/Wdg/WdgSettingsConfig",
+    "prefix": "",
+    "name": "WdgSettingsConfig"
+   }
+  }
+ ]
+}

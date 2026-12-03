@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Eth</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Eth</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>EthGeneralConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>Controllers</Name>
+          <Kind>0</Kind>
+          <Value>all</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Controllers</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Speed</Name>
+          <Kind>0</Kind>
+          <Value>100/1000</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Speed</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Rmii</Name>
+          <Kind>0</Kind>
+          <Value>supported</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Rmii</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Tsn</Name>
+          <Kind>0</Kind>
+          <Value>optional</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Tsn</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Vlan</Name>
+          <Kind>0</Kind>
+          <Value>supported</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Vlan</Label>
+        </ParamDto>
+      </Params>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

@@ -1,0 +1,632 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>IoHwAb</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/IoHwAb</DefinitionRef>
+  <Layer>ECU Abstraction</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>IoHwAbGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/IoHwAb/IoHwAbGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Io Hw Ab General</Label>
+      <Description>Module-wide settings of the I/O Hardware Abstraction (KARNEX IoHwAb). IoHwAb sits between the application (through the RTE) and the Dio / Adc drivers: each configured signal becomes a client-server port of the generated IoHwAb service component.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IoHwAbDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Dev Error Detect</Label>
+          <Description>Report development errors (unknown signal, NULL pointer, call before IoHwAb_Init) to Det.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Version Info Api</Label>
+          <Description>Provide IoHwAb_GetVersionInfo.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbMainFunctionPeriod</Name>
+          <Kind>2</Kind>
+          <Value>0.01</Value>
+          <Meta>float · 0.001..1 s</Meta>
+          <EnumLiterals/>
+          <Unit>s</Unit>
+          <Required>true</Required>
+          <Label>Io Hw Ab Main Function Period</Label>
+          <Description>Period of IoHwAb_MainFunction in seconds. IoHwAb_MainFunction samples and debounces the digital inputs, starts the one-shot Adc groups the analog signals use and ages their values; debounce counts and stale limits are counted in these calls.</Description>
+          <Min>0.001</Min>
+          <Max>1</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbAdcNotification</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Adc Notification</Label>
+          <Description>TRUE: IoHwAb owns the AdcNotification of every Adc group an analog signal uses (IoHwAb_AdcNotification_&lt;Group&gt;, generated when the group's own AdcNotification is empty) and collects the results the moment the group completes. FALSE: IoHwAb_MainFunction polls Adc_GetGroupStatus instead. A continuous group needs the notification - its status never reads COMPLETED.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>IV_RF_IN</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalOutput</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Io Hw Ab Digital Output</Label>
+      <Description>HSIS ABS_BIPL_HW_HSIS_Doc_V1.3_03022026 (1).docx, pin 1: GPIO / IV_RF Drive / Output.</Description>
+      <LowerMult>0</LowerMult>
+      <UpperMult>2147483647</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IoHwAbActiveLevel</Name>
+          <Kind>4</Kind>
+          <Value>IOHWAB_ACTIVE_HIGH</Value>
+          <Meta>enum · IOHWAB_ACTIVE_HIGH / IOHWAB_ACTIVE_LOW</Meta>
+          <EnumLiterals>
+            <string>IOHWAB_ACTIVE_HIGH</string>
+            <string>IOHWAB_ACTIVE_LOW</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Io Hw Ab Active Level</Label>
+          <Description>Electrical level that means ACTIVE. The application writes IOHWAB_ACTIVE / IOHWAB_INACTIVE; IoHwAb maps it to STD_HIGH / STD_LOW, so an active-low driver is configured here and not in the application.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbInitValue</Name>
+          <Kind>4</Kind>
+          <Value>IOHWAB_INACTIVE</Value>
+          <Meta>enum · IOHWAB_INACTIVE / IOHWAB_ACTIVE</Meta>
+          <EnumLiterals>
+            <string>IOHWAB_INACTIVE</string>
+            <string>IOHWAB_ACTIVE</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Io Hw Ab Init Value</Label>
+          <Description>Logical level IoHwAb_Init drives the output to, before the application writes it.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Allowed</Label>
+          <Description>Let Dcm control this output (UDS 0x2F InputOutputControlByIdentifier): the service component gets a P_IoCtrl_&lt;Signal&gt; port (DataServices) that a DcmDspData element with IO control maps onto. While a tester holds control the application's writes are remembered and applied when control returns to the ECU.</Description>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>IoHwAbDioChannelRef</Name>
+          <Dest>PortPin</Dest>
+          <Target>./KSTACK/Ecuc/Port/PortConfigSet/PortPin/PortPin_IV_RF_IN</Target>
+          <Label>Io Hw Ab Dio Channel Ref</Label>
+          <Description>The pad this signal drives. It must be a pad Port puts in GPIO mode - the Dio channel is derived from it (DioConf_DioChannel_&lt;pad&gt;) - and its Port direction should be PORT_PIN_OUT.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+      </Refs>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>Temp</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/IoHwAb/IoHwAbAnalogInput</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Io Hw Ab Analog Input</Label>
+      <Description>HSIS ABS_BIPL_HW_HSIS_Doc_V1.3_03022026 (1).docx, pin 45: ADC0_SE13 / NTC Interface / Analog Input.</Description>
+      <LowerMult>0</LowerMult>
+      <UpperMult>2147483647</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IoHwAbScaleNumerator</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · -2147483648..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Numerator</Label>
+          <Description>Physical value = raw x Numerator / Denominator + Offset, in integer arithmetic (64-bit intermediate). Example, 12-bit converter on 5000 mV: Numerator 5000, Denominator 4095, unit mV.</Description>
+          <Min>-2147483648</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbScaleDenominator</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 1..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Denominator</Label>
+          <Description>Divisor of the scaling, not 0.</Description>
+          <Min>1</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbScaleOffset</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · -2147483648..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Offset</Label>
+          <Description>Added after the division, in physical units.</Description>
+          <Min>-2147483648</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbUnit</Name>
+          <Kind>5</Kind>
+          <Meta>string</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Unit</Label>
+          <Description>Unit of the physical value (documentation: mV, mA, degC ...). Written next to the signal in IoHwAb_Cfg.h.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbFilterShift</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Filter Shift</Label>
+          <Description>First-order low-pass on the raw value: filtered += (raw - filtered) / 2^n per conversion. 0: no filter.</Description>
+          <Min>0</Min>
+          <Max>8</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbRawMin</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Raw Min</Label>
+          <Description>Lowest plausible raw result. Below it the value is still returned but Quality is IOHWAB_QUALITY_OUT_OF_RANGE (open or shorted sensor).</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbRawMax</Name>
+          <Kind>1</Kind>
+          <Value>65535</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Raw Max</Label>
+          <Description>Highest plausible raw result (see Raw Min).</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbStaleCycles</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Stale Cycles</Label>
+          <Description>IoHwAb_MainFunction calls without a fresh conversion after which Quality becomes IOHWAB_QUALITY_STALE. 0: never.</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Allowed</Label>
+          <Description>Let Dcm substitute this input (UDS 0x2F): freeze it or force a physical value.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlByteSize</Name>
+          <Kind>1</Kind>
+          <Value>2</Value>
+          <Meta>integer · 1..4</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Byte Size</Label>
+          <Description>Bytes of the value Dcm reads and adjusts through P_IoCtrl_&lt;Signal&gt; (big-endian, signed physical value). Must equal the DcmDspDataByteSize of the data element mapped onto it.</Description>
+          <Min>1</Min>
+          <Max>4</Max>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>IoHwAbAdcGroupRef</Name>
+          <Dest>AdcGroup</Dest>
+          <Target>./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcGroup/AdcGroup_ADC0</Target>
+          <Label>Io Hw Ab Adc Group Ref</Label>
+          <Description>The Adc group that converts this signal. IoHwAb registers the group's result buffer, starts a one-shot software-triggered group from IoHwAb_MainFunction (a continuous group once, from IoHwAb_Init) and collects its results.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+        <RefDto>
+          <Name>IoHwAbAdcChannelRef</Name>
+          <Dest>AdcChannel</Dest>
+          <Target>./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcChannel/AdcChannel_ADC0_SE13</Target>
+          <Label>Io Hw Ab Adc Channel Ref</Label>
+          <Description>The channel of that group this signal is. Its position in the group's channel list is its index in the group's result buffer.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+      </Refs>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>WSS_LF_Sense</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/IoHwAb/IoHwAbAnalogInput</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Io Hw Ab Analog Input</Label>
+      <Description>HSIS ABS_BIPL_HW_HSIS_Doc_V1.3_03022026 (1).docx, pin 47: ADC0_SE7 / WSS_LF OC Check / Analog Input.</Description>
+      <LowerMult>0</LowerMult>
+      <UpperMult>2147483647</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IoHwAbScaleNumerator</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · -2147483648..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Numerator</Label>
+          <Description>Physical value = raw x Numerator / Denominator + Offset, in integer arithmetic (64-bit intermediate). Example, 12-bit converter on 5000 mV: Numerator 5000, Denominator 4095, unit mV.</Description>
+          <Min>-2147483648</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbScaleDenominator</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 1..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Denominator</Label>
+          <Description>Divisor of the scaling, not 0.</Description>
+          <Min>1</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbScaleOffset</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · -2147483648..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Offset</Label>
+          <Description>Added after the division, in physical units.</Description>
+          <Min>-2147483648</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbUnit</Name>
+          <Kind>5</Kind>
+          <Meta>string</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Unit</Label>
+          <Description>Unit of the physical value (documentation: mV, mA, degC ...). Written next to the signal in IoHwAb_Cfg.h.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbFilterShift</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Filter Shift</Label>
+          <Description>First-order low-pass on the raw value: filtered += (raw - filtered) / 2^n per conversion. 0: no filter.</Description>
+          <Min>0</Min>
+          <Max>8</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbRawMin</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Raw Min</Label>
+          <Description>Lowest plausible raw result. Below it the value is still returned but Quality is IOHWAB_QUALITY_OUT_OF_RANGE (open or shorted sensor).</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbRawMax</Name>
+          <Kind>1</Kind>
+          <Value>65535</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Raw Max</Label>
+          <Description>Highest plausible raw result (see Raw Min).</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbStaleCycles</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Stale Cycles</Label>
+          <Description>IoHwAb_MainFunction calls without a fresh conversion after which Quality becomes IOHWAB_QUALITY_STALE. 0: never.</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Allowed</Label>
+          <Description>Let Dcm substitute this input (UDS 0x2F): freeze it or force a physical value.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlByteSize</Name>
+          <Kind>1</Kind>
+          <Value>2</Value>
+          <Meta>integer · 1..4</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Byte Size</Label>
+          <Description>Bytes of the value Dcm reads and adjusts through P_IoCtrl_&lt;Signal&gt; (big-endian, signed physical value). Must equal the DcmDspDataByteSize of the data element mapped onto it.</Description>
+          <Min>1</Min>
+          <Max>4</Max>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>IoHwAbAdcGroupRef</Name>
+          <Dest>AdcGroup</Dest>
+          <Target>./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcGroup/AdcGroup_ADC0</Target>
+          <Label>Io Hw Ab Adc Group Ref</Label>
+          <Description>The Adc group that converts this signal. IoHwAb registers the group's result buffer, starts a one-shot software-triggered group from IoHwAb_MainFunction (a continuous group once, from IoHwAb_Init) and collects its results.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+        <RefDto>
+          <Name>IoHwAbAdcChannelRef</Name>
+          <Dest>AdcChannel</Dest>
+          <Target>./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcChannel/AdcChannel_ADC0_SE7</Target>
+          <Label>Io Hw Ab Adc Channel Ref</Label>
+          <Description>The channel of that group this signal is. Its position in the group's channel list is its index in the group's result buffer.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+      </Refs>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>Bat_Sense</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/IoHwAb/IoHwAbAnalogInput</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Io Hw Ab Analog Input</Label>
+      <Description>HSIS ABS_BIPL_HW_HSIS_Doc_V1.3_03022026 (1).docx, pin 79: ADC0_SE0 / Vbat Sense / Analog Input.</Description>
+      <LowerMult>0</LowerMult>
+      <UpperMult>2147483647</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IoHwAbScaleNumerator</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · -2147483648..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Numerator</Label>
+          <Description>Physical value = raw x Numerator / Denominator + Offset, in integer arithmetic (64-bit intermediate). Example, 12-bit converter on 5000 mV: Numerator 5000, Denominator 4095, unit mV.</Description>
+          <Min>-2147483648</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbScaleDenominator</Name>
+          <Kind>1</Kind>
+          <Value>1</Value>
+          <Meta>integer · 1..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Denominator</Label>
+          <Description>Divisor of the scaling, not 0.</Description>
+          <Min>1</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbScaleOffset</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · -2147483648..2147483647</Meta>
+          <EnumLiterals/>
+          <Required>true</Required>
+          <Label>Io Hw Ab Scale Offset</Label>
+          <Description>Added after the division, in physical units.</Description>
+          <Min>-2147483648</Min>
+          <Max>2147483647</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbUnit</Name>
+          <Kind>5</Kind>
+          <Meta>string</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Unit</Label>
+          <Description>Unit of the physical value (documentation: mV, mA, degC ...). Written next to the signal in IoHwAb_Cfg.h.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbFilterShift</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..8</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Filter Shift</Label>
+          <Description>First-order low-pass on the raw value: filtered += (raw - filtered) / 2^n per conversion. 0: no filter.</Description>
+          <Min>0</Min>
+          <Max>8</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbRawMin</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Raw Min</Label>
+          <Description>Lowest plausible raw result. Below it the value is still returned but Quality is IOHWAB_QUALITY_OUT_OF_RANGE (open or shorted sensor).</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbRawMax</Name>
+          <Kind>1</Kind>
+          <Value>65535</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Raw Max</Label>
+          <Description>Highest plausible raw result (see Raw Min).</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbStaleCycles</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..65535</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Stale Cycles</Label>
+          <Description>IoHwAb_MainFunction calls without a fresh conversion after which Quality becomes IOHWAB_QUALITY_STALE. 0: never.</Description>
+          <Min>0</Min>
+          <Max>65535</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Allowed</Label>
+          <Description>Let Dcm substitute this input (UDS 0x2F): freeze it or force a physical value.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlByteSize</Name>
+          <Kind>1</Kind>
+          <Value>2</Value>
+          <Meta>integer · 1..4</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Byte Size</Label>
+          <Description>Bytes of the value Dcm reads and adjusts through P_IoCtrl_&lt;Signal&gt; (big-endian, signed physical value). Must equal the DcmDspDataByteSize of the data element mapped onto it.</Description>
+          <Min>1</Min>
+          <Max>4</Max>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>IoHwAbAdcGroupRef</Name>
+          <Dest>AdcGroup</Dest>
+          <Target>./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcGroup/AdcGroup_ADC0</Target>
+          <Label>Io Hw Ab Adc Group Ref</Label>
+          <Description>The Adc group that converts this signal. IoHwAb registers the group's result buffer, starts a one-shot software-triggered group from IoHwAb_MainFunction (a continuous group once, from IoHwAb_Init) and collects its results.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+        <RefDto>
+          <Name>IoHwAbAdcChannelRef</Name>
+          <Dest>AdcChannel</Dest>
+          <Target>./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcChannel/AdcChannel_ADC0_SE0</Target>
+          <Label>Io Hw Ab Adc Channel Ref</Label>
+          <Description>The channel of that group this signal is. Its position in the group's channel list is its index in the group's result buffer.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+      </Refs>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>CAN_EN</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalInput</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Io Hw Ab Digital Input</Label>
+      <Description>HSIS ABS_BIPL_HW_HSIS_Doc_V1.3_03022026 (1).docx, pin 88: GPIO / CAN0 Enable /Disable / -.</Description>
+      <LowerMult>0</LowerMult>
+      <UpperMult>2147483647</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IoHwAbActiveLevel</Name>
+          <Kind>4</Kind>
+          <Value>IOHWAB_ACTIVE_HIGH</Value>
+          <Meta>enum · IOHWAB_ACTIVE_HIGH / IOHWAB_ACTIVE_LOW</Meta>
+          <EnumLiterals>
+            <string>IOHWAB_ACTIVE_HIGH</string>
+            <string>IOHWAB_ACTIVE_LOW</string>
+          </EnumLiterals>
+          <Required>true</Required>
+          <Label>Io Hw Ab Active Level</Label>
+          <Description>Electrical level that means ACTIVE (a switch to ground with a pull-up is IOHWAB_ACTIVE_LOW).</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbDebounceCount</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Debounce Count</Label>
+          <Description>Consecutive IoHwAb_MainFunction samples a new level must hold before the signal takes it. 0: no debounce - Read returns the pad level at the moment of the call.</Description>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>IoHwAbIoControlAllowed</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Io Hw Ab Io Control Allowed</Label>
+          <Description>Let Dcm substitute this input (UDS 0x2F): freeze its value or force one the application then reads.</Description>
+        </ParamDto>
+      </Params>
+      <Refs>
+        <RefDto>
+          <Name>IoHwAbDioChannelRef</Name>
+          <Dest>PortPin</Dest>
+          <Target>./KSTACK/Ecuc/Port/PortConfigSet/PortPin/PortPin_CAN_EN</Target>
+          <Label>Io Hw Ab Dio Channel Ref</Label>
+          <Description>The pad this signal reads. It must be a pad Port puts in GPIO mode.</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Required>true</Required>
+        </RefDto>
+      </Refs>
+      <Subs/>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

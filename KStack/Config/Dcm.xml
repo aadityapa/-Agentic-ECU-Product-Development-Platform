@@ -1,0 +1,389 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Dcm</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Dcm</DefinitionRef>
+  <Layer>Diagnostics</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>DcmConfigSet</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Dcm Config Set</Label>
+      <Description>Configuration of the AUTOSAR DCM module\'s</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params />
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>DcmDsl</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsl</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Dcm Dsl</Label>
+          <Description>Configuration of the Diagnostic Session Layer</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params />
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>DcmDslBuffer</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsl/DcmDslBuffer</DefinitionPath>
+              <IsList>false</IsList>
+              <Label>Dcm Dsl Buffer</Label>
+              <Description>Configuration of one DSL Tx/Rx buffer.</Description>
+              <LowerMult>2</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Params>
+                <ParamDto>
+                  <Name>DcmDslBufferId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>integer · 0..65535</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Dcm Dsl Buffer Id</Label>
+                  <Description>Index of this DcmDslBuffer within the DcmDslBuffers list (auto-assigned handle ID).</Description>
+                  <Min>0</Min>
+                  <Max>65535</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDslBufferSize</Name>
+                  <Kind>1</Kind>
+                  <Value>1</Value>
+                  <Meta>integer · 1..65535</Meta>
+                  <EnumLiterals />
+                  <Unit>bytes</Unit>
+                  <Required>true</Required>
+                  <Label>Dcm Dsl Buffer Size</Label>
+                  <Description>Defines the DSL buffer element size in bytes. This size determines the maximum diagnostic request/response message length this buffer can handle (excluding TP header overhead).</Description>
+                  <Min>1</Min>
+                  <Max>65535</Max>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+            <ContainerDto>
+              <ShortName>DcmDslProtocol</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsl/DcmDslProtocol</DefinitionPath>
+              <IsList>false</IsList>
+              <Label>Dcm Dsl Protocol</Label>
+              <Description>Configuration of one diagnostic protocol (e.g.</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Params>
+                <ParamDto>
+                  <Name>DcmDsl_Protocol</Name>
+                  <Kind>4</Kind>
+                  <Value>DCM_UDS_ON_CAN</Value>
+                  <Meta>enum · DCM_UDS_ON_CAN / DCM_UDS_ON_CAN_XTENDED / DCM_UDS_ON_IP / DCM_OBD_ON_CAN / DCM_OBD_ON_FLEXRAY</Meta>
+                  <EnumLiterals>
+                    <string>DCM_UDS_ON_CAN</string>
+                    <string>DCM_UDS_ON_CAN_XTENDED</string>
+                    <string>DCM_UDS_ON_IP</string>
+                    <string>DCM_OBD_ON_CAN</string>
+                    <string>DCM_OBD_ON_FLEXRAY</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Dcm Dsl Protocol</Label>
+                  <Description>Specifies the diagnostic protocol type. Determines which UDS/OBD API set is used for this protocol instance.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_ProtocolId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>integer · 0..255</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Dcm Dsl Protocol Id</Label>
+                  <Description>Identifier of this diagnostic protocol configuration. Used internally by DCM for protocol selection and preemption.</Description>
+                  <Min>0</Min>
+                  <Max>255</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_MaximumResponseSize</Name>
+                  <Kind>1</Kind>
+                  <Value>1</Value>
+                  <Meta>integer · 1..65535</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Dcm Dsl Maximum Response Size</Label>
+                  <Description>Maximum length (bytes) of a positive response message. Limits the response size for segmented/paged-buffer operations.</Description>
+                  <Min>1</Min>
+                  <Max>65535</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_P2Server</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float</Meta>
+                  <EnumLiterals />
+                  <Unit>ms</Unit>
+                  <Required>true</Required>
+                  <Label>Dcm Dsl P2 Server</Label>
+                  <Description>Maximum time (ms) the DSL waits for the application/DSP to provide a response before sending NRC 0x78 (ResponsePending). Per ISO 14229-1 P2Server_max.</Description>
+                  <Min>0</Min>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_P2StrServer</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float</Meta>
+                  <EnumLiterals />
+                  <Unit>ms</Unit>
+                  <Required>true</Required>
+                  <Label>Dcm Dsl P2 Str Server</Label>
+                  <Description>Extended response time (ms) after NRC 0x78 was sent. Per ISO 14229-1 P2*Server_max.</Description>
+                  <Min>0</Min>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_S3Session</Name>
+                  <Kind>2</Kind>
+                  <Value>0</Value>
+                  <Meta>float</Meta>
+                  <EnumLiterals />
+                  <Unit>ms</Unit>
+                  <Required>true</Required>
+                  <Label>Dcm Dsl S3 Session</Label>
+                  <Description>Session timeout (ms) for non-default diagnostic sessions. If no request is received within S3Server ms, DCM reverts to DefaultSession.</Description>
+                  <Min>0</Min>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_MaxPosResponsePending</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>integer · 0..65535</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Dcm Dsl Max Pos Response Pending</Label>
+                  <Description>Maximum number of NRC 0x78 (ResponsePending) responses that may be sent before DCM aborts the request. 0 means unlimited.</Description>
+                  <Min>0</Min>
+                  <Max>65535</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>DcmDsl_ServerBusyRequest</Name>
+                  <Kind>0</Kind>
+                  <Value>False</Value>
+                  <Meta>boolean</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Dcm Dsl Server Busy Request</Label>
+                  <Description>If True, DCM responds with NRC 0x21 (BusyRepeatRequest) when a new request arrives while processing a previous one. If False, DCM discards the new request silently.</Description>
+                </ParamDto>
+              </Params>
+              <Refs>
+                <RefDto>
+                  <Name>DcmDsl_RxBuffer</Name>
+                  <Dest>DcmDslBuffer</Dest>
+                  <Target />
+                  <Label>Dcm Dsl Rx Buffer</Label>
+                  <LowerMult>1</LowerMult>
+                  <UpperMult>1</UpperMult>
+                  <Required>true</Required>
+                </RefDto>
+                <RefDto>
+                  <Name>DcmDsl_TxBuffer</Name>
+                  <Dest>DcmDslBuffer</Dest>
+                  <Target />
+                  <Label>Dcm Dsl Tx Buffer</Label>
+                  <LowerMult>1</LowerMult>
+                  <UpperMult>1</UpperMult>
+                  <Required>true</Required>
+                </RefDto>
+                <RefDto>
+                  <Name>DcmDsl_ServiceTabel</Name>
+                  <Dest>DcmDsdServiceTable</Dest>
+                  <Target />
+                  <Label>Dcm Dsl Service Tabel</Label>
+                  <Description>Reference to the DcmDsdServiceTable (service ID table) in DcmDsd that this protocol uses to dispatch received UDS requests. On reception, DCM looks up the requested Service ID in the referenced table to find the handling DcmDsdService (AUTOSAR: DcmDslProtocolSIDTable, destination DcmDsdServiceTable).</Description>
+                  <LowerMult>1</LowerMult>
+                  <UpperMult>1</UpperMult>
+                  <Required>true</Required>
+                </RefDto>
+              </Refs>
+              <Subs>
+                <ContainerDto>
+                  <ShortName>DcmDslProtocolRx</ShortName>
+                  <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsl/DcmDslProtocol/DcmDslProtocolRx</DefinitionPath>
+                  <IsList>false</IsList>
+                  <Label>Dcm Dsl Protocol Rx</Label>
+                  <Description>Configuration of one Rx N-PDU for this diagnostic</Description>
+                  <LowerMult>1</LowerMult>
+                  <UpperMult>2147483647</UpperMult>
+                  <Params>
+                    <ParamDto>
+                      <Name>DcmDslProtocolRxHandleId</Name>
+                      <Kind>1</Kind>
+                      <Value>0</Value>
+                      <Meta>integer · 0..65535</Meta>
+                      <EnumLiterals />
+                      <Required>true</Required>
+                      <Label>Dcm Dsl Protocol Rx Handle Id</Label>
+                      <Description>Index of this DcmDslProtocolRx within the DcmDslProtocolRxs list (auto-assigned handle ID).</Description>
+                      <Min>0</Min>
+                      <Max>65535</Max>
+                    </ParamDto>
+                    <ParamDto>
+                      <Name>DcmDslProtocolRxAddrType</Name>
+                      <Kind>4</Kind>
+                      <Value>DCM_PHYSICAL_TYPE</Value>
+                      <Meta>enum · DCM_PHYSICAL_TYPE / DCM_FUNCTIONAL_TYPE</Meta>
+                      <EnumLiterals>
+                        <string>DCM_PHYSICAL_TYPE</string>
+                        <string>DCM_FUNCTIONAL_TYPE</string>
+                      </EnumLiterals>
+                      <Required>true</Required>
+                      <Label>Dcm Dsl Protocol Rx Addr Type</Label>
+                      <Description>Specifies the addressing type for this Rx PDU. PHYSICAL: 1:1 unicast request (tester to specific ECU). FUNCTIONAL: 1:n broadcast (tester to all ECUs on bus).</Description>
+                    </ParamDto>
+                    <ParamDto>
+                      <Name>DcmDslProtocolRxPduRefHandleId</Name>
+                      <Kind>1</Kind>
+                      <Value>0</Value>
+                      <Meta>integer</Meta>
+                      <EnumLiterals />
+                      <Required>false</Required>
+                      <Label>Dcm Dsl Protocol Rx Pdu Ref Handle Id</Label>
+                      <Description>K-Stack user-defined integer handle of the Rx PDU reference. Numeric form of DcmDslProtocolRxPduRef for direct C array indexing. Cross-referenced from AUTOSAR_SWS_COM ComPduIdRef/PduRef pattern (ECUC_Com_00711 PduRef).</Description>
+                    </ParamDto>
+                  </Params>
+                  <Refs>
+                    <RefDto>
+                      <Name>DcmDslProtocolRxPduRef</Name>
+                      <Dest>Pdu</Dest>
+                      <Target />
+                      <Label>Dcm Dsl Protocol Rx Pdu Ref</Label>
+                      <Description>Reference to the global Pdu in the COM-Stack for this Rx N-PDU. DCM registers itself for reception on this PDU via PduR routing.</Description>
+                      <LowerMult>1</LowerMult>
+                      <UpperMult>1</UpperMult>
+                      <Required>true</Required>
+                    </RefDto>
+                  </Refs>
+                  <Subs />
+                </ContainerDto>
+              </Subs>
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>DcmDsd</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Dcm Dsd</Label>
+          <Description>Configuration of the Diagnostic Service</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params />
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>DcmDsdServiceTable</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable</DefinitionPath>
+              <IsList>false</IsList>
+              <Label>Dcm Dsd Service Table</Label>
+              <Description>Defines the diagnostic service table linking</Description>
+              <LowerMult>1</LowerMult>
+              <UpperMult>2147483647</UpperMult>
+              <Params>
+                <ParamDto>
+                  <Name>DcmDsdServiceTableHandleId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>integer · 0..65535</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Dcm Dsd Service Table Handle Id</Label>
+                  <Description>Index of this DcmDsdServiceTable within the DcmDsdServiceTables list (auto-assigned handle ID).</Description>
+                  <Min>0</Min>
+                  <Max>65535</Max>
+                </ParamDto>
+              </Params>
+              <Refs />
+              <Subs />
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+        <ContainerDto>
+          <ShortName>DcmDsp</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp</DefinitionPath>
+          <IsList>false</IsList>
+          <Label>Dcm Dsp</Label>
+          <Description>Configuration of the Diagnostic Service Processor</Description>
+          <LowerMult>1</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params />
+          <Refs />
+          <Subs />
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>DcmGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/Dcm/DcmGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Dcm General</Label>
+      <Description>General configuration parameters of the DCM</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>DcmDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Dcm Dev Error Detect</Label>
+          <Description>Enables development error detection and DET notification for the DCM module. When True, parameter validity checks are performed in all DCM API calls.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>DcmVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dcm Version Info Api</Label>
+          <Description>Enables Dcm_GetVersionInfo() API. When True, the API is compiled and available.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>DcmRespondAllRequest</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dcm Respond All Request</Label>
+          <Description>When True, DCM sends responses for all diagnostic requests (including those that would normally be suppressed). When False, suppressPosRspMsgIndicationBit is honoured.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>DcmTaskTime</Name>
+          <Kind>2</Kind>
+          <Value>0</Value>
+          <Meta>float</Meta>
+          <EnumLiterals />
+          <Unit>ms</Unit>
+          <Required>true</Required>
+          <Label>Dcm Task Time</Label>
+          <Description>Period of the DCM main function task in milliseconds. Used by DCM to compute timer ticks for P2ServerMax, S3Server, and session timeouts.</Description>
+          <Min>0</Min>
+        </ParamDto>
+        <ParamDto>
+          <Name>DcmDDDIDStorage</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Dcm DDDID Storage</Label>
+          <Description>Enables non-volatile storage of dynamically defined DIDs (DDDIDs created via UDS $2C service). True: DCM stores DDDIDs in NvM across power cycles. False: DDDIDs are volatile.</Description>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

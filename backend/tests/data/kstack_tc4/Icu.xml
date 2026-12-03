@@ -1,0 +1,133 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Icu</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Icu</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>IcuGeneral</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>IcuDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Icu Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>IcuDeInitApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Icu De Init Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>IcuEdgeCountApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Icu Edge Count Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>IcuGetInputStateApi</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Icu Get Input State Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>IcuTimestampApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Icu Timestamp Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>IcuWakeupFunctionalityApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Icu Wakeup Functionality Api</Label>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>IcuConfigSet</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params/>
+      <Refs/>
+      <Subs>
+        <ContainerDto>
+          <ShortName>IcuChannel_0</ShortName>
+          <DefinitionPath/>
+          <IsList>true</IsList>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Params>
+            <ParamDto>
+              <Name>IcuChannelId</Name>
+              <Kind>1</Kind>
+              <Value>0</Value>
+              <Meta>uint8</Meta>
+              <EnumLiterals/>
+              <Required>false</Required>
+              <Label>Icu Channel Id</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>IcuDefaultStartEdge</Name>
+              <Kind>4</Kind>
+              <Value>ICU_RISING_EDGE</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>ICU_RISING_EDGE</string>
+                <string>ICU_FALLING_EDGE</string>
+                <string>ICU_BOTH_EDGES</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Icu Default Start Edge</Label>
+            </ParamDto>
+            <ParamDto>
+              <Name>IcuMeasurementMode</Name>
+              <Kind>4</Kind>
+              <Value>ICU_MODE_SIGNAL_EDGE_DETECT</Value>
+              <Meta>enum</Meta>
+              <EnumLiterals>
+                <string>ICU_MODE_SIGNAL_EDGE_DETECT</string>
+                <string>ICU_MODE_SIGNAL_MEASUREMENT</string>
+                <string>ICU_MODE_TIMESTAMP</string>
+                <string>ICU_MODE_EDGE_COUNTER</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Icu Measurement Mode</Label>
+            </ParamDto>
+          </Params>
+          <Refs/>
+          <Subs/>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

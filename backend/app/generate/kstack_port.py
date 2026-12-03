@@ -1,0 +1,396 @@
+"""K-Stack pin-mapping (Port) and Dio configuration from the wizard's hardware.
+
+The wizard knows which connector pins the engineer uses. The HSIS of each
+Karnex board says which MCU pad drives each board signal, in which direction
+and with which mux function. This module joins the two and writes the result
+in the K-Stack Configurator's ModuleDto XML schema (Config/Port.xml,
+Config/Dio.xml), so the pin mapping module opens already filled in.
+
+For the ABS board (NXP S32K144, LQFP100) the pad names, PortPinId values and
+the per-pad mux lists are K-Stack's own (taken from a Configurator project).
+For the other boards K-Stack's device database was not available, so the
+pins are keyed by the package pin / ball number from the HSIS.
+"""
+from __future__ import annotations
+
+import re
+from xml.sax.saxutils import escape
+
+from app.data.karnex_variants import CCM_ACTUATORS, CCM_FANS, CCM_HS_ORDER, connectors_for
+from app.data.mcu_pins import MCU_PINS, S32K144_LQFP100, S32K144_PADS, mcu_pins_for
+from app.models.ecu_select import HardwareSetup, IoRequirement
+from app.models.workspace import PortPinPlan
+
+_GENERIC = {"gpio", "digital input", "digital out", "digital output", "-", "", "spi in"}
+_RESERVED_USE = {"osc in", "reset input", "swclk", "swdio", "vddcore", "supply input", "0v",
+                 "3.3v supply", "vdd", "avdd", "vrefh", "vrefl", "vss", "xtal", "power supply", "power",
+                 "gnd", "avref", "clock in", "clk_in", "clk_out", "jtag", "debug",
+                 "porst", "5v"}
+_RESERVED_SIG = re.compile(
+    r"^(JTAG|XTAL|RESET|PORST|TRST|DAP|TOOL|HWCFG|ESR|VDD|VSS|VAREF|VAGND|EREGC|EVDD|"
+    r"PHYRESREF|VAGATE|VGATE|GND|\d+V)", re.I)
+
+_ABS_VALVE = {"IV_LF": 1, "OV_LF": 2, "IV_RF": 3, "OV_RF": 4,
+              "IV_LR": 5, "OV_LR": 6, "IV_RR": 7, "OV_RR": 8}
+_ABS_WHEEL = {"LF": 1, "RF": 2, "LR": 3, "RR": 4}
+
+
+def classify_signal(signal: str, used_as: str = "", direction: str = "") -> tuple[str, int, str]:
+    """(kind, channel, role) of one HSIS MCU row.
+
+    role is "channel" (belongs to one connector channel), "system" (always
+    needed on the board) or "reserved" (supply, clock, debug — not a port pin).
+    """
+    s = re.sub(r"[\s-]+", "_", signal.strip()).upper().replace("__", "_")
+    if (used_as.strip().lower() in _RESERVED_USE or "power" in direction.lower()
+            or _RESERVED_SIG.match(s)):
+        return "reserved", 0, "reserved"
+
+    # --- CCM ECU ---
+    m = re.match(r"^ACT_PT_([A-Z]+)_ANI", s)
+    if m and m.group(1) in CCM_ACTUATORS:
+        return "ai", CCM_ACTUATORS.index(m.group(1)) + 1, "channel"
+    m = re.match(r"^HSS\d_([A-Z]+)_CTRL", s) or re.match(r"^(FTXV|RTXV)_(CTRL|FF)", s)
+    if m and m.group(1) in CCM_HS_ORDER:
+        return "hsOut", CCM_HS_ORDER.index(m.group(1)) + 1, "channel"
+    m = re.match(r"^FAN_(BK|FR)_PWM", s)
+    if m:
+        return "pwmOut", CCM_FANS.index(m.group(1)) + 1, "channel"
+    m = re.match(r"^FAN_(BK|FR)_FF", s)
+    if m:
+        return "di", CCM_FANS.index(m.group(1)) + 1, "channel"
+    if re.match(r"^HB\d?_", s):
+        return "hbridge", 0, "channel"       # bridge-driver SPI: any actuator in use
+    m = re.match(r"^CAN(\d)_N?(STB|EN|FF)", s)
+    if m:
+        return "can", int(m.group(1)), "channel"
+
+    m = re.match(r"^(IV|OV)_(LF|RF|LR|RR)_", s)
+    if m:
+        return "hsOut", _ABS_VALVE[f"{m.group(1)}_{m.group(2)}"], "channel"
+    m = re.match(r"^HSA_SOLENOID_(FRONT|REAR)", s)
+    if m:
+        return "hsOut", 9 if m.group(1) == "FRONT" else 10, "channel"
+    if s.startswith("RETARDER"):
+        return "hsOut", 11, "channel"
+    if s.startswith("TIL"):
+        return "hsOut", 12, "channel"
+    m = re.match(r"^WSS_(LF|RF|LR|RR)", s)
+    if m:
+        return "wss", _ABS_WHEEL[m.group(1)], "channel"
+    if s.startswith("HSA_SW"):
+        return "di", 1, "channel"
+    if s.startswith("XKBR"):
+        return "di", 2, "channel"
+    if s.startswith("PRESSURE"):
+        return "ai", 1, "channel"
+
+    m = re.match(r"^DI_UC_IP(\d+)", s)
+    if m:
+        return "di", int(m.group(1)), "channel"
+    m = re.match(r"^DO_UC_(\d+)$", s) or re.match(r"^OUT_(\d+)_ERROR_FB", s)
+    if m:
+        return "hsOut", int(m.group(1)), "channel"
+    m = re.match(r"^LS_DO_UC_(\d+)", s)
+    if m:
+        return "lsOut", int(m.group(1)), "channel"
+    m = (re.match(r"^DO_UC_M(\d)_\d", s) or re.match(r"^DO_UC_SEL_M(\d)", s)
+         or re.match(r"^PWM_OUT_M(\d)", s) or re.match(r"^ADC_IN_UC_M(\d)", s))
+    if m:
+        return "hbridge", int(m.group(1)), "channel"
+    m = re.match(r"^ANI_UC_IN_(\d+)", s)
+    if m:
+        return "ai", int(m.group(1)), "channel"
+    if s.startswith("MUX"):
+        return "ai", 0, "channel"            # analogue multiplexer: any AI in use
+    m = re.match(r"^CAN(\d)_(TX|RX|SPI)", s)
+    if m:
+        return "can", int(m.group(1)), "channel"
+    m = re.match(r"^LIN(\d)_", s)
+    if m:
+        return "lin", int(m.group(1)), "channel"
+    if s.startswith("KLINE"):
+        return "kline", 0, "channel"
+    if s.startswith("FLEX"):
+        return "flexray", 0, "channel"
+    if s.startswith("ETH"):
+        return "ethernet", 0, "channel"
+    return "system", 0, "system"
+
+
+def _direction(signal: str, text: str) -> str:
+    s, t = signal.upper(), text.lower()
+    if re.search(r"(_RX|RXD|_SDI$|_FB|SENSE|_IN_UC)", s):
+        return "IN"
+    if "/" in t:
+        return "IN"                          # bidirectional: starts as input
+    if "out" in t:
+        return "OUT"
+    if t.strip() in ("-", "") and s.endswith("_EN"):
+        return "OUT"
+    return "IN"
+
+
+def _function(used_as: str) -> str:
+    u = used_as.strip()
+    if u.lower() in _GENERIC or re.match(r"^PT[A-E]\d+$", u):
+        return "GPIO"
+    return re.sub(r"[\s-]+", "_", u)
+
+
+def used_channels(variant_id: str, hardware: HardwareSetup | None,
+                  req: IoRequirement | None) -> tuple[set[tuple[str, int]], dict]:
+    """Channels the engineer uses: {(kind, order)} and, per channel, the
+    connector pins and signal name. Falls back to the first N channels of each
+    kind when no per-pin setup was saved."""
+    native: dict[tuple[str, str], dict] = {}
+    by_kind: dict[str, list[int]] = {}
+    for c in connectors_for(variant_id):
+        for b in c["blocks"]:
+            for p in b["pins"]:
+                for key in (f'{b["prefix"]}{p["pin"]}', p["pin"]):
+                    native.setdefault((c["id"], key), p)
+                if p["kind"] not in ("nc", "gnd", "power", "ign", "supply"):
+                    by_kind.setdefault(p["kind"], [])
+                    if p["order"] not in by_kind[p["kind"]]:
+                        by_kind[p["kind"]].append(p["order"])
+    used: set[tuple[str, int]] = set()
+    info: dict[tuple[str, int], dict] = {}
+    pins = list(hardware.pins) if hardware else []
+    for ps in pins:
+        p = native.get((ps.connector, ps.pin))
+        if not p:
+            continue
+        key = (p["kind"], p["order"])
+        used.add(key)
+        d = info.setdefault(key, {"pins": [], "label": ""})
+        d["pins"].append(f"{ps.connector}.{ps.pin}")
+        if ps.label and ps.label != ps.boardSignal and not d["label"]:
+            d["label"] = ps.label
+    if not pins and req is not None:
+        want = {"di": req.di, "ai": req.ai, "wss": req.wss, "hsOut": req.hsOut,
+                "lsOut": req.lsOut, "pwmOut": getattr(req, "pwmOut", 0),
+                "hbridge": req.hbridge + (0 if "pwmOut" in by_kind else getattr(req, "pwmOut", 0)),
+                "can": req.can, "lin": req.lin, "kline": req.kline, "flexray": req.flexray}
+        for kind, n in want.items():
+            for order in sorted(by_kind.get(kind, []))[: max(0, n)]:
+                used.add((kind, order))
+    if req is not None and req.ethernet > 0:
+        used.add(("ethernet", 0))
+    return used, info
+
+
+def d_label(d) -> str:
+    """One line for an accepted deviation: what was put where, and why it matters."""
+    what = "Not recognised" if d.signalKind == "other" else d.signalKind
+    return f"{d.signal} ({what}) on a {d.channelKind} pin, accepted. {d.note}".strip()
+
+
+def plan_port(variant_id: str, hardware: HardwareSetup | None = None,
+              req: IoRequirement | None = None) -> list[PortPinPlan]:
+    used, info = used_channels(variant_id, hardware, req)
+    devs = list(hardware.deviations) if hardware else []
+    rows: list[PortPinPlan] = []
+    seen_pads: set[str] = set()
+    for pin, signal, used_as, desc, direction in mcu_pins_for(variant_id):
+        kind, ch, role = classify_signal(signal, used_as, direction)
+        if role == "reserved":
+            continue
+        if variant_id == "abs":
+            pad = S32K144_LQFP100.get(int(pin), "")
+            if not pad.startswith("PT"):
+                continue
+            known = S32K144_PADS[pad][1]
+        elif variant_id == "high":
+            pad, known = pin, None           # BGA ball name
+        else:
+            pad, known = f"PIN{pin}", None
+        if pad in seen_pads:
+            continue
+        seen_pads.add(pad)
+
+        if role == "system":
+            is_used = True
+        elif ch == 0:
+            # shared by every channel of its kind (analog mux, bridge-driver SPI)
+            is_used = any(k == kind for k, _ in used)
+        else:
+            is_used = (kind, ch) in used
+        fn = _function(used_as)
+        d = _direction(signal, direction)
+        mode, mux, mode_known = "GPIO", "", True
+        if is_used and fn != "GPIO":
+            mode = mux = fn
+            # the HSIS function is always set; flag it when K-Stack's own pad
+            # list does not offer it, so the engineer confirms it there
+            mode_known = known is None or fn in known
+        meta = info.get((kind, ch), {})
+        dev = next((d for d in devs if is_used and set(d.pins) & set(meta.get("pins", []))), None)
+        rows.append(PortPinPlan(
+            deviation=f"{d_label(dev)}" if dev else "",
+            mcuPin=pin, pad=pad, signal=signal, function=used_as, description=desc,
+            kind=kind, channel=ch, role=role, used=is_used, direction=d,
+            mode=mode, muxSignal=mux, level="LOW", modeKnown=mode_known,
+            connector=", ".join(meta.get("pins", [])), label=meta.get("label", "")))
+    return rows
+
+
+# ------------------------------- XML writers -------------------------------
+def _param(name: str, kind: int, value: str, meta: str = "", literals: list[str] | None = None,
+           label: str = "", desc: str = "", ind: str = "            ") -> str:
+    lits = ""
+    if literals:
+        lits = ("\n" + "".join(f"{ind}    <string>{escape(x)}</string>\n" for x in literals) + f"{ind}  ")
+    out = (f"{ind}<ParamDto>\n{ind}  <Name>{name}</Name>\n{ind}  <Kind>{kind}</Kind>\n"
+           + (f"{ind}  <Value>{escape(value)}</Value>\n" if value != "" else f"{ind}  <Value />\n")
+           + (f"{ind}  <Meta>{escape(meta)}</Meta>\n" if meta else f"{ind}  <Meta />\n")
+           + (f"{ind}  <EnumLiterals>{lits}</EnumLiterals>\n" if literals else f"{ind}  <EnumLiterals />\n")
+           + f"{ind}  <Required>false</Required>\n{ind}  <Label>{escape(label or name)}</Label>\n")
+    if desc:
+        out += f"{ind}  <Description>{escape(desc)}</Description>\n"
+    return out + f"{ind}</ParamDto>\n"
+
+
+def _header(name: str, layer: str = "MCAL") -> str:
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+            'xmlns:xsd="http://www.w3.org/2001/XMLSchema">\n'
+            f"  <ShortName>{name}</ShortName>\n"
+            f"  <DefinitionRef>/AUTOSAR/EcucDefs/{name}</DefinitionRef>\n"
+            f"  <Layer>{layer}</Layer>\n  <Status>2</Status>\n"
+            "  <Variant>VARIANT-POST-BUILD</Variant>\n  <Containers>\n")
+
+
+def _general(name: str, params: list[tuple[str, str]]) -> str:
+    ps = "".join(_param(n, 0, v, "boolean", label=_label(n), ind="        ") for n, v in params)
+    return (f"    <ContainerDto>\n      <ShortName>{name}</ShortName>\n      <DefinitionPath />\n"
+            "      <IsList>false</IsList>\n      <LowerMult>0</LowerMult>\n      <UpperMult>1</UpperMult>\n"
+            f"      <Params>\n{ps}      </Params>\n      <Refs />\n      <Subs />\n    </ContainerDto>\n")
+
+
+def _label(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+
+
+def _port_pin(pad: str, pid: int, row: PortPinPlan | None, all_pads: list[str],
+              modes: list[str], package: str) -> str:
+    direction = f"PORT_PIN_{row.direction}" if row else "PORT_PIN_IN"
+    mode = row.mode if row else "GPIO"
+    mux = row.muxSignal if row else ""
+    level = f"PORT_PIN_LEVEL_{row.level}" if row else "PORT_PIN_LEVEL_LOW"
+    changeable = "True" if row and "/" in row.function else "False"
+    what = f"Physical pin {pad} on package {package}."
+    if row:
+        what += f" {row.signal}" + (f" ({row.label})" if row.label else "")
+        what += f" - {row.description}." if row.description else "."
+        if row.connector:
+            what += f" Connector {row.connector}."
+        if not row.used:
+            what += " Not used by this project."
+    lit_modes = list(dict.fromkeys([*modes, mode]))
+    ps = (_param("PortPinId", 1, str(pid), "uint16", all_pads, "Port Pin Id")
+          + _param("PortPinDirection", 4, direction, "", ["PORT_PIN_IN", "PORT_PIN_OUT"], "Port Pin Direction")
+          + _param("PortPinMode", 4, mode, "", lit_modes, "Port Pin Mode",
+                   f"Mux function of pad {pad} — only the functions this pad can route.")
+          + _param("PortPinLevelValue", 4, level, "", ["PORT_PIN_LEVEL_LOW", "PORT_PIN_LEVEL_HIGH"],
+                   "Port Pin Level Value")
+          + _param("PortPinDirectionChangeable", 0, changeable, "", None, "Port Pin Direction Changeable")
+          + _param("PortPinModeChangeable", 0, "False", "", None, "Port Pin Mode Changeable")
+          + _param("PortPinMuxSignal", 5, mux, "", None, "Port Pin Mux Signal",
+                   "Pin Mux owner — the peripheral instance and signal this pad is routed to."))
+    return ("        <ContainerDto>\n"
+            f"          <ShortName>PortPin_{pad}</ShortName>\n"
+            "          <DefinitionPath>/AUTOSAR/EcucDefs/Port/PortConfigSet/PortPin</DefinitionPath>\n"
+            "          <IsList>true</IsList>\n"
+            f"          <Badge>{pad}</Badge>\n"
+            f"          <Description>{escape(what)}</Description>\n"
+            "          <LowerMult>0</LowerMult>\n          <UpperMult>2147483647</UpperMult>\n"
+            "          <Origin>device:port</Origin>\n"
+            f"          <Params>\n{ps}          </Params>\n          <Refs />\n          <Subs />\n"
+            "        </ContainerDto>\n")
+
+
+def port_xml(variant_id: str, plan: list[PortPinPlan], package: str = "") -> str:
+    by_pad = {r.pad: r for r in plan}
+    if variant_id == "abs":
+        pads = [(p, S32K144_PADS[p][0], S32K144_PADS[p][1]) for p in S32K144_PADS]
+        package = package or "LQFP100"
+    else:
+        pads = [(r.pad, i, list(dict.fromkeys(["GPIO", r.muxSignal or r.mode])))
+                for i, r in enumerate(plan)]
+    names = [p for p, _, _ in pads]
+    body = "".join(_port_pin(p, pid, by_pad.get(p), names, modes, package or "package")
+                   for p, pid, modes in pads)
+    return (_header("Port")
+            + _general("PortGeneral", [("PortDevErrorDetect", "False"), ("PortSetPinDirectionApi", "True"),
+                                       ("PortSetPinModeApi", "True"), ("PortVersionInfoApi", "False")])
+            + "    <ContainerDto>\n      <ShortName>PortConfigSet</ShortName>\n      <DefinitionPath />\n"
+              "      <IsList>false</IsList>\n      <LowerMult>0</LowerMult>\n      <UpperMult>1</UpperMult>\n"
+              "      <Params />\n      <Refs />\n      <Subs>\n"
+            + body + "      </Subs>\n    </ContainerDto>\n  </Containers>\n</ModuleDto>\n")
+
+
+def _c_name(text: str) -> str:
+    return re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9]", "_", text)).strip("_") or "Signal"
+
+
+def dio_channels(plan: list[PortPinPlan]) -> list[dict]:
+    """GPIO pads in use, grouped into Dio ports. For S32K1 pads the port is
+    the pad's letter (PTA=0 … PTE=4) and the channel id its bit number."""
+    out: list[dict] = []
+    n = 0
+    for r in plan:
+        if not r.used or r.mode != "GPIO":
+            continue
+        m = re.match(r"^PT([A-E])(\d+)$", r.pad)
+        port, bit = (ord(m.group(1)) - 65, int(m.group(2))) if m else (0, n)
+        n += 1
+        out.append({"name": _c_name(r.label or r.signal), "port": port, "bit": bit,
+                    "pad": r.pad, "direction": r.direction, "signal": r.signal})
+    return out
+
+
+def dio_xml(plan: list[PortPinPlan]) -> str:
+    ports: dict[int, list[dict]] = {}
+    for ch in dio_channels(plan):
+        ports.setdefault(ch["port"], []).append(ch)
+    subs = ""
+    for port in sorted(ports):
+        chans = ""
+        for ch in sorted(ports[port], key=lambda c: c["bit"]):
+            chans += ("            <ContainerDto>\n"
+                      f"              <ShortName>DioChannel_{ch['name']}</ShortName>\n"
+                      "              <DefinitionPath />\n              <IsList>true</IsList>\n"
+                      f"              <Badge>{ch['pad']}</Badge>\n"
+                      f"              <Description>{escape(ch['signal'])} on {ch['pad']} "
+                      f"({'output' if ch['direction'] == 'OUT' else 'input'}).</Description>\n"
+                      "              <LowerMult>0</LowerMult>\n              <UpperMult>1</UpperMult>\n"
+                      "              <Params>\n"
+                      + _param("DioChannelId", 1, str(ch["bit"]), "uint8", None, "Dio Channel Id",
+                               ind="                ")
+                      + "              </Params>\n              <Refs />\n              <Subs />\n"
+                        "            </ContainerDto>\n")
+        subs += ("        <ContainerDto>\n"
+                 f"          <ShortName>DioPort_{port}</ShortName>\n          <DefinitionPath />\n"
+                 "          <IsList>true</IsList>\n          <LowerMult>0</LowerMult>\n"
+                 "          <UpperMult>1</UpperMult>\n          <Params>\n"
+                 + _param("DioPortId", 1, str(port), "uint8", None, "Dio Port Id")
+                 + f"          </Params>\n          <Refs />\n          <Subs>\n{chans}          </Subs>\n"
+                   "        </ContainerDto>\n")
+    return (_header("Dio")
+            + _general("DioGeneral", [("DioDevErrorDetect", "True"), ("DioFlipChannelApi", "True"),
+                                      ("DioMaskedWritePortApi", "False"), ("DioVersionInfoApi", "False")])
+            + "    <ContainerDto>\n      <ShortName>DioConfig</ShortName>\n      <DefinitionPath />\n"
+              "      <IsList>false</IsList>\n      <LowerMult>0</LowerMult>\n      <UpperMult>1</UpperMult>\n"
+              "      <Params />\n      <Refs />\n      <Subs>\n"
+            + subs + "      </Subs>\n    </ContainerDto>\n  </Containers>\n</ModuleDto>\n")
+
+
+def pin_map_csv(plan: list[PortPinPlan]) -> str:
+    lines = ["MCU pin,Pad,Board signal,Your signal,Connector,Kind,Used,Direction,Mode,Mux signal,Check"]
+    for r in plan:
+        cells = [r.mcuPin, r.pad, r.signal, r.label, r.connector.replace(",", ";"), r.kind,
+                 "yes" if r.used else "no", r.direction, r.mode, r.muxSignal,
+                 "" if r.modeKnown else "function not in K-Stack pad list - confirm"]
+        lines.append(",".join('"%s"' % c.replace('"', "'") if " " in c or ";" in c else c for c in cells))
+    return "\n".join(lines) + "\n"

@@ -1,0 +1,352 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>CanTp</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/CanTp</DefinitionRef>
+  <Layer>Communication</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>CanTpConfig</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/CanTp/CanTpConfig</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Can Tp Config</Label>
+      <Description>This container contains the configuration parameters and sub-containers of the AUTOSAR CanTp module.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-CFG-01: CanTpConfig shall contain at least one CanTpChannel sub-container. [Error.] ; VR-CFG-02: CanTpMainFunctionPeriod shall be &gt; 0 for valid timer resolution. [Warning – value 0 uses header default.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>CanTpMainFunctionPeriod</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 1..65535</Meta>
+          <EnumLiterals />
+          <Unit>ms</Unit>
+          <Required>false</Required>
+          <Label>Can Tp Main Function Period</Label>
+          <Description>K-Stack user-defined parameter. Specifies the CanTp main function task cycle period in milliseconds. Not present in AUTOSAR SWS CanTp. Cross-referenced from CanTp_Cfg.h: CANTP_MAIN_CYCLE_PERIOD.</Description>
+          <Min>1</Min>
+          <Max>65535</Max>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs>
+        <ContainerDto>
+          <ShortName>CanTpChannel_CAN2</ShortName>
+          <DefinitionPath>/AUTOSAR/EcucDefs/CanTp/CanTpConfig/CanTpChannel</DefinitionPath>
+          <IsList>true</IsList>
+          <Label>BI_ABSx25_J1939_Dev_v10</Label>
+          <LowerMult>0</LowerMult>
+          <UpperMult>1</UpperMult>
+          <Origin>ch:CAN2</Origin>
+          <Params>
+            <ParamDto>
+              <Name>CanTpChannelMode</Name>
+              <Kind>4</Kind>
+              <Value>CANTP_MODE_FULL_DUPLEX</Value>
+              <Meta>enum · CANTP_MODE_FULL_DUPLEX / CANTP_MODE_HALF_DUPLEX</Meta>
+              <EnumLiterals>
+                <string>CANTP_MODE_FULL_DUPLEX</string>
+                <string>CANTP_MODE_HALF_DUPLEX</string>
+              </EnumLiterals>
+              <Required>false</Required>
+              <Label>Can Tp Channel Mode</Label>
+              <Description>Allows or disables the possibility to use different time intervals for consecutive frames on sender side (CanTpSTmin). CANTP_MODE_FULL_DUPLEX enables simultaneous Tx and Rx on the same channel.</Description>
+            </ParamDto>
+            <ParamDto>
+              <Name>CanTpTxConfirmationRequired</Name>
+              <Kind>0</Kind>
+              <Value>True</Value>
+              <Meta>boolean</Meta>
+              <EnumLiterals />
+              <Required>false</Required>
+              <Label>Can Tp Tx Confirmation Required</Label>
+              <Description>K-Stack user-defined parameter. Specifies whether CanTp requires a Tx confirmation callback from the lower layer (CanIf) before considering a transmission complete. Not present in AUTOSAR SWS CanTp. Cross-referenced from CanIf_SWS: CanIfTxPduUserTxConfirmationUL.</Description>
+            </ParamDto>
+          </Params>
+          <Refs />
+          <Subs>
+            <ContainerDto>
+              <ShortName>CanTpTxNSdu_DiagRequestAll</ShortName>
+              <DefinitionPath>/AUTOSAR/EcucDefs/CanTp/CanTpConfig/CanTpChannel/CanTpTxNSdu</DefinitionPath>
+              <IsList>true</IsList>
+              <Label>DiagRequestAll</Label>
+              <LowerMult>0</LowerMult>
+              <UpperMult>1</UpperMult>
+              <Origin>ch:CAN2#0x18DB33F1</Origin>
+              <Params>
+                <ParamDto>
+                  <Name>CanTpNas</Name>
+                  <Kind>2</Kind>
+                  <Value>100 ms</Value>
+                  <Meta>float</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Can Tp Nas</Label>
+                  <Description>Value in seconds of the N_As timeout. N_As is the time for transmission of a CAN frame (any N-PDU) on the sender side. If N_As expires without CanIf Tx confirmation, CanTp aborts the session.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpNbs</Name>
+                  <Kind>2</Kind>
+                  <Value>150 ms</Value>
+                  <Meta>float</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Can Tp Nbs</Label>
+                  <Description>Value in seconds of the N_Bs timeout. Time from end of SF/FF/CF transmission until reception of the next Flow Control N-PDU.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpNcs</Name>
+                  <Kind>2</Kind>
+                  <Value>250 ms</Value>
+                  <Meta>float</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Can Tp Ncs</Label>
+                  <Description>Value in seconds of the performance requirement of (N_Cs + N_As). N_Cs is the time CanTp is allowed to request Tx data for a Consecutive Frame N-PDU from the upper layer.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpTc</Name>
+                  <Kind>0</Kind>
+                  <Value>False</Value>
+                  <Meta>boolean</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Can Tp Tc</Label>
+                  <Description>Switch enabling Transmit Cancellation. When true, the upper layer can call CanTp_CancelTransmit() to abort an ongoing transmission session.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpTxAddressingFormat</Name>
+                  <Kind>4</Kind>
+                  <Value>CANTP_STANDARD</Value>
+                  <Meta>enum · CANTP_STANDARD / CANTP_EXTENDED / CANTP_MIXED / CANTP_NORMALFIXED / CANTP_MIXED29BIT</Meta>
+                  <EnumLiterals>
+                    <string>CANTP_STANDARD</string>
+                    <string>CANTP_EXTENDED</string>
+                    <string>CANTP_MIXED</string>
+                    <string>CANTP_NORMALFIXED</string>
+                    <string>CANTP_MIXED29BIT</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Can Tp Tx Addressing Format</Label>
+                  <Description>Declares which communication addressing format is supported for this Tx N-SDU. CANTP_STANDARD uses normal CAN ID based addressing.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpTxNSduId</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>uint16</Meta>
+                  <EnumLiterals />
+                  <Required>true</Required>
+                  <Label>Can Tp Tx NSdu Id</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpTxPaddingActivation</Name>
+                  <Kind>4</Kind>
+                  <Value>CANTP_ON</Value>
+                  <Meta>enum · CANTP_OFF / CANTP_ON</Meta>
+                  <EnumLiterals>
+                    <string>CANTP_OFF</string>
+                    <string>CANTP_ON</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Can Tp Tx Padding Activation</Label>
+                  <Description>Defines if the transmit frame uses padding. CANTP_ON: N-PDU length is always 8 bytes (SF, FC, last CF padded). CANTP_OFF: N-PDU length is dynamic.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpTxTaType</Name>
+                  <Kind>4</Kind>
+                  <Value>CANTP_PHYSICAL</Value>
+                  <Meta>enum · CANTP_FUNCTIONAL / CANTP_PHYSICAL</Meta>
+                  <EnumLiterals>
+                    <string>CANTP_FUNCTIONAL</string>
+                    <string>CANTP_PHYSICAL</string>
+                  </EnumLiterals>
+                  <Required>true</Required>
+                  <Label>Can Tp Tx Ta Type</Label>
+                  <Description>Declares the communication type of this Tx N-SDU. CANTP_PHYSICAL: 1:1 communication. CANTP_FUNCTIONAL: 1:n communication.</Description>
+                </ParamDto>
+                <ParamDto>
+                  <Name>PaddingValue</Name>
+                  <Kind>3</Kind>
+                  <Value>0xAA</Value>
+                  <Meta>integer · 0..255</Meta>
+                  <EnumLiterals />
+                  <Unit>xFF</Unit>
+                  <Required>false</Required>
+                  <Label>Padding Value</Label>
+                  <Description>K-Stack user-defined parameter. Per-N-SDU padding byte value used when CanTpTxPaddingActivation = CANTP_ON. Not present in AUTOSAR SWS CanTp. Cross-referenced from CanIf_SWS: CanFdPaddingValue (ECUC_CanIf_00485).</Description>
+                  <Min>0</Min>
+                  <Max>255</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpTxWftMax</Name>
+                  <Kind>1</Kind>
+                  <Value>0</Value>
+                  <Meta>integer · 0..65535</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Can Tp Tx Wft Max</Label>
+                  <Description>K-Stack extension. Maximum number of FC_WAIT frames the Tx N-SDU sender will tolerate before aborting. Note: AUTOSAR SWS CanTp 4.3.1 removed CanTpRxWftMax from CanTpTxNSdu; K-Stack retains it as a user-defined parameter for backward compatibility.</Description>
+                  <Min>0</Min>
+                  <Max>65535</Max>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpDirection</Name>
+                  <Kind>5</Kind>
+                  <Value>TX</Value>
+                  <Meta>enum</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Can Tp Direction</Label>
+                </ParamDto>
+                <ParamDto>
+                  <Name>CanTpNSduCanId</Name>
+                  <Kind>3</Kind>
+                  <Value>0x18DB33F1</Value>
+                  <Meta>uint32 · hex</Meta>
+                  <EnumLiterals />
+                  <Required>false</Required>
+                  <Label>Can Tp NSdu Can Id</Label>
+                </ParamDto>
+              </Params>
+              <Refs>
+                <RefDto>
+                  <Name>EcucPduRef</Name>
+                  <Dest>Pdu</Dest>
+                  <Target>./KSTACK/Ecuc/EcuC/EcucPduCollection/Pdu/Pdu_CAN2_0x18DB33F1</Target>
+                  <Label>Ecuc Pdu Ref</Label>
+                  <Description>Global PDU 'Pdu_CAN2_0x18DB33F1' in EcuC — the single reference point for tracing this message.</Description>
+                  <LowerMult>0</LowerMult>
+                  <UpperMult>1</UpperMult>
+                  <Required>false</Required>
+                </RefDto>
+              </Refs>
+              <Subs>
+                <ContainerDto>
+                  <ShortName>CanTpTxNPdu</ShortName>
+                  <DefinitionPath>/AUTOSAR/EcucDefs/CanTp/CanTpConfig/CanTpChannel/CanTpTxNSdu/CanTpTxNPdu</DefinitionPath>
+                  <IsList>false</IsList>
+                  <LowerMult>0</LowerMult>
+                  <UpperMult>1</UpperMult>
+                  <Origin>ch:CAN2#0x18DB33F1</Origin>
+                  <Params />
+                  <Refs>
+                    <RefDto>
+                      <Name>CanTpTxNPduRef</Name>
+                      <Dest>CanIfTxPduCfg</Dest>
+                      <Target>./KSTACK/Ecuc/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduCfg_DiagRequestAll</Target>
+                      <Label>Can Tp Tx NPdu Ref</Label>
+                      <Description>The CanIf Tx PDU this N-SDU transmits data frames on.</Description>
+                      <LowerMult>0</LowerMult>
+                      <UpperMult>1</UpperMult>
+                      <Required>false</Required>
+                    </RefDto>
+                  </Refs>
+                  <Subs />
+                </ContainerDto>
+              </Subs>
+            </ContainerDto>
+          </Subs>
+        </ContainerDto>
+      </Subs>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>CanTpGeneral</ShortName>
+      <DefinitionPath>/AUTOSAR/EcucDefs/CanTp/CanTpGeneral</DefinitionPath>
+      <IsList>false</IsList>
+      <Label>Can Tp General</Label>
+      <Description>This container contains the general configuration parameters of the CanTp module. Parameters are pre-compile time configurable.</Description>
+      <LowerMult>1</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Dependency>VR-GEN-01: CanTpFlexibleDataRateSupport shall be TRUE only if CanIf is configured with CANIF_FD_SUPPORTED = STD_ON. [Error.] ; VR-GEN-02: CanTpChangeParameterApi shall be TRUE if CanTp_ChangeParameter() is called at runtime. [Error.] ; VR-GEN-03: CanTpGenericConnectionSupport and CanTpDynIdSupport shall be consistent: DynId requires dynamic N_AI support at the lower layer. [Warning.] ; VR-GEN-04: CanTpPaddingByte global value is overridden by K-Stack per-N-SDU PaddingValue. Verify consistency. [Info.]</Dependency>
+      <Params>
+        <ParamDto>
+          <Name>CanTpDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Can Tp Dev Error Detect</Label>
+          <Description>Activates development error detection and DET reporting for the CanTp module.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpChangeParameterApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Tp Change Parameter Api</Label>
+          <Description>Activates the API CanTp_ChangeParameter() for runtime modification of BS and STmin values.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpDynIdSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Tp Dyn Id Support</Label>
+          <Description>Enables support for dynamic N-SDU addressing (CANTP_NORMALFIXED and CANTP_MIXED29BIT) where N_SA and N_TA are provided via MetaData at runtime.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpFlexibleDataRateSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Tp Flexible Data Rate Support</Label>
+          <Description>Enables CAN FD support in CanTp for frames longer than 8 bytes (up to 64 bytes). Requires CAN FD capable hardware and CanIf configuration.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpGenericConnectionSupport</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Tp Generic Connection Support</Label>
+          <Description>Enables generic connection support where N_TA and N_SA vary at runtime per MetaData, while N_TAtype, MType and addressing format are statically configured.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpPaddingByte</Name>
+          <Kind>1</Kind>
+          <Value>0</Value>
+          <Meta>integer · 0..255</Meta>
+          <EnumLiterals />
+          <Required>true</Required>
+          <Label>Can Tp Padding Byte</Label>
+          <Description>Global value of the padding byte used when padding is active (CanTpRxPaddingActivation or CanTpTxPaddingActivation = CANTP_ON). Per SWS_CanTp_00059 this value fills unused bytes.</Description>
+          <Min>0</Min>
+          <Max>255</Max>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpReadParameterApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Tp Read Parameter Api</Label>
+          <Description>Activates the API CanTp_ReadParameter() for runtime reading of BS and STmin values.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>CanTpVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Can Tp Version Info Api</Label>
+          <Description>Activates the API CanTp_GetVersionInfo() for reading module version information.</Description>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

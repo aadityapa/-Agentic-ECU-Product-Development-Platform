@@ -1,0 +1,153 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Pwm</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Pwm</DefinitionRef>
+  <Layer>MCAL</Layer>
+  <Status>0</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>PwmGeneral</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>PwmDevErrorDetect</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Dev Error Detect</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmGetOutputState</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Get Output State</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmNotificationSupported</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Notification Supported</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmSetDutyCycle</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Set Duty Cycle</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmSetPeriodAndDuty</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Set Period And Duty</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmVersionInfoApi</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>boolean</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Version Info Api</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmCenterAligned</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>bool</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Center Aligned</Label>
+          <Description>Center-aligned PWM (IfxEgtm_Pwm_Alignment_center); off = edge aligned.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmSyncUpdate</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>bool</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Sync Update</Label>
+          <Description>Duty / period changes take effect at the end of the period.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmEnableClusterClock</Name>
+          <Kind>0</Kind>
+          <Value>True</Value>
+          <Meta>bool</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Enable Cluster Clock</Label>
+          <Description>Pwm_Init enables the eGTM cluster clock when it is still off.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmCmuClk0FrequencyHz</Name>
+          <Kind>2</Kind>
+          <Value>100000000</Value>
+          <Meta>Hz</Meta>
+          <EnumLiterals/>
+          <Required>false</Required>
+          <Label>Pwm Cmu Clk0 Frequency Hz</Label>
+          <Description>CMU CLK0, the ATOM clock - set by Pwm_Init only if CLK0 is not yet running.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmOutputMode</Name>
+          <Kind>4</Kind>
+          <Value>IfxPort_OutputMode_pushPull</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>IfxPort_OutputMode_pushPull</string>
+            <string>IfxPort_OutputMode_openDrain</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Pwm Output Mode</Label>
+          <Description>Output stage of the PWM pins.</Description>
+        </ParamDto>
+        <ParamDto>
+          <Name>PwmPadDriver</Name>
+          <Kind>4</Kind>
+          <Value>IfxPort_PadDriver_cmosAutomotiveSpeed1</Value>
+          <Meta>enum</Meta>
+          <EnumLiterals>
+            <string>IfxPort_PadDriver_cmosAutomotiveSpeed1</string>
+            <string>IfxPort_PadDriver_cmosAutomotiveSpeed2</string>
+            <string>IfxPort_PadDriver_cmosAutomotiveSpeed3</string>
+            <string>IfxPort_PadDriver_cmosAutomotiveSpeed4</string>
+          </EnumLiterals>
+          <Required>false</Required>
+          <Label>Pwm Pad Driver</Label>
+          <Description>Pad driver strength of the PWM pins.</Description>
+        </ParamDto>
+      </Params>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+    <ContainerDto>
+      <ShortName>PwmChannelConfigSet</ShortName>
+      <DefinitionPath/>
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params/>
+      <Refs/>
+      <Subs/>
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModuleDto xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ShortName>Os</ShortName>
+  <DefinitionRef>/AUTOSAR/EcucDefs/Os</DefinitionRef>
+  <Layer>BSW</Layer>
+  <Status>2</Status>
+  <Variant>VARIANT-POST-BUILD</Variant>
+  <Containers>
+    <ContainerDto>
+      <ShortName>OsGeneralConfiguration</ShortName>
+      <DefinitionPath />
+      <IsList>false</IsList>
+      <LowerMult>0</LowerMult>
+      <UpperMult>1</UpperMult>
+      <Params>
+        <ParamDto>
+          <Name>Scheduler</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>string</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Scheduler</Label>
+        </ParamDto>
+        <ParamDto>
+          <Name>Tasks</Name>
+          <Kind>0</Kind>
+          <Value>False</Value>
+          <Meta>int</Meta>
+          <EnumLiterals />
+          <Required>false</Required>
+          <Label>Tasks</Label>
+        </ParamDto>
+      </Params>
+      <Refs />
+      <Subs />
+    </ContainerDto>
+  </Containers>
+</ModuleDto>

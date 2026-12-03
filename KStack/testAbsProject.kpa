@@ -1,0 +1,2460 @@
+{
+  "Name": "testAbsProject",
+  "Variant": "PostBuild",
+  "Target": "S32K144",
+  "SchemaVersion": "AUTOSAR_00046",
+  "Description": "ABS",
+  "GenFolder": "D:\\AI ECU\\KStack\\gen",
+  "WorkspacePath": "D:\\AI ECU\\KStack",
+  "InputFolder": "D:\\AI ECU\\KStack\\Input",
+  "ConfigFolder": "D:\\AI ECU\\KStack\\Config",
+  "EcuNodeName": "ABS",
+  "DeviceVendor": "NXP",
+  "DeviceFamily": "S32K1xx",
+  "DevicePartNumber": "S32K144",
+  "DevicePackage": "LQFP100",
+  "NetworkChannels": {
+    "BI_ABSx25_J1939_Dev_v10": "CAN1"
+  },
+  "InputFiles": [
+    {
+      "Path": "D:\\AI ECU\\KStack\\Input\\BI_ABSx25_J1939_Dev_v10.dbc",
+      "Kind": "Comm",
+      "Format": ".dbc",
+      "Channel": "CAN1",
+      "NetworkName": "BI_ABSx25_J1939_Dev_v10",
+      "Node": "ABS",
+      "Status": "synced \u2192 CAN1",
+      "Hash": "9C16A53CEFD817EB30B0FC8783889D247B6A823F75B35BACA34CE2193DB9BD25"
+    }
+  ],
+  "ModuleRefs": [
+    {
+      "ShortName": "Adc",
+      "File": "Config/Adc.xml"
+    },
+    {
+      "ShortName": "Can",
+      "File": "Config/Can.xml"
+    },
+    {
+      "ShortName": "CanTrcv",
+      "File": "Config/CanTrcv.xml"
+    },
+    {
+      "ShortName": "Dio",
+      "File": "Config/Dio.xml"
+    },
+    {
+      "ShortName": "Fls",
+      "File": "Config/Fls.xml"
+    },
+    {
+      "ShortName": "Gpt",
+      "File": "Config/Gpt.xml"
+    },
+    {
+      "ShortName": "Icu",
+      "File": "Config/Icu.xml"
+    },
+    {
+      "ShortName": "Mcu",
+      "File": "Config/Mcu.xml"
+    },
+    {
+      "ShortName": "Port",
+      "File": "Config/Port.xml"
+    },
+    {
+      "ShortName": "Wdg",
+      "File": "Config/Wdg.xml"
+    },
+    {
+      "ShortName": "CanIf",
+      "File": "Config/CanIf.xml"
+    },
+    {
+      "ShortName": "CanSM",
+      "File": "Config/CanSM.xml"
+    },
+    {
+      "ShortName": "CanTp",
+      "File": "Config/CanTp.xml"
+    },
+    {
+      "ShortName": "Com",
+      "File": "Config/Com.xml"
+    },
+    {
+      "ShortName": "PduR",
+      "File": "Config/PduR.xml"
+    },
+    {
+      "ShortName": "Ea",
+      "File": "Config/Ea.xml"
+    },
+    {
+      "ShortName": "Eep",
+      "File": "Config/Eep.xml"
+    },
+    {
+      "ShortName": "MemIf",
+      "File": "Config/MemIf.xml"
+    },
+    {
+      "ShortName": "NvM",
+      "File": "Config/NvM.xml"
+    },
+    {
+      "ShortName": "BswM",
+      "File": "Config/BswM.xml"
+    },
+    {
+      "ShortName": "EcuC",
+      "File": "Config/EcuC.xml"
+    },
+    {
+      "ShortName": "EcuM",
+      "File": "Config/EcuM.xml"
+    },
+    {
+      "ShortName": "SchM",
+      "File": "Config/SchM.xml"
+    },
+    {
+      "ShortName": "Dcm",
+      "File": "Config/Dcm.xml"
+    },
+    {
+      "ShortName": "Dem",
+      "File": "Config/Dem.xml"
+    }
+  ],
+  "Modules": [],
+  "Composition": {
+    "Name": "testAbsProject_Composition",
+    "DataTypes": [],
+    "Interfaces": [],
+    "Components": [
+      {
+        "Name": "AntilockBrakingSwc",
+        "Category": "ApplicationSwComponentType",
+        "Implementation": "AntilockBrakingSwc_Impl",
+        "MultipleInstantiation": false,
+        "Provides": [
+          {
+            "Name": "MV_Command_trigger",
+            "Direction": 0,
+            "InterfaceName": "",
+            "InitValue": "APPLY"
+          }
+        ],
+        "Requires": [],
+        "Runnables": [
+          {
+            "Symbol": "AntilockBraking_Main",
+            "EventText": "TimingEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          },
+          {
+            "Symbol": "AntilockBraking_Init",
+            "EventText": "InitEvent",
+            "CanBeInvokedConcurrently": false,
+            "MinimumStartInterval": "0 s"
+          }
+        ],
+        "Pims": []
+      }
+    ],
+    "Connectors": [],
+    "NetworkSignals": [
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A40B@48"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A40B@32"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A40B@16"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A40B@0"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A30B@16"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A30B@48"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A30B@32"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A30B@0"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A20B@32"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A20B@16"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A20B@48"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A20B@0"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A10B@32"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A10B@16"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A10B@48"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0A10B@0"
+      },
+      {
+        "Name": "Sig_Development_1_CurrentBattVoltage",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_CurrentBattVoltage",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@48"
+      },
+      {
+        "Name": "Sig_Development_1_Left_Rear_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Left_Rear_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@47"
+      },
+      {
+        "Name": "Sig_Development_1_Left_Front_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Left_Front_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@46"
+      },
+      {
+        "Name": "Sig_Development_1_Right_Rear_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Right_Rear_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@41"
+      },
+      {
+        "Name": "Sig_Development_1_Right_Front_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Right_Front_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@40"
+      },
+      {
+        "Name": "Sig_Development_1_vehicle_config",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_vehicle_config",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@6"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_LR_IN_REAR_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_LR_IN_REAR_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@45"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_LF_IN_FRONT_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_LF_IN_FRONT_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@44"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_RR_IN_REAR_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_RR_IN_REAR_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@43"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_RF_IN_FRONT_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_RF_IN_FRONT_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@42"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_Activation_Counter",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_Activation_Counter",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@24"
+      },
+      {
+        "Name": "Sig_Development_1_WheelBasedVehSpd",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_WheelBasedVehSpd",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@8"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_FullyOperational",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_FullyOperational",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@4"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_EBS_AmbrWrngState",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_EBS_AmbrWrngState",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@2"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_Active",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_Active",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0070B@0"
+      },
+      {
+        "Name": "Sig_Dev_Error_CAN_Buffer_Status",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_CAN_Buffer_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@48"
+      },
+      {
+        "Name": "Sig_Dev_Error_InvalidMV_Config",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_InvalidMV_Config",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@33"
+      },
+      {
+        "Name": "Sig_Dev_Error_AccPedal_TimeOut_Error",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_AccPedal_TimeOut_Error",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@32"
+      },
+      {
+        "Name": "Sig_Dev_Error_Break_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Break_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@34"
+      },
+      {
+        "Name": "Sig_Dev_Error_Break_Timeout_Error",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Break_Timeout_Error",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@35"
+      },
+      {
+        "Name": "Sig_Dev_Error_TEMP_LOW",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_TEMP_LOW",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@31"
+      },
+      {
+        "Name": "Sig_Dev_Error_TEMP_HIGH",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_TEMP_HIGH",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@30"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@29"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@28"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@27"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@26"
+      },
+      {
+        "Name": "Sig_Dev_Error_Batt_LowVoltage",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Batt_LowVoltage",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@25"
+      },
+      {
+        "Name": "Sig_Dev_Error_Batt_HighVoltage",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Batt_HighVoltage",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@24"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@23"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@22"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@21"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@20"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@19"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@18"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@17"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@16"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@15"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@14"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@13"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@12"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@11"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@10"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@9"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@8"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@7"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@6"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@5"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@4"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@3"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@2"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@1"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0060B@0"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Rear_Right_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Rear_Right_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0020B@48"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Rear_Left_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Rear_Left_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0020B@32"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Front_Left_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Front_Left_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0020B@16"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Front_Right_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Front_Right_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0020B@0"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Rear_Right_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Rear_Right_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0010B@48"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Rear_Left_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Rear_Left_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0010B@32"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Front_Right_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Front_Right_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0010B@16"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Front_Left_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Front_Left_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0010B@0"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Rear_Right_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Rear_Right_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0040B@48"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Rear_Left_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Rear_Left_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0040B@32"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Front_Right_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Front_Right_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0040B@16"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Front_Left_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Front_Left_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0040B@0"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Rear_Right_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Rear_Right_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0030B@48"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Rear_Left_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Rear_Left_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0030B@32"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Front_Right_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Front_Right_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0030B@16"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Front_Left_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Front_Left_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0030B@0"
+      },
+      {
+        "Name": "Sig_Development_XBR_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_XBR_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@35"
+      },
+      {
+        "Name": "Sig_Development_Invaild_3_2_Config",
+        "TypeName": "sint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Invaild_3_2_Config",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@61"
+      },
+      {
+        "Name": "Sig_Development_Solenoid_3_2_Availability",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Solenoid_3_2_Availability",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@32"
+      },
+      {
+        "Name": "Sig_Development_ABS_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_ABS_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@59"
+      },
+      {
+        "Name": "Sig_Development_Retarder_Output",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Retarder_Output",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@58"
+      },
+      {
+        "Name": "Sig_Development_Rear_3_2_Solenoid_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_3_2_Solenoid_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@57"
+      },
+      {
+        "Name": "Sig_Development_HSA_Activation_SwitchStatus",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_HSA_Activation_SwitchStatus",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@56"
+      },
+      {
+        "Name": "Sig_Development_Fnot_3_2_Solenoid_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Fnot_3_2_Solenoid_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@55"
+      },
+      {
+        "Name": "Sig_Development_External_BrkSwitch",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_External_BrkSwitch",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@54"
+      },
+      {
+        "Name": "Sig_Development_EBD_ActiveStatus",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_EBD_ActiveStatus",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@62"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_RR",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_RR",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@53"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_LR",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_LR",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@52"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_RF",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_RF",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@51"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_LF",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_LF",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@50"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@48"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@46"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@44"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@42"
+      },
+      {
+        "Name": "Sig_Development_Unladen_identification_flag",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Unladen_identification_flag",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@41"
+      },
+      {
+        "Name": "Sig_Development_Laden_identification_flag",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Laden_identification_flag",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@40"
+      },
+      {
+        "Name": "Sig_Development_RearAxleRightWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_RearAxleRightWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@24"
+      },
+      {
+        "Name": "Sig_Development_RearAxleLeftWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_RearAxleLeftWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@16"
+      },
+      {
+        "Name": "Sig_Development_FrontAxleRightWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_FrontAxleRightWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@8"
+      },
+      {
+        "Name": "Sig_Development_FrontAxleLeftWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_FrontAxleLeftWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18B0050B@0"
+      },
+      {
+        "Name": "Sig_Request_PGN_Requested_PGN_NO",
+        "TypeName": "uint32",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Request_PGN_Requested_PGN_NO",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0xEA000B@0"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_RearAxlRightWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_RearAxlRightWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x8FE6E0B@48"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_RearAxlLeftWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_RearAxlLeftWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x8FE6E0B@32"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_FrntAxlRghtWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_FrntAxlRghtWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x8FE6E0B@16"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_FrntAxlLeftWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_FrntAxlLeftWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x8FE6E0B@0"
+      },
+      {
+        "Name": "Sig_EBC5_HillHolderMode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC5_HillHolderMode",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FDC40B@5"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_RearAxle_RightWheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_RearAxle_RightWheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEBF0B@39"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_RearAxle_LeftWheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_RearAxle_LeftWheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEBF0B@26"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_Frontaxle_Rightwheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_Frontaxle_Rightwheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEBF0B@13"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_Frontaxle_Leftwheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_Frontaxle_Leftwheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEBF0B@0"
+      },
+      {
+        "Name": "Sig_EBC_1_ABS_FullyOperational",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_ABS_FullyOperational",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18F0010B@40"
+      },
+      {
+        "Name": "Sig_EBC_1_EBS_RedWrngState",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_EBS_RedWrngState",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18F0010B@42"
+      },
+      {
+        "Name": "Sig_EBC_1_ABS_EBS_AmbrWrngState",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_ABS_EBS_AmbrWrngState",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18F0010B@44"
+      },
+      {
+        "Name": "Sig_EBC_1_ABS_Active",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_ABS_Active",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18F0010B@4"
+      },
+      {
+        "Name": "Sig_EBC1_BrkPdlPosition",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC1_BrkPdlPosition",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18F001FE@8"
+      },
+      {
+        "Name": "Sig_EBC1_EBS_BrkSwitch",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC1_EBS_BrkSwitch",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18F001FE@6"
+      },
+      {
+        "Name": "Sig_CCSV_1_PrkBrkStatus",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_CCSV_1_PrkBrkStatus",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEF100@2"
+      },
+      {
+        "Name": "Sig_CCSV_1_BrkSwitch",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_CCSV_1_BrkSwitch",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEF100@28"
+      },
+      {
+        "Name": "Sig_CCSV_WheelBasedVehSpd",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_CCSV_WheelBasedVehSpd",
+        "MappedPort": "",
+        "Origin": "ch:CAN2#0x18FEF10B@8"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A40B@48"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A40B@32"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A40B@16"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_Wheel_Rear_Right_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_Wheel_Rear_Right_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A40B@0"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A30B@16"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A30B@48"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A30B@32"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_Wheel_Rear_Left_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_Wheel_Rear_Left_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A30B@0"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A20B@32"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A20B@16"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A20B@48"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_Wheel_Front_Right_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_Wheel_Front_Right_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A20B@0"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A50ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A50ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A10B@32"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A40ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A40ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A10B@16"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A60ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A60ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A10B@48"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_Wheel_Front_Left_A20ms",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_Wheel_Front_Left_A20ms",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0A10B@0"
+      },
+      {
+        "Name": "Sig_Development_1_CurrentBattVoltage",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_CurrentBattVoltage",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@48"
+      },
+      {
+        "Name": "Sig_Development_1_Left_Rear_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Left_Rear_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@47"
+      },
+      {
+        "Name": "Sig_Development_1_Left_Front_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Left_Front_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@46"
+      },
+      {
+        "Name": "Sig_Development_1_Right_Rear_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Right_Rear_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@41"
+      },
+      {
+        "Name": "Sig_Development_1_Right_Front_MV_Available",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_Right_Front_MV_Available",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@40"
+      },
+      {
+        "Name": "Sig_Development_1_vehicle_config",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_vehicle_config",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@6"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_LR_IN_REAR_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_LR_IN_REAR_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@45"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_LF_IN_FRONT_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_LF_IN_FRONT_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@44"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_RR_IN_REAR_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_RR_IN_REAR_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@43"
+      },
+      {
+        "Name": "Sig_Development_1_ONLY_RF_IN_FRONT_AXLE",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ONLY_RF_IN_FRONT_AXLE",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@42"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_Activation_Counter",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_Activation_Counter",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@24"
+      },
+      {
+        "Name": "Sig_Development_1_WheelBasedVehSpd",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_WheelBasedVehSpd",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@8"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_FullyOperational",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_FullyOperational",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@4"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_EBS_AmbrWrngState",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_EBS_AmbrWrngState",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@2"
+      },
+      {
+        "Name": "Sig_Development_1_ABS_Active",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_1_ABS_Active",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0070B@0"
+      },
+      {
+        "Name": "Sig_Dev_Error_CAN_Buffer_Status",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_CAN_Buffer_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@48"
+      },
+      {
+        "Name": "Sig_Dev_Error_InvalidMV_Config",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_InvalidMV_Config",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@33"
+      },
+      {
+        "Name": "Sig_Dev_Error_AccPedal_TimeOut_Error",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_AccPedal_TimeOut_Error",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@32"
+      },
+      {
+        "Name": "Sig_Dev_Error_Break_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Break_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@34"
+      },
+      {
+        "Name": "Sig_Dev_Error_Break_Timeout_Error",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Break_Timeout_Error",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@35"
+      },
+      {
+        "Name": "Sig_Dev_Error_TEMP_LOW",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_TEMP_LOW",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@31"
+      },
+      {
+        "Name": "Sig_Dev_Error_TEMP_HIGH",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_TEMP_HIGH",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@30"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@29"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@28"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@27"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_BOTH_SHORT",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_BOTH_SHORT",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@26"
+      },
+      {
+        "Name": "Sig_Dev_Error_Batt_LowVoltage",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Batt_LowVoltage",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@25"
+      },
+      {
+        "Name": "Sig_Dev_Error_Batt_HighVoltage",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_Batt_HighVoltage",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@24"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@23"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@22"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@21"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@20"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@19"
+      },
+      {
+        "Name": "Sig_Dev_Error_RR_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RR_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@18"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@17"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@16"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@15"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@14"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@13"
+      },
+      {
+        "Name": "Sig_Dev_Error_RF_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_RF_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@12"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@11"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@10"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@9"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@8"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@7"
+      },
+      {
+        "Name": "Sig_Dev_Error_LR_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LR_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@6"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@5"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@4"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_WSS_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_WSS_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@3"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_MV_ShortToGND",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_MV_ShortToGND",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@2"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_MV_ShortToBatt",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_MV_ShortToBatt",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@1"
+      },
+      {
+        "Name": "Sig_Dev_Error_LF_MV_OpenSocket",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Dev_Error_LF_MV_OpenSocket",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0060B@0"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Rear_Right_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Rear_Right_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0020B@48"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Rear_Left_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Rear_Left_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0020B@32"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Front_Left_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Front_Left_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0020B@16"
+      },
+      {
+        "Name": "Sig_DEV_Frequency_Front_Right_Frequency",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Frequency_Front_Right_Frequency",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0020B@0"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Rear_Right_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Rear_Right_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0010B@48"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Rear_Left_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Rear_Left_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0010B@32"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Front_Right_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Front_Right_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0010B@16"
+      },
+      {
+        "Name": "Sig_DEV_RPM_Front_Left_RPM",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_RPM_Front_Left_RPM",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0010B@0"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Rear_Right_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Rear_Right_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0040B@48"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Rear_Left_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Rear_Left_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0040B@32"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Front_Right_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Front_Right_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0040B@16"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Acceleration_Front_Left_Angular_Acceleration",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Acceleration_Front_Left_Angular_Acceleration",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0040B@0"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Rear_Right_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Rear_Right_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0030B@48"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Rear_Left_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Rear_Left_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0030B@32"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Front_Right_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Front_Right_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0030B@16"
+      },
+      {
+        "Name": "Sig_DEV_Angular_Velocity_Front_Left_Angular_Velocity",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_DEV_Angular_Velocity_Front_Left_Angular_Velocity",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0030B@0"
+      },
+      {
+        "Name": "Sig_Development_XBR_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_XBR_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@35"
+      },
+      {
+        "Name": "Sig_Development_Invaild_3_2_Config",
+        "TypeName": "sint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Invaild_3_2_Config",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@61"
+      },
+      {
+        "Name": "Sig_Development_Solenoid_3_2_Availability",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Solenoid_3_2_Availability",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@32"
+      },
+      {
+        "Name": "Sig_Development_ABS_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_ABS_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@59"
+      },
+      {
+        "Name": "Sig_Development_Retarder_Output",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Retarder_Output",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@58"
+      },
+      {
+        "Name": "Sig_Development_Rear_3_2_Solenoid_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_3_2_Solenoid_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@57"
+      },
+      {
+        "Name": "Sig_Development_HSA_Activation_SwitchStatus",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_HSA_Activation_SwitchStatus",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@56"
+      },
+      {
+        "Name": "Sig_Development_Fnot_3_2_Solenoid_Status",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Fnot_3_2_Solenoid_Status",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@55"
+      },
+      {
+        "Name": "Sig_Development_External_BrkSwitch",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_External_BrkSwitch",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@54"
+      },
+      {
+        "Name": "Sig_Development_EBD_ActiveStatus",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_EBD_ActiveStatus",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@62"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_RR",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_RR",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@53"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_LR",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_LR",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@52"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_RF",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_RF",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@51"
+      },
+      {
+        "Name": "Sig_Development_WhlLckDetectFlg_LF",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_WhlLckDetectFlg_LF",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@50"
+      },
+      {
+        "Name": "Sig_Development_Rear_Right_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Right_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@48"
+      },
+      {
+        "Name": "Sig_Development_Rear_Left_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Rear_Left_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@46"
+      },
+      {
+        "Name": "Sig_Development_Front_Right_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Right_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@44"
+      },
+      {
+        "Name": "Sig_Development_Front_Left_ABS_Mode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Front_Left_ABS_Mode",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@42"
+      },
+      {
+        "Name": "Sig_Development_Unladen_identification_flag",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Unladen_identification_flag",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@41"
+      },
+      {
+        "Name": "Sig_Development_Laden_identification_flag",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_Laden_identification_flag",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@40"
+      },
+      {
+        "Name": "Sig_Development_RearAxleRightWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_RearAxleRightWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@24"
+      },
+      {
+        "Name": "Sig_Development_RearAxleLeftWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_RearAxleLeftWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@16"
+      },
+      {
+        "Name": "Sig_Development_FrontAxleRightWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_FrontAxleRightWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@8"
+      },
+      {
+        "Name": "Sig_Development_FrontAxleLeftWheelSlip",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Development_FrontAxleLeftWheelSlip",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18B0050B@0"
+      },
+      {
+        "Name": "Sig_Request_PGN_Requested_PGN_NO",
+        "TypeName": "uint32",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_Request_PGN_Requested_PGN_NO",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0xEA000B@0"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_RearAxlRightWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_RearAxlRightWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x8FE6E0B@48"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_RearAxlLeftWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_RearAxlLeftWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x8FE6E0B@32"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_FrntAxlRghtWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_FrntAxlRghtWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x8FE6E0B@16"
+      },
+      {
+        "Name": "Sig_WheelSpeedInfo_FrntAxlLeftWhlSpeed",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_WheelSpeedInfo_FrntAxlLeftWhlSpeed",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x8FE6E0B@0"
+      },
+      {
+        "Name": "Sig_EBC5_HillHolderMode",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC5_HillHolderMode",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FDC40B@5"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_RearAxle_RightWheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_RearAxle_RightWheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEBF0B@39"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_RearAxle_LeftWheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_RearAxle_LeftWheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEBF0B@26"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_Frontaxle_Rightwheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_Frontaxle_Rightwheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEBF0B@13"
+      },
+      {
+        "Name": "Sig_EBC2_RelSpeed_Frontaxle_Leftwheel",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC2_RelSpeed_Frontaxle_Leftwheel",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEBF0B@0"
+      },
+      {
+        "Name": "Sig_EBC_1_ABS_FullyOperational",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_ABS_FullyOperational",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18F0010B@40"
+      },
+      {
+        "Name": "Sig_EBC_1_EBS_RedWrngState",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_EBS_RedWrngState",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18F0010B@42"
+      },
+      {
+        "Name": "Sig_EBC_1_ABS_EBS_AmbrWrngState",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_ABS_EBS_AmbrWrngState",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18F0010B@44"
+      },
+      {
+        "Name": "Sig_EBC_1_ABS_Active",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC_1_ABS_Active",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18F0010B@4"
+      },
+      {
+        "Name": "Sig_EBC1_BrkPdlPosition",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC1_BrkPdlPosition",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18F001FE@8"
+      },
+      {
+        "Name": "Sig_EBC1_EBS_BrkSwitch",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_EBC1_EBS_BrkSwitch",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18F001FE@6"
+      },
+      {
+        "Name": "Sig_CCSV_1_PrkBrkStatus",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_CCSV_1_PrkBrkStatus",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEF100@2"
+      },
+      {
+        "Name": "Sig_CCSV_1_BrkSwitch",
+        "TypeName": "uint8",
+        "InitValue": "0",
+        "Direction": 0,
+        "ComSignalRef": "Com/ComSignal/ComSignal_CCSV_1_BrkSwitch",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEF100@28"
+      },
+      {
+        "Name": "Sig_CCSV_WheelBasedVehSpd",
+        "TypeName": "uint16",
+        "InitValue": "0",
+        "Direction": 1,
+        "ComSignalRef": "Com/ComSignal/ComSignal_CCSV_WheelBasedVehSpd",
+        "MappedPort": "",
+        "Origin": "ch:CAN1#0x18FEF10B@8"
+      }
+    ]
+  }
+}
