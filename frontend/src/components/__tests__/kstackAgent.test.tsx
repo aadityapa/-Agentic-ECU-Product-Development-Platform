@@ -70,6 +70,28 @@ describe("K-Stack on this PC", () => {
     expect(window.localStorage.getItem("kstack.agent.project.p1")).toBe("k9");      // the same K-Stack project next time
   });
 
+  it("tells the page every stage: what is done, what runs right now and what is still to come", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    plan = { modules: ["Port"], truncated: false, linNad: "", operations: [{ op: "set", path: "Port/A", name: "X", value: "1" }] };
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: ["Can"], networks: [], workspace: "W", file: "", genFolder: "" } }, 201);
+      if (c.url.endsWith("/batch")) return json({ results: [{ index: 0, ok: true }] });
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      if (c.url.endsWith("/generate")) return json({ success: true, output: "W", modules: [], log: [] });
+      return json({ log: [] });
+    });
+    const seen: { current: string; percent: number; note: string }[] = [];
+    const run = await buildInKStack(new KStackAgent(), ws, (r) => { if (r.progress) seen.push({ current: r.progress.current, percent: r.progress.percent, note: r.progress.note }); });
+    expect(run.progress!.stages.map((s) => [s.name, s.state])).toEqual([["Project", "done"], ["Pins and peripherals", "done"], ["Network CAN0", "done"],
+      ["Diagnostics", "done"], ["Validate", "done"], ["Generate", "done"]]);
+    expect([...new Set(seen.map((s) => s.current).filter(Boolean))]).toEqual(["Project", "Pins and peripherals", "Network CAN0", "Diagnostics", "Validate", "Generate"]);
+    expect(seen.some((s) => /Sending settings 1 to 1 of 1 \(Port\)/.test(s.note))).toBe(true);
+    expect(seen.some((s) => /K-Stack imports Body\.dbc for node VCU/.test(s.note))).toBe(true);
+    const pct = seen.map((s) => s.percent);
+    expect(pct.every((p, i) => i === 0 || p >= pct[i - 1] - 6)).toBe(true);              // it moves forward
+    expect(run.progress!.percent).toBe(100);
+  });
+
   it("sends the pins and peripheral settings, and completes what K-Stack's import leaves open", async () => {
     window.localStorage.setItem("kstack.agent.token", "tok-1");
     plan = { modules: ["Port"], truncated: false, linNad: "1", operations: [
@@ -126,7 +148,10 @@ describe("K-Stack on this PC", () => {
     await userEvent.click(within(panel).getByRole("button", { name: "Pair with K-Stack" }));
     await userEvent.click(await within(panel).findByRole("button", { name: "Create, configure and generate in K-Stack" }));
     const done = await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
-    expect(done).toHaveTextContent("Generate 1 module(s) generated.");
+    expect(done).toHaveTextContent(/Generate\s*Done\s*1 module\(s\) generated\./);
+    const bar = within(panel).getByRole("progressbar", { name: "Work in K-Stack" });
+    expect(bar).toHaveAttribute("aria-valuenow", "100");
+    expect(within(panel).getByText(/Finished: all \d+ steps done/)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Download the generated code (zip)" })).toBeInTheDocument();
   });
 

@@ -1198,3 +1198,26 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .ksa__device { display: block; }
 .ksa__device > p { margin: 0 0 8px; }
 .pset__kdev { grid-column: 1 / -1; display: grid; gap: 8px; }
+
+/* K-Stack on this PC: what is being done, step by step */
+.ksa__progress { margin: 12px 0; display: grid; gap: 8px; }
+.ksa__now { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.ksa__now span { font-variant-numeric: tabular-nums; opacity: .8; font-size: 13px; }
+.ksa__bar { height: 10px; border-radius: 6px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.ksa__bar span { display: block; height: 100%; border-radius: 6px; background: #4fd1c5; transition: width .4s ease; }
+.ksa__bar.is-bad span { background: #f0a35e; }
+.ksa__bar.is-running span { background-image: linear-gradient(90deg, #4fd1c5 0%, #8be9de 50%, #4fd1c5 100%); background-size: 200% 100%; animation: ksa-run 1.6s linear infinite; }
+@keyframes ksa-run { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ksa__bar.is-running span { animation: none; } .ksa__bar span { transition: none; } }
+.ksa__doing { margin: 0; font-size: 13px; line-height: 1.45; }
+.ksa__stages { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.ksa__stages li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.ksa__stages li.is-now { background: rgba(79, 209, 197, .12); outline: 1px solid rgba(79, 209, 197, .45); }
+.ksa__stages li.is-wait { opacity: .6; }
+.ksa__stages p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ksa__stages li.is-failed p { color: #ff8f9c; }
+.ksa__state { margin-left: 8px; font-size: 12px; opacity: .75; }
+.ksa__mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, .1); }
+.is-done > .ksa__mark { background: #2f9e8f; color: #06211d; }
+.is-failed > .ksa__mark { background: #c9505f; color: #fff; }
+.is-now > .ksa__mark { background: #4fd1c5; color: #06211d; }

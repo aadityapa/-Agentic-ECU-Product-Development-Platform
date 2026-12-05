@@ -98,7 +98,10 @@ export class KStackAgent {
 const b64 = (buf: Uint8Array) => { let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(bin); };
 
 export interface AgentStep { name: string; ok: boolean; detail: string }
-export interface AgentRun { project: AgentProject | null; steps: AgentStep[]; validation: AgentValidation | null; generated: AgentGenerate | null }
+/** One stage of the work in K-Stack, for the progress display: what it is, where it stands, what is happening right now. */
+export interface AgentStage { name: string; what: string; state: "wait" | "now" | "done" | "failed"; note: string }
+export interface AgentProgress { stages: AgentStage[]; percent: number; current: string; note: string }
+export interface AgentRun { project: AgentProject | null; steps: AgentStep[]; validation: AgentValidation | null; generated: AgentGenerate | null; progress?: AgentProgress }
 
 /** The file of the project as K-Stack shall read it, from AI Studio. */
 async function fileOf(projectId: string, d: DbcFile): Promise<{ fileName: string; contentBase64: string }> {
@@ -114,13 +117,18 @@ interface TreeNode { path: string; shortName: string; type?: string; children?: 
 const BATCH = 150;
 
 /** The pins and peripheral settings AI Studio worked out, replayed in K-Stack: K-Stack checks every value itself. */
-async function sendHardware(k: KStackAgent, id: string, projectId: string): Promise<{ detail: string; ok: boolean; linNad: string }> {
+async function sendHardware(k: KStackAgent, id: string, projectId: string,
+  onPart?: (fraction: number, note: string) => void): Promise<{ detail: string; ok: boolean; linNad: string }> {
   const r = await fetch(`/api/projects/${projectId}/workspace/agent-ops`);
   if (!r.ok) throw new Error(`The pin and peripheral setup could not be read from the project (${r.status}).`);
   const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string };
   let set = 0, refused: string[] = [];
+  onPart?.(0.05, `${plan.operations.length} settings for ${plan.modules.join(", ") || "no module"} read from AI Studio.`);
   for (let i = 0; i < plan.operations.length; i += BATCH) {
     const part = plan.operations.slice(i, i + BATCH);
+    const mods = [...new Set(part.map((o) => (o.path ?? o.parent ?? "").split("/")[0]).filter(Boolean))];
+    onPart?.(Math.max(0.05, i / plan.operations.length),
+      `Sending settings ${i + 1} to ${Math.min(i + BATCH, plan.operations.length)} of ${plan.operations.length} (${mods.join(", ")}); K-Stack checks each value. ${set} set, ${refused.length} refused so far.`);
     const out = await k.post<{ results: { index: number; ok: boolean; message?: string }[] }>(`/api/projects/${id}/batch`, { operations: part, stopOnError: false });
     for (const res of out.results ?? []) {
       const op = part[res.index];
@@ -136,8 +144,9 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string): Prom
 
 /** What K-Stack's import leaves open and can be completed without a choice: names that repeat, an address the
  *  LDF gives, a reference with exactly one possible target. Everything else stays for the engineer to check. */
-async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: string): Promise<string[]> {
+async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: string, onPart?: (note: string) => void): Promise<string[]> {
   const done: string[] = [];
+  onPart?.("Looking for network-management PDUs that share one name.");
   try {                                                    // one "CanNmTxPdu" per NM channel under the same name
     const tree = await k.get<TreeNode[] | TreeNode>(`/api/projects/${id}/tree?path=CanNm&depth=6`);
     const hits: { node: TreeNode; parent: string }[] = [];
@@ -150,7 +159,9 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
   } catch { /* no CanNm in this project, or nothing to rename */ }
   let nad = 0, refs = 0;
   const unsetRef = /^Reference '([^']+)'.*is not set/i;
-  for (const f of v.findings.slice(0, 400)) {
+  const open = v.findings.slice(0, 400);
+  for (const [n, f] of open.entries()) {
+    if (n % 10 === 0) onPart?.(`Going through K-Stack's findings: ${n + 1} of ${open.length} (${f.module}). ${nad} LIN address(es) and ${refs} reference(s) completed so far.`);
     try {
       if (linNad && /NodeAddress$/.test(f.field) && /mandatory but not set/i.test(f.message)) {
         const out = await k.put<{ ok: boolean }>(`/api/projects/${id}/parameter`, { path: f.path, name: f.field, value: linNad });
@@ -181,11 +192,43 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
  */
 export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: (run: AgentRun) => void, generate = true, device?: DeviceChoice): Promise<AgentRun> {
   const run: AgentRun = { project: null, steps: [], validation: null, generated: null };
-  const step = (name: string, ok: boolean, detail: string) => { run.steps.push({ name, ok, detail }); tell({ ...run, steps: [...run.steps] }); };
+  // every stage is known before the work starts, so the page can show what is done, what runs and what comes
+  const netFiles = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));
+  const diagFiles = ws.dbcFiles.filter((x) => x.kind === "cdd");
+  const stages: AgentStage[] = [
+    { name: "Project", what: "Create the K-Stack project for the device and package, with the BSW modules", state: "wait", note: "" },
+    { name: "Pins and peripherals", what: device?.noMcal ? "Left out: no device data for this package" : "Send the pin and peripheral settings; K-Stack checks every value", state: "wait", note: "" },
+    ...netFiles.map((d) => ({ name: `Network ${d.channel}`, what: `Import ${d.name}${d.node ? ` as node ${d.node}` : ""}: messages, signals, PDUs`, state: "wait" as const, note: "" })),
+    ...diagFiles.map((d) => ({ name: "Diagnostics", what: `Import the diagnostic description ${d.name}`, state: "wait" as const, note: "" })),
+    { name: "Validate", what: "Check the whole configuration, complete what needs no decision, check again", state: "wait", note: "" },
+    ...(generate ? [{ name: "Generate", what: "Generate the code of every module", state: "wait" as const, note: "" }] : []),
+  ];
+  let part = 0;                                             // how far the running stage is, 0..1
+  const show = () => {
+    const done = stages.filter((s) => s.state === "done" || s.state === "failed").length;
+    const now = stages.find((s) => s.state === "now");
+    run.progress = { stages: stages.map((s) => ({ ...s })), percent: Math.min(100, Math.round(((done + (now ? part : 0)) / stages.length) * 100)),
+      current: now?.name ?? "", note: now?.note ?? "" };
+    tell({ ...run, steps: [...run.steps] });
+  };
+  /** A stage starts, or says what it is doing right now. */
+  const doing = (name: string, note: string, fraction = 0) => {
+    const s = stages.find((x) => x.name === name && (x.state === "wait" || x.state === "now"));
+    if (s) { s.state = "now"; s.note = note; part = fraction; }
+    show();
+  };
+  const step = (name: string, ok: boolean, detail: string) => {
+    run.steps.push({ name, ok, detail });
+    const s = stages.find((x) => x.name === name && x.state === "now") ?? stages.find((x) => x.name === name && x.state === "wait");
+    if (s) { s.state = ok ? "done" : "failed"; s.note = detail; part = 0; }
+    show();
+  };
   const fail = (name: string, e: unknown) => step(name, false, e instanceof Error ? e.message : String(e));
+  const stop = () => { for (const s of stages) if (s.state === "now") s.state = "failed"; show(); };
 
   // 1. the project: the one made before for this AI Studio project, or a new one
   const known = store()?.getItem(KEY(ws.projectId));
+  doing("Project", known ? "Asking K-Stack for the project made earlier." : "Asking K-Stack to create the project.");
   if (known) {
     try {
       const old = await k.get<AgentProject>(`/api/projects/${known}`);
@@ -196,6 +239,7 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     catch { store()?.removeItem(KEY(ws.projectId)); }
   }
   if (!run.project) {
+    doing("Project", device?.noMcal ? "Creating the project without a device." : `Creating the project for ${device?.part ?? ws.device.part}${(device?.package ?? ws.device.package) ? `, package ${device?.package ?? ws.device.package}` : ""}: K-Stack applies the device and adds ${ws.modules.length} modules.`, 0.3);
     try {
       const ecuNode = ws.dbcFiles.find((d) => d.node)?.node || undefined;
       const made = await k.post<{ project: AgentProject }>("/api/projects", device?.noMcal ? {
@@ -212,7 +256,7 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
       step("Project", true, device?.noMcal
         ? `Created ${made.project.name} without a device (package ${device.package} is not in K-Stack's device data), with ${made.project.modules.length} modules, in ${made.project.workspace}.`
         : `Created ${made.project.name} for ${made.project.part}${made.project.package ? ` (${made.project.package})` : ""} with ${made.project.modules.length} modules, in ${made.project.workspace}.`);
-    } catch (e) { fail("Project", e); return run; }
+    } catch (e) { fail("Project", e); stop(); return run; }
   }
   const id = run.project.id;
 
@@ -222,50 +266,62 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     const left = ws.modules.filter((m) => MCAL_HARDWARE.includes(m));
     step("Pins and peripherals", true, `Not configured by K-Stack: it has no data for package ${device.package}. Left out: ${left.join(", ") || "no MCAL module"}. Configure the MCAL with the vendor's tool.`);
   } else {
+    doing("Pins and peripherals", "Reading the pin and peripheral setup from AI Studio.");
     try {
-      const hw = await sendHardware(k, id, ws.projectId);
+      const hw = await sendHardware(k, id, ws.projectId, (f, note) => doing("Pins and peripherals", note, f));
       linNad = hw.linNad;
       step("Pins and peripherals", hw.ok, hw.detail);
     } catch (e) { fail("Pins and peripherals", e); }
   }
 
   // 3. the networks, each with its database and the node this ECU is
-  const nets = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));
+  const nets = netFiles;
   for (const d of nets) {
     const name = d.network || d.name.replace(/\.[a-z]+$/i, "");
+    doing(`Network ${d.channel}`, `Reading ${d.name} from AI Studio.`);
     try {
-      if (run.project.networks?.some((n) => n.name === name)) await k.del(`/api/projects/${id}/networks/${encodeURIComponent(name)}`);
-      const out = await k.post<{ log: string[] }>(`/api/projects/${id}/networks`, { name, channel: d.channel, node: d.node || undefined, database: await fileOf(ws.projectId, d) });
+      if (run.project.networks?.some((n) => n.name === name)) { doing(`Network ${d.channel}`, `Removing the earlier import of ${name}.`, 0.2); await k.del(`/api/projects/${id}/networks/${encodeURIComponent(name)}`); }
+      const file = await fileOf(ws.projectId, d);
+      doing(`Network ${d.channel}`, `K-Stack imports ${d.name}${d.node ? ` for node ${d.node}` : ""}: it builds the ${d.kind === "ldf" ? "LIN" : "CAN"} stack (driver, interface, PDU router, COM) from the messages and signals.`, 0.4);
+      const out = await k.post<{ log: string[] }>(`/api/projects/${id}/networks`, { name, channel: d.channel, node: d.node || undefined, database: file });
       step(`Network ${d.channel}`, true, `${d.name}${d.node ? `, node ${d.node}` : ""}. ${(out.log ?? []).slice(-1)[0] ?? ""}`.trim());
     } catch (e) { fail(`Network ${d.channel}`, e); }
   }
   // 4. diagnostics
-  for (const d of ws.dbcFiles.filter((x) => x.kind === "cdd")) {
+  for (const d of diagFiles) {
+    doing("Diagnostics", `K-Stack imports ${d.name}: services, DIDs and DTCs into Dcm and Dem.`, 0.3);
     try {
       await k.post(`/api/projects/${id}/diagnostics`, { file: await fileOf(ws.projectId, d), node: d.node || undefined });
       step("Diagnostics", true, `${d.name} imported.`);
     } catch (e) { fail("Diagnostics", e); }
   }
   // 5. validate, complete what needs no decision, validate again: what is left is for the engineer
+  doing("Validate", "K-Stack checks every module of the configuration.", 0.1);
   try {
     run.validation = await k.post<AgentValidation>(`/api/projects/${id}/validate`);
     const first = run.validation;
-    const fixed = await complete(k, id, first, linNad);
+    doing("Validate", `K-Stack reports ${first.errors} error(s) and ${first.warnings} warning(s). Completing what needs no decision.`, 0.35);
+    const fixed = await complete(k, id, first, linNad, (note) => doing("Validate", note, 0.5));
     if (fixed.length) {
-      fixed.forEach((line) => step("Complete the configuration", true, line));
+      fixed.forEach((line) => run.steps.push({ name: "Complete the configuration", ok: true, detail: line }));
+      doing("Validate", "Checking the configuration again after completing it.", 0.8);
       run.validation = await k.post<AgentValidation>(`/api/projects/${id}/validate`);
     }
     step("Validate", run.validation.errors === 0, `${run.validation.errors} error(s), ${run.validation.warnings} warning(s)`
       + (fixed.length ? ` (before completing: ${first.errors} error(s), ${first.warnings} warning(s)).` : "."));
+    // on the page, the stage also says what was completed
+    const v = stages.find((s) => s.name === "Validate");
+    if (v && fixed.length) { v.note = `${v.note} Completed: ${fixed.join(" ")}`; show(); }
   } catch (e) { fail("Validate", e); }
   // 6. generate (K-Stack leaves out a module that still has errors, and says so)
   if (generate) {
+    doing("Generate", `K-Stack generates the code of ${run.project.modules.length || ws.modules.length} modules. A module that still has errors is left out.`, 0.2);
     try {
       run.generated = await k.post<AgentGenerate>(`/api/projects/${id}/generate`);
       const ok = run.generated.modules.filter((m) => m.success).length, bad = run.generated.modules.length - ok;
       step("Generate", bad === 0, `${ok} module(s) generated${bad ? `, ${bad} not: ${run.generated.modules.filter((m) => !m.success).map((m) => m.module).join(", ")}` : ""}. Output: ${run.generated.output}`);
     } catch (e) { fail("Generate", e); }
   }
-  tell({ ...run, steps: [...run.steps] });
+  stop();
   return run;
 }

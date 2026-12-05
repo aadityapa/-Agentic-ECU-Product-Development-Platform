@@ -308,6 +308,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     return () => clearTimeout(t);
   });
   const close = () => { void keepNow().finally(onCancel); };
+  const [made, setMade] = useState(false);                 // "Create project" ran once: after Back it reads "Update project"
   const sentDocs = useRef(new Set<string>());
   const docKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
   const matchSeq = useRef(0);
@@ -989,6 +990,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       if (out && typeof out === "object") {
         for (const f of [...reqDocs, ...extra]) sentDocs.current.add(docKey(f));
         if (out.projectId) setCreatedId(out.projectId);
+        setMade(true);
         clearDraft();
         setOutcome(out); setSaving(false);
       }
@@ -2008,7 +2010,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               <button className="btn btn--primary" onClick={onDone ?? onCancel}>Go to the project</button>
             ) : stepId === "review" ? (
               <button className="btn btn--primary" disabled={saving || !ready.review} onClick={() => void finish()}>
-                {saving ? (editing || createdId ? "Saving…" : "Creating…") : editing ? "Save hardware" : createdId ? "Update project" : "Create project"}
+                {saving ? (editing || made ? "Saving…" : "Creating…") : editing ? "Save hardware" : made ? "Update project" : "Create project"}
               </button>
             ) : (
               <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>Continue</button>

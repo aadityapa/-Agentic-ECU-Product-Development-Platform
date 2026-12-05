@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { KStackDevicePicker, OTHER_PACKAGE, pickPart, type DevicePick } from "./KStackDevicePicker";
 import { type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor } from "../../api/kstackAgent";
@@ -48,7 +48,17 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
     try { await k.pair(setCode); const h = await k.detect(); setHello(h); if (h?.paired && h.licensed) await loadDevices(); setState("found"); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); setState("found"); }
   };
+  // how long the work in K-Stack has been running, so a long stage is seen to be alive
+  const [started, setStarted] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (state !== "running") return;
+    const t = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [state, started]);
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const build = async (device?: DeviceChoice) => {
+    setStarted(Date.now()); setElapsed(0);
     setState("running"); setError(""); setRun(null);
     try { setRun(await buildInKStack(k, ws, setRun, true, device)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setState("done");
@@ -177,8 +187,39 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
         </div>,
         document.body,
       )}
-      {state === "running" && <p role="status">Working in K-Stack on this PC…</p>}
-      {run && run.steps.length > 0 && (
+      {state === "running" && !run?.progress && <p role="status">Working in K-Stack on this PC…</p>}
+      {run?.progress && (() => {
+        const pr = run.progress;
+        const at = pr.stages.findIndex((s) => s.state === "now");
+        const failed = pr.stages.filter((s) => s.state === "failed").length;
+        const running = state === "running";
+        return (
+          <div className="ksa__progress" role="group" aria-label="Progress in K-Stack">
+            <div className="ksa__now" role="status">
+              <strong>{running ? (at >= 0 ? `Step ${at + 1} of ${pr.stages.length}: ${pr.current}` : "Working in K-Stack on this PC…")
+                : failed ? `Finished: ${failed} of ${pr.stages.length} steps need a look` : `Finished: all ${pr.stages.length} steps done`}</strong>
+              <span>{running ? `${pr.percent}% · ${clock(elapsed)}` : clock(elapsed)}</span>
+            </div>
+            <div className={`ksa__bar ${running ? "is-running" : ""} ${!running && failed ? "is-bad" : ""}`} role="progressbar"
+              aria-label="Work in K-Stack" aria-valuemin={0} aria-valuemax={100} aria-valuenow={running ? pr.percent : 100}>
+              <span style={{ width: `${running ? Math.max(3, pr.percent) : 100}%` }} />
+            </div>
+            <ol className="ksa__stages" aria-label={running ? "Steps in K-Stack" : "What was done in K-Stack on this PC"}>
+              {pr.stages.map((s, i) => (
+                <li key={i} className={`is-${s.state}`} aria-current={s.state === "now" ? "step" : undefined}>
+                  <span className="ksa__mark" aria-hidden="true">{s.state === "done" ? "✓" : s.state === "failed" ? "!" : s.state === "now" ? "●" : i + 1}</span>
+                  <div>
+                    <strong>{s.name}</strong>
+                    <span className="ksa__state">{s.state === "done" ? "Done" : s.state === "failed" ? "Needs a look" : s.state === "now" ? "Running now" : "Waiting"}</span>
+                    <p>{s.state === "wait" || !s.note ? s.what : s.note}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      })()}
+      {run && !run.progress && run.steps.length > 0 && (
         <ol className="made__steps" aria-label="What was done in K-Stack on this PC">
           {run.steps.map((s, i) => <li key={i} className={s.ok ? "" : "is-bad"}><strong>{s.name}</strong> {s.detail}</li>)}
         </ol>
