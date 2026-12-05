@@ -46,6 +46,8 @@ def _file(project_id: str | None) -> Path:
         return base / project_id / "chat.json"
     d = base / "_ide"
     d.mkdir(parents=True, exist_ok=True)
+    if project_id and project_id.startswith("user:") and re.fullmatch(r"[a-z0-9._-]{2,40}", project_id[5:]):
+        return d / f"chat_{project_id[5:]}.json"          # the general chat of one engineer
     return d / "chat.json"
 
 

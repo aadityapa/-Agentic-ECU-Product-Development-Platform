@@ -89,6 +89,19 @@ export function ProjectProvider({
           try {
             workspace = await workspaceClient.create(created.id, setup.setup);
             for (const d of setup.dbc) workspace = await workspaceClient.addDbc(created.id, d.file, d.channel);
+            // network files among the requirement documents go to K-Stack too, each with the node
+            // the engineer said is this ECU (so its Tx and Rx signals are mapped to it)
+            const picked = (setup.hardware.networkNodes ?? []).filter((n) => !n.where && n.node);
+            const isNet = (n: string) => /\.(dbc|kdbc|ldf|kldf)$/i.test(n);
+            for (const f of setup.docs ?? [])
+              if (isNet(f.name) && !setup.dbc.some((d) => d.file.name === f.name))
+                workspace = await workspaceClient.addDbc(created.id, f);
+            for (const n of picked) {
+              const name = n.document.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");   // as the server names the copy
+              const hit = workspace?.dbcFiles.find((d) => d.name === n.document || d.name === name);
+              if (hit && hit.node !== n.node && hit.nodes.includes(n.node))
+                workspace = await workspaceClient.updateDbc(created.id, hit.name, { node: n.node });
+            }
           } catch (e) {
             warning = `The project was created, but not everything in its folder: ${e instanceof Error ? e.message : String(e)}`;
           }
@@ -96,7 +109,8 @@ export function ProjectProvider({
         // the requirement documents from the ECU step go into the project's requirements
         if (setup.docs?.length) {
           try {
-            await documentClient.upload(created.id, setup.docs);
+            // in batches, so a long list of documents does not become one huge upload
+            for (let i = 0; i < setup.docs.length; i += 25) await documentClient.upload(created.id, setup.docs.slice(i, i + 25));
           } catch (e) {
             const msg = `The requirement documents were not imported: ${e instanceof Error ? e.message : String(e)}. Add them on the Requirements tab.`;
             warning = warning ? `${warning} ${msg}` : msg;

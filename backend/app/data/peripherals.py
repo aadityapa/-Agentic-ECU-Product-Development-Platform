@@ -24,12 +24,14 @@ _COMMON_HELP = {
     "flash": "Program and data flash driver",
     "eeprom": "Non-volatile data on emulated EEPROM",
     "hsm": "Hardware security: keys, secure boot, crypto",
+    "sent": "Single-wire sensor interface (pedal, pressure and position sensors)",
+    "psi5": "Two-wire sensor interface (airbag and chassis sensors)",
 }
 
 _MODULES = {
     "spi": ["Spi"], "i2c": [], "uart": [], "timer": ["Pwm", "Icu"], "pit": ["Gpt"],
     "adc": ["Adc"], "comparator": [], "watchdog": ["Wdg"], "rtc": [], "dma": ["Dma"],
-    "crc": [], "flash": ["Fls"], "eeprom": ["Fee", "MemIf", "NvM"], "hsm": ["Hsm"],
+    "crc": [], "flash": ["Fls"], "eeprom": ["Fee", "MemIf", "NvM"], "hsm": ["Hsm"], "sent": [], "psi5": [],
 }
 
 # id -> (label, instances, max)
@@ -77,6 +79,8 @@ _BOARDS: dict[str, dict[str, tuple[str, str, int | None]]] = {
         "flash": ("Flash driver", "PFLASH", None),
         "eeprom": ("EEPROM", "DFLASH", None),
         "hsm": ("Security module", "HSM / CSRM", None),
+        "sent": ("SENT", "SENT", None),
+        "psi5": ("PSI5", "PSI5, PSI5-S", None),
     },
     "ccm": {
         "spi": ("SPI", "SERCOM in SPI mode", None),
@@ -97,18 +101,49 @@ _BOARDS: dict[str, dict[str, tuple[str, str, int | None]]] = {
 }
 
 
+# Where each list comes from: shown next to the list, so the engineer knows what to check it against.
+SOURCES = {
+    "abs": "NXP S32K1xx reference manual (S32K144)",
+    "low": "Renesas RH850/F1x user's manual: hardware",
+    "high": "Infineon AURIX TC4Dx data sheet, feature list (QSPI, ASCLIN, I2C, eGTM, TMADC / DSADC, SENT, PSI5, DMA, FCE)",
+    "ccm": "Microchip SAM E5x / C2x data sheet",
+}
+SOURCE_NOTE = "Module names are listed from the AI assistant's knowledge of this MCU family: check the instance counts in the data sheet of your exact part."
+
+
 def peripherals_for(variant_id: str) -> list[dict]:
     if variant_id not in _BOARDS:                    # a board read from an HSIS document
         try:
             from app.services.hsis_import import custom_board
 
-            return list((custom_board(variant_id) or {}).get("peripherals", []))
+            board = custom_board(variant_id) or {}
+            named = list(board.get("peripherals", []))
+            # what the MCU family offers, for the peripherals the HSIS does not name
+            base = _for_mcu(f"{board.get('mcuVendor', '')} {board.get('mcu', '')}")
+            have = {p["id"] for p in named}
+            return named + [dict(p, instances=f"{p['instances']} (typical for this MCU family)", max=None)
+                            for p in (_listed(base) if base else []) if p["id"] not in have]
         except Exception:  # noqa: BLE001
             return []
+    return _listed(variant_id)
+
+
+_FAMILY = (("abs", r"NXP|S32K|MPC5|S32"), ("low", r"RENESAS|RH850|R7F"), ("high", r"INFINEON|AURIX|\bTC[234]\d|CYT"),
+           ("ccm", r"MICROCHIP|ATSAM|\bSAM ?[EDCV]\d"))
+
+
+def _for_mcu(mcu: str) -> str:
+    import re
+
+    return next((vid for vid, pat in _FAMILY if re.search(pat, mcu.upper())), "")
+
+
+def _listed(variant_id: str) -> list[dict]:
     out = []
     for pid, (label, instances, mx) in _BOARDS.get(variant_id, {}).items():
         out.append({"id": pid, "label": label, "instances": instances,
-                    "help": _COMMON_HELP[pid], "max": mx, "modules": _MODULES[pid]})
+                    "help": _COMMON_HELP[pid], "max": mx, "modules": _MODULES[pid],
+                    "source": f"{SOURCES.get(variant_id, '')}. {SOURCE_NOTE}"})
     return out
 
 

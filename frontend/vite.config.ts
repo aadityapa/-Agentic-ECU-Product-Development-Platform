@@ -18,5 +18,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     css: false,
+    // the wizard walk-throughs are long; a busy machine needs more than the default 5 s
+    testTimeout: 20000,
   },
 });

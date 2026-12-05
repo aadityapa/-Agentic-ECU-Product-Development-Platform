@@ -1,3 +1,5 @@
+import type { Application } from "../../api/workspaceClient";
+import { FunctionBlocks, FunctionFlowChart, FunctionFlowDiagram } from "./FunctionViews";
 import { Suspense, lazy, useEffect, useMemo, useState, useRef } from "react";
 import type {
   CanChannel,
@@ -25,7 +27,7 @@ const Board3D = lazy(() => import("./Board3D"));
 //   wiring — what is wired to it: inputs, loads and the buses
 // Everything is derived from the wizard state, so it redraws as you type.
 
-export type StageView = "3d" | "sim" | "block" | "board" | "ecu" | "wiring";
+export type StageView = "3d" | "sim" | "block" | "board" | "ecu" | "wiring" | "fnblock" | "fnflow" | "fnchart";
 
 export interface StageProps {
   projectName: string;
@@ -45,6 +47,15 @@ export interface StageProps {
   onSelectKey?: (key: string) => void;
   /** The board shown is only the best fit so far; the engineer has not confirmed it. */
   provisional?: boolean;
+  /** The ticked functions with their inputs and outputs, for the function views. */
+  apps?: Application[];
+  /** The hardware views (3D, Simulate, Block diagram, Board, Pin map, Wiring) appear once the board step is reached. */
+  hardwareTabs?: boolean;
+  /** Name of the function shown alone in the function views ("" = all). */
+  focus?: string;
+  onFocus?: (name: string) => void;
+  /** Open the editor of a function (id), at the clicked input or output. */
+  onEditFn?: (id: string, focus?: string) => void;
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -64,12 +75,21 @@ const VIEWS: { id: StageView; label: string }[] = [
   { id: "board", label: "Board" },
   { id: "ecu", label: "Pin map" },
   { id: "wiring", label: "Wiring" },
+  { id: "fnblock", label: "Functions" },
+  { id: "fnflow", label: "Flow diagram" },
+  { id: "fnchart", label: "Flow chart" },
 ];
+const FN_VIEWS: StageView[] = ["fnblock", "fnflow", "fnchart"];
 
 export function BoardStage(props: StageProps) {
   const { variant, match, view, onView, pins } = props;
   const [hover, setHover] = useState<AssignedPin | null>(null);
-  const shown: StageView = variant ? view : "ecu";
+  const hwTabs = props.hardwareTabs ?? true;
+  const shown: StageView = FN_VIEWS.includes(view) ? view : !hwTabs ? "fnflow" : variant ? view : "ecu";
+  const allApps = props.apps ?? [];
+  const focused = allApps.find((a) => a.name === props.focus);
+  const fnApps = focused ? [focused] : allApps;
+  const [chartPick, setChartPick] = useState("");
   const usedCount = pins.filter((p) => p.used).length;
 
   // ---- simulation state: kept while you look at other tabs, reset with the hardware ----
@@ -104,13 +124,13 @@ export function BoardStage(props: StageProps) {
     <section className="stage" aria-label="Live hardware view">
       <header className="stage__bar">
         <div className="stage__tabs" role="tablist" aria-label="Hardware view">
-          {VIEWS.map((v) => (
+          {VIEWS.filter((v) => hwTabs || FN_VIEWS.includes(v.id)).map((v) => (
             <button
               key={v.id}
               role="tab"
               aria-selected={shown === v.id}
               className={`stage__tab ${shown === v.id ? "is-on" : ""}`}
-              disabled={!variant && v.id !== "ecu"}
+              disabled={!variant && v.id !== "ecu" && !FN_VIEWS.includes(v.id)}
               onClick={() => onView(v.id)}
             >
               {v.label}
@@ -170,6 +190,22 @@ export function BoardStage(props: StageProps) {
         {shown === "board" && variant && <PcbView {...props} variant={variant} hover={hover} onHover={setHover} />}
         {shown === "ecu" && <EcuView {...props} hover={hover} onHover={setHover} />}
         {shown === "wiring" && variant && <WiringView {...props} variant={variant} />}
+        {shown === "fnflow" && focused && (
+          <div className="fnv__focus" role="status">
+            Showing <strong>{focused.name}</strong>
+            <button type="button" className="wiz__linkbtn" onClick={() => props.onFocus?.("")}>Show all functions</button>
+            {props.onEditFn && focused && <button type="button" className="btn btn--sm" onClick={() => props.onEditFn?.(focused.id)}>Edit {focused.name}</button>}
+          </div>
+        )}
+        {shown === "fnblock" && (
+          // block diagram: the ports of every function, with internal links found among all of them
+          <FunctionBlocks apps={allApps} only={focused?.id} title={props.ecuName || "This ECU"} onPick={(name) => props.onFocus?.(name)} onEdit={props.onEditFn} />
+        )}
+        {shown === "fnflow" && (
+          <FunctionFlowDiagram apps={allApps} focus={focused?.id} title={props.ecuName || "This ECU"}
+            onChart={(id) => { setChartPick(id); onView("fnchart"); }} />
+        )}
+        {shown === "fnchart" && <FunctionFlowChart key={`${chartPick}|${focused?.id ?? ""}`} apps={fnApps.length ? allApps : []} pick={focused?.id ?? chartPick} onEdit={props.onEditFn} />}
       </div>
 
       <footer className="stage__info" aria-live="polite">

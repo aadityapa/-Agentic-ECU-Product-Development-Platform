@@ -208,7 +208,7 @@ def _input_files(dbcs: list[Path], node: str) -> tuple[dict, list[dict]]:
         files.append({
             "Path": str(dbc), "Kind": "Comm", "Format": ".dbc",
             "Channel": ch, "NetworkName": net, "Node": node,
-            "Status": "pending", "Hash": digest,
+            "Status": "pending",          # no "Hash": K-Stack reads it as "already synced"
         })
     return channels, files
 

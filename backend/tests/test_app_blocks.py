@@ -130,3 +130,34 @@ def test_split_items():
     assert ab.split_items("Key; Pot (x; y); NO – none specified; ") == ["Key", "Pot (x; y)"]
     assert ab.split_items("Lamp left, Lamp right") == ["Lamp left", "Lamp right"]
     assert ab.split_items("No explicit CAN Rx signal identified") == []
+
+
+def test_numbered_word_tables_become_one_application_named_after_the_document():
+    import io
+
+    import docx
+
+    from app.services import app_blocks, requirement_scan
+
+    def doc(rows1, rows2):
+        d = docx.Document()
+        d.add_paragraph("Functional specification of this feature.")
+        for rows in (rows1, rows2):
+            t = d.add_table(rows=len(rows), cols=2)
+            for r, row in enumerate(rows):
+                for c, v in enumerate(row):
+                    t.cell(r, c).text = v
+            d.add_paragraph("")
+        buf = io.BytesIO()
+        d.save(buf)
+        return buf.getvalue()
+
+    a = doc([["Signal name", "Type"], ["Throttle position", "Analog input"]], [["Signal name", "Type"], ["Kill switch", "Digital input"]])
+    b = doc([["Signal name", "Type"], ["Brake lever switch", "Digital input"]], [["Signal name", "Type"], ["Brake lamp", "High-side output"]])
+    files = [("VCU2W_FS_04_TRQ_Throttle_Torque_Request.docx", a), ("VCU2W_FS_05_RGN_Regenerative_Braking.docx", b)]
+    apps = requirement_scan.scan(files, fast=True).applications
+    assert [x.name for x in apps] == ["VCU2W FS 04 TRQ Throttle Torque Request", "VCU2W FS 05 RGN Regenerative Braking"]
+    assert apps[0].inputs == ["Throttle position", "Kill switch"] and apps[1].outputs == ["Brake lamp"]
+    # a name that is only a number is never an application
+    from app.models.applications import Application
+    assert app_blocks.merge_same([Application(name="7"), Application(name="Ride modes")])[0].name == "Ride modes"

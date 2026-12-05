@@ -1,7 +1,12 @@
 """Shared pytest fixtures: an isolated file store per test."""
 from __future__ import annotations
 
+import os
+
 import pytest
+
+# the suite calls the API without signing in; test_auth.py turns sign-in on for itself
+os.environ.setdefault("ECU_AUTH", "0")
 
 from app.services.project_service import ProjectService
 from app.store.file_store import FileStore

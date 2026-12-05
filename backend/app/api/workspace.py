@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app.models.applications import ApplicationSave, ApplicationSet
 
 from app.models.workspace import (
-    BrowseRequest, BrowseResult, CreateWorkspaceRequest, DomainSuggestRequest,
+    BrowseRequest, BrowseResult, CreateWorkspaceRequest, DomainSuggestRequest, FolderList,
     DomainSuggestResult, OpenToolRequest, OpenToolResult, PathCheck, PathCheckRequest,
     PortPinPlan, ProjectWorkspace, SetToolsRequest, WorkspaceOptions,
 )
@@ -49,6 +49,28 @@ def browse(body: BrowseRequest, request: Request, svc: WorkspaceService = Depend
         return BrowseResult(supported=False, message="The folder dialog only opens on the computer that "
                                                      "runs the app. Type the path on that computer instead.")
     return svc.browse(body.initial, body.title)
+
+
+class NewFolder(BaseModel):
+    parent: str
+    name: str
+
+
+@router.get("/workspace/folders", response_model=FolderList)
+def list_folders(request: Request, path: str = "", svc: WorkspaceService = Depends(get_service)):
+    """Sub-folders of a folder on the computer that runs the app, for the folder chooser on the page.
+    Only for a browser on that same computer."""
+    if is_remote(request) or not svc._can_browse():
+        raise HTTPException(status_code=403, detail="Folders can only be browsed on the computer that runs the app. "
+                                                    "Type the path instead.")
+    return svc.folders(path)
+
+
+@router.post("/workspace/folders", response_model=FolderList)
+def new_folder(body: NewFolder, request: Request, svc: WorkspaceService = Depends(get_service)):
+    if is_remote(request) or not svc._can_browse():
+        raise HTTPException(status_code=403, detail="Folders can only be created on the computer that runs the app.")
+    return svc.make_folder(body.parent, body.name)
 
 
 @router.post("/workspace/check", response_model=PathCheck)

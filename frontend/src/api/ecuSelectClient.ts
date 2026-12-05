@@ -36,8 +36,66 @@ export interface RequirementSignal {
   source: string;        // table | ai
 }
 
+/** One signal of a network description: which node sends it, which receive it. */
+export interface NetworkSignal { name: string; message: string; sender: string; receivers: string[] }
+export interface NetworkNode { name: string; tx: number; rx: number }
+/** A DBC / LDF (.kdbc / .kldf) or a communication-matrix sheet found in the documents. */
+export interface NetworkDoc {
+  document: string;
+  where: string;
+  kind: "dbc" | "ldf" | "matrix";
+  bus: string;
+  nodes: string[];
+  nodeList: NetworkNode[];
+  signals: NetworkSignal[];
+  suggested: string;
+  /** Matrix rows that name no node: this ECU's own inputs, outputs and internal variables. */
+  local?: number;
+}
+/** The node this ECU is in one network description, and its Tx / Rx signals there. */
+export interface NetworkChoice { document: string; where: string; bus: string; node: string; tx: string[]; rx: string[] }
+/** An application (software function) the documents describe. */
+export interface ScanApplication {
+  name: string;
+  inputs: string[];
+  outputs: string[];
+  /** The bus of each input / output, same order: hw | can | lin | net. Missing from older servers. */
+  inputVia?: string[];
+  outputVia?: string[];
+  /** From a feature specification: its numbered requirements, highest ASIL, DTCs and purpose. */
+  requirements?: number;
+  asil?: string;
+  dtcs?: number;
+  purpose?: string;
+  inputInfo?: string[];
+  outputInfo?: string[];
+  states?: { name: string; description: string }[];
+  transitions?: { id: string; source: string; target: string; condition: string; action: string }[];
+  note: string;
+  document: string;
+}
+/** Something the analysis of the requirement documents asks the engineer about. */
+export interface RequirementIssue {
+  id: string;
+  severity: "must" | "check";
+  title: string;
+  detail: string;
+  file: string;
+  feature: string;
+  status: "open" | "answered" | "skipped";
+  response: string;
+}
+/** One counted fact about the package, with the file and sheet it was counted in. */
+export interface OverviewItem { group: string; label: string; value: number; source: string; note: string }
+export interface DeepJob { id: string; state: "running" | "done" | "failed"; done: number; total: number; current: string; report: string; error: string; took: number }
 export interface RequirementScan {
-  documents: { name: string; ok: boolean; chars: number; error: string }[];
+  overview?: OverviewItem[];
+  /** Internal variables of this ECU: matrix rows with no node and no input/output type. */
+  internals?: string[];
+  networks?: NetworkDoc[];
+  applications?: ScanApplication[];
+  /** skipped: opened, but a kind that holds no text (a program, a video): not an error */
+  documents: { name: string; ok: boolean; chars: number; error: string; skipped?: boolean }[];
   signals?: RequirementSignal[];
   requirement: Partial<Record<IoKey, number>>;
   evidence: RequirementEvidence[];
@@ -128,6 +186,8 @@ export interface BoardPeripheral {
   help: string;
   max: number | null;
   modules: string[];
+  /** where the list comes from (data sheet), and what to check */
+  source?: string;
 }
 
 export interface PeripheralSetup {
@@ -177,8 +237,22 @@ export interface HardwareSetup {
   deviations?: PinDeviation[];
   /** Signals named in the documents that the engineer left out ("Do not consider"). */
   notConsidered?: string[];
+  /** Issues from the requirement analysis, with the engineer's responses. */
+  issues?: RequirementIssue[];
+  /** The node this ECU is in each network description, with its Tx and Rx signals. */
+  networkNodes?: NetworkChoice[];
 }
 
+export interface KnownSignal { name: string; via: string; info: string; dir: "in" | "out" }
+export interface FunctionSignal { name: string; via: string; info: string; source: "document" | "ai" | "reviewer" | "changed" }
+export interface FunctionIo {
+  function: string; inputs: FunctionSignal[]; outputs: FunctionSignal[]; provider: string; model?: string | null;
+  /** a function of the documents that the reviewer corrected: written as a reviewed specification */
+  edited?: boolean; removed?: FunctionSignal[]; log?: string[]; document?: string;
+  states?: { name: string; description: string }[];
+  transitions?: { id: string; source: string; target: string; condition: string; action: string }[];
+}
+export interface UpdatedDocument { name: string; basedOn: string; note: string; content: string }
 export interface FunctionSuggestion {
   ecuNo: number;
   functions: string[];
@@ -276,6 +350,11 @@ export const ecuSelectClient = {
     if (opts.mcu) fd.append("mcu", opts.mcu);
     return fetch(`${BASE}/karnex-variants/import-hsis`, { method: "POST", body: fd }).then((r) => json<HsisImport>(r));
   },
+  /** Propose a board that covers the requirement and write its HSIS document; the board joins the list. */
+  designBoard(body: { name: string; ecuName: string; requirement: IoRequirement; mcu?: string; signals?: Record<string, string[]>; basedOn?: string; gaps?: string[]; baseId?: string }):
+    Promise<{ variant: KarnexVariant; pins: number; replaces: boolean; fileName: string; document: string }> {
+    return post(`${BASE}/karnex-variants/design`, body).then((r) => json(r));
+  },
   async deleteVariant(variantId: string): Promise<void> {
     const r = await fetch(`${BASE}/karnex-variants/${encodeURIComponent(variantId)}`, { method: "DELETE" });
     if (!r.ok) throw new Error("The board could not be removed.");
@@ -284,6 +363,18 @@ export const ecuSelectClient = {
     return post(`${BASE}/ecu-catalog/${ecuNo}/functions`, custom ? { custom } : {}).then((r) =>
       json<FunctionSuggestion>(r),
     );
+  },
+  /** Inputs and outputs for a function the documents do not specify; document signals come back unchanged. */
+  functionIo(ecuNo: number, fn: string, known: KnownSignal[], custom?: CustomEcu | null): Promise<FunctionIo> {
+    return post(`${BASE}/ecu-catalog/${ecuNo}/function-io`, { function: fn, known, custom: custom ?? null }).then((r) => json<FunctionIo>(r));
+  },
+  /** New documents that record the added functions and signals; the originals are not changed. */
+  updatedDocuments(files: File[], ecuName: string, additions: FunctionIo[]): Promise<UpdatedDocument[]> {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    fd.append("ecuName", ecuName);
+    fd.append("additions", JSON.stringify(additions));
+    return fetch(`${BASE}/ecu-catalog/updated-documents`, { method: "POST", body: fd }).then((r) => json<UpdatedDocument[]>(r));
   },
   /** Read requirement documents and return the I/O and network counts they state. */
   scanRequirements(files: File[], ecuName = "", fast = false,
@@ -311,6 +402,16 @@ export const ecuSelectClient = {
       };
       x.send(fd);
     });
+  },
+  /** Deep analysis: the AI studies every document in full. Answers with a job id at once. */
+  deepStart(files: File[], ecuName = ""): Promise<{ id: string }> {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    fd.append("ecuName", ecuName);
+    return fetch(`${BASE}/ecu-catalog/deep-analysis`, { method: "POST", body: fd }).then((r) => json<{ id: string }>(r));
+  },
+  deepGet(id: string): Promise<DeepJob> {
+    return fetch(`${BASE}/ecu-catalog/deep-analysis/${id}`).then((r) => json<DeepJob>(r));
   },
   match(ecuNo: number, requirement?: IoRequirement, custom?: CustomEcu | null): Promise<MatchResult> {
     return post(`${BASE}/ecu-catalog/match`, { ecuNo, requirement, custom: custom ?? undefined }).then((r) =>

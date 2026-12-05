@@ -33,7 +33,7 @@ from app.generate.kstack_hw_project import (
 from app.generate.kstack_port import pin_map_csv, plan_port
 from app.models.project import utcnow_iso
 from app.models.workspace import (
-    BrowseResult, CreatedItem, CreateWorkspaceRequest, DbcFile, GenerateResult, OpenToolResult,
+    BrowseResult, CreatedItem, CreateWorkspaceRequest, DbcFile, FolderList, GenerateResult, OpenToolResult,
     SyncResult,
     PathCheck, PortPinPlan, ProjectWorkspace, ToolOption, WorkspaceOptions,
 )
@@ -180,6 +180,43 @@ def _find(spec: dict) -> str:
         return ""
 
 
+_PS_BROWSE = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+# an invisible always-on-top owner, so the folder window opens in front of the browser
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.Opacity = 0
+$owner.StartPosition = 'CenterScreen'; $owner.Width = 1; $owner.Height = 1
+$owner.Show(); $owner.Activate()
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+$dlg.Description = $env:KARNEX_BROWSE_TITLE
+$dlg.ShowNewFolderButton = $true
+if ($env:KARNEX_BROWSE_START -and (Test-Path -LiteralPath $env:KARNEX_BROWSE_START)) { $dlg.SelectedPath = $env:KARNEX_BROWSE_START }
+$res = $dlg.ShowDialog($owner)
+$owner.Close()
+if ($res -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.SelectedPath) }
+"""
+
+
+def _browse_windows(start: str, title: str) -> str | None:
+    """Folder window through PowerShell: the chosen path, "" when cancelled, None when it could not run.
+    The title and start folder travel in environment variables, never in the command text."""
+    exe = shutil.which("powershell") or shutil.which("pwsh")
+    if not exe:
+        return None
+    env = {**os.environ, "KARNEX_BROWSE_TITLE": title, "KARNEX_BROWSE_START": start}
+    try:
+        out = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-Command", _PS_BROWSE],
+                             capture_output=True, timeout=600, env=env,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:  # noqa: BLE001
+        return None
+    if out.returncode != 0:
+        return None
+    return out.stdout.decode("utf-8", errors="replace").strip()
+
+
 def _kstack_installs() -> list[ToolOption]:
     from app.services.build_env_service import KSTACK_SPEC, _EXE_BLACKLIST
 
@@ -247,22 +284,75 @@ class WorkspaceService:
         """Native folder dialog on the machine the backend runs on."""
         if not self._can_browse():
             return BrowseResult(supported=False, message="No desktop available - type the path instead.")
+        start = initial if initial and os.path.isdir(initial) else str(Path.home())
+        title = (title or "Choose a folder")[:120]
+        if platform.system() == "Windows":
+            got = _browse_windows(start, title)
+            if got is not None:
+                return BrowseResult(path=os.path.normpath(got) if got else None)
+        # other systems, or Windows without PowerShell: the Tk dialog, brought to the front
         code = (
             "import sys, tkinter as tk\nfrom tkinter import filedialog\n"
-            "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
-            "p = filedialog.askdirectory(initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=False)\n"
+            "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); r.lift(); r.focus_force(); r.update()\n"
+            "p = filedialog.askdirectory(parent=r, initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=False)\n"
             "sys.stdout.write(p or '')\n")
-        start = initial if initial and os.path.isdir(initial) else str(Path.home())
         try:
             out = subprocess.run([sys.executable, "-c", code, start, title], capture_output=True,
                                  text=True, timeout=600)
         except Exception as e:  # noqa: BLE001
-            return BrowseResult(supported=False, message=f"Could not open the folder dialog: {e}")
+            return BrowseResult(supported=False, message=f"Could not open the folder window: {e}")
         if out.returncode != 0:
             return BrowseResult(supported=False,
-                                message="The folder dialog is not available here - type the path instead.")
+                                message="The folder window is not available on this computer - type the path instead.")
         path = out.stdout.strip()
         return BrowseResult(path=os.path.normpath(path) if path else None)
+
+    @staticmethod
+    def folders(path: str = "") -> FolderList:
+        """The sub-folders of a folder on this computer (drives at the top on Windows)."""
+        win = platform.system() == "Windows"
+        drives = [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.isdir(f"{c}:\\")] if win else ["/"]
+        home = str(Path.home())
+        raw = (path or "").strip().strip('"')
+        if not raw:
+            return FolderList(path="", parent=None, folders=[], drives=drives, home=home)
+        p = Path(raw).expanduser()
+        if not p.is_absolute():
+            return FolderList(drives=drives, home=home, message="Use a full path, for example D:\\Projects.")
+        while not p.is_dir() and p.parent != p:        # a path that does not exist yet: its nearest folder
+            p = p.parent
+        if not p.is_dir():
+            return FolderList(drives=drives, home=home, message=f"Not found: {raw}")
+        parent = None if p.parent == p else str(p.parent)
+        if p.parent == p and win:
+            parent = ""                                 # above a drive: the list of drives
+        names, message = [], ""
+        try:
+            with os.scandir(p) as it:
+                for e in it:
+                    try:
+                        if e.is_dir() and not e.name.startswith((".", "$")) and e.name not in ("System Volume Information",):
+                            names.append(e.name)
+                    except OSError:
+                        continue
+        except OSError as e:
+            message = f"This folder cannot be opened ({e.strerror or e})."
+        names.sort(key=str.lower)
+        return FolderList(path=str(p), parent=parent, folders=names[:1000], drives=drives, home=home, message=message)
+
+    @staticmethod
+    def make_folder(parent: str, name: str) -> FolderList:
+        clean = _INVALID.sub("", (name or "").strip()).rstrip(". ")[:100]
+        base = Path((parent or "").strip().strip('"'))
+        if not clean or not base.is_absolute() or not base.is_dir():
+            return FolderList(path=str(base), message="Enter a folder name.")
+        try:
+            (base / clean).mkdir(exist_ok=True)
+        except OSError as e:
+            out = WorkspaceService.folders(str(base))
+            out.message = f"The folder could not be created ({e.strerror or e})."
+            return out
+        return WorkspaceService.folders(str(base / clean))
 
     def check(self, location: str, name: str = "") -> PathCheck:
         loc = (location or "").strip().strip('"')
@@ -333,8 +423,26 @@ class WorkspaceService:
         spec = next((s for s in _platform_specs() if s["id"] == ws.platformId), None)
         ws.platformLabel = spec["label"] if spec else ""
         ws.platformExe = (body.platformExe or "").strip().strip('"') or (_find(spec) if spec else "")
+        ws.toolchain = {k: v for k in ("workspaceVersion", "targetDevice", "compiler", "compilerVersion", "sipPath")
+                        if (v := (getattr(body, k, "") or "").strip().strip('"')[:300])}
         self._save(ws)
+        self._note_toolchain(project_id, ws)
         return self.generate(project_id)
+
+    def _note_toolchain(self, project_id: str, ws: ProjectWorkspace) -> None:
+        """The stated tool chain goes into the project's assistant file."""
+        labels = {"workspaceVersion": "Workspace version", "targetDevice": "Target device", "compiler": "Compiler",
+                  "compilerVersion": "Compiler version", "sipPath": "SIP package path"}
+        lines = [f"{labels[k]}: {v}" for k, v in ws.toolchain.items() if k in labels]
+        if ws.platformLabel:
+            lines.insert(0, f"Workspace platform: {ws.platformLabel}")
+        try:
+            from app.services import project_file
+
+            if Path(self.data_dir) == Path(settings.data_dir):
+                project_file.set_section(project_id, "## Tool chain", lines, "Stated by the engineer when the project was set up.")
+        except Exception:  # noqa: BLE001 - the note must not stop the project
+            pass
 
     def set_tools(self, project_id: str, kstack_exe: str, platform_id: str,
                   platform_exe: str = "") -> ProjectWorkspace:
@@ -368,24 +476,28 @@ class WorkspaceService:
         kind = input_kind(name)
         if not data.strip():
             raise WorkspaceError(f"{name} is empty.")
+        # K-Stack saves its own formats (.kdbc) gzip-compressed: describe what is inside
+        from app.extract.extractor import unwrap
+
+        plain = unwrap(data)
         if kind == "dbc":
-            info = parse_dbc(data)
+            info = parse_dbc(plain)
             # a .kdbc may not be plain DBC text, so only a .dbc is checked
             if ext == "dbc" and info["messages"] == 0 and b"VERSION" not in data[:4096] and b"BU_" not in data:
                 raise WorkspaceError(f"{name} does not look like a DBC file.")
         elif kind == "ldf":
-            info = parse_ldf(data)
+            info = parse_ldf(plain)
             if not info["ok"]:
                 raise WorkspaceError(f"{name} does not look like an LDF file.")
         elif kind == "cdd":
-            info = parse_cdd(data)
+            info = parse_cdd(plain)
             # a .kdd may not be CANdela XML, so only a .cdd is checked
             if ext == "cdd" and not info["ok"]:
                 raise WorkspaceError(f"{name} does not look like a CANdela CDD file.")
         else:
             info = {"nodes": []}
         if not info.get("nodes"):
-            info["nodes"] = sniff_nodes(data)      # K-Stack's own formats
+            info["nodes"] = sniff_nodes(plain)     # K-Stack's own formats
         user = Path(ws.userData) / kind / name
         kin = Path(ws.kstack) / "Input" / name
         for target in (user, kin):
@@ -398,11 +510,14 @@ class WorkspaceService:
             prefix = "CAN" if kind == "dbc" else "LIN"
             taken = {d.channel for d in ws.dbcFiles if d.kind == kind and d.name != name}
             ch = (keep.channel if keep and keep.channel and keep.channel not in taken else "") or channel or \
+                self._channel_by_name(name, kind, sel, taken) or \
                 next(c for c in (f"{prefix}{i}" for i in range(0, 32)) if c not in taken)
         elif kind == "cdd":
             # a diagnostic file can be bound to the CAN bus it is used on; several
             # may share a bus, and "" leaves it unassigned
-            ch = keep.channel if keep else (channel or "")
+            # by default the bus whose database is the diagnostic one ("…Diagnostic_CAN.dbc")
+            diag = next((d.channel for d in ws.dbcFiles if d.kind == "dbc" and re.search(r"diag|uds|obd", d.name, re.I)), "")
+            ch = keep.channel if keep else (channel or diag or self._channel_by_name(name, kind, sel, set()) or "")
         abbr = self.selections.ecu(sel.ecuNo, sel.custom).abbr if sel else None
         node = keep.node if keep and keep.node in info["nodes"] else \
             pick_node(info["nodes"], sel.ecuName if sel else "", abbr)
@@ -412,6 +527,29 @@ class WorkspaceService:
             messages=info.get("messages", 0), signals=info.get("signals", 0),
             services=info.get("services", 0), bitrate=info.get("bitrate", ""),
             sha256=hashlib.sha256(data).hexdigest().upper(), bytes=len(data))
+
+    @staticmethod
+    def _channel_by_name(name: str, kind: str, sel, taken: set[str]) -> str:
+        """The wizard's channel a file belongs to, told from its name: a diagnostic database goes to
+        the channel set up for diagnostics, "Body_CAN.dbc" to the channel named Body. "" when unclear."""
+        if not sel:
+            return ""
+        chans = sel.hardware.canChannels if kind in ("dbc", "cdd") else sel.hardware.linChannels if kind == "ldf" else []
+        prefix = "LIN" if kind == "ldf" else "CAN"
+        words = set(re.findall(r"[a-z]{3,}", re.sub(r"([a-z])([A-Z])", r"\1 \2", Path(name).stem).lower())) - {"can", "lin", "bus", "ecu"}
+        diag = kind == "cdd" or bool(words & {"diag", "diagnostic", "diagnostics", "uds", "obd"})
+        best, score = "", 0
+        for i, c in enumerate(chans):
+            ch = f"{prefix}{i}"
+            if ch in taken:
+                continue
+            is_diag = "diag" in (getattr(c, "protocol", "") or "").lower() or "diag" in c.name.lower()
+            s = (3 if diag and is_diag else 0) + len(words & set(re.findall(r"[a-z]{3,}", c.name.lower())))
+            if not diag and is_diag and kind == "dbc":
+                s = 0                    # an application database is not put on the diagnostic channel by its name
+            if s > score:
+                best, score = ch, s
+        return best
 
     # ----------------------------- input sync -----------------------------
     def _input_paths(self, ws: ProjectWorkspace) -> list[Path]:
@@ -568,8 +706,34 @@ class WorkspaceService:
 
             before = _tree_state(gen)
             tree_log = str(self.data_dir / project_id / "kstack_ui_tree.txt")
-            out = kstack_ui.run(exe, ws.kpaPath, safe_name(ws.projectName), ["sync", "generate"],
-                                tree_log, timeout, modules=len(ws.modules))
+            # 1. sync the input files; 2. if K-Stack applied anything, close it and complete what its
+            # sync leaves ungenerable (duplicate names, unset addresses); 3. open it again and generate
+            name = safe_name(ws.projectName)
+            first = kstack_ui.run(exe, ws.kpaPath, name, ["sync"], tree_log, timeout, modules=len(ws.modules))
+            steps = [s for s in first.get("steps") or [] if isinstance(s, dict)]
+            out = first
+            if first.get("ok"):
+                applied = any(s.get("name") == "Input files" and "Nothing to update" not in str(s.get("detail")) for s in steps)
+                if applied:
+                    from app.generate import kstack_inputs_fix
+
+                    closed = kstack_ui.run(exe, ws.kpaPath, name, ["quit"], tree_log, 60)
+                    steps += [s for s in closed.get("steps") or [] if isinstance(s, dict) and s.get("name") != "Open K-Stack"]
+                    if closed.get("ok"):
+                        try:
+                            for note in kstack_inputs_fix.repair_config(Path(ws.kstack) / "Config", Path(ws.kstack) / "Input"):
+                                steps.append({"name": "Complete the configuration", "ok": True, "detail": note})
+                        except Exception as e:  # noqa: BLE001 - generate anyway; K-Stack reports what is missing
+                            steps.append({"name": "Complete the configuration", "ok": True, "detail": f"Not completed: {e}"})
+                    else:
+                        # K-Stack stayed open: generate anyway, so that the modules that can be generated are
+                        steps.append({"name": "Complete the configuration", "ok": False,
+                                      "detail": "K-Stack could not be closed, so what its sync leaves open was not completed. "
+                                                "Close K-Stack and generate again if modules fail."})
+                if out.get("ok"):
+                    out = kstack_ui.run(exe, ws.kpaPath, name, ["generate"], tree_log, timeout, modules=len(ws.modules))
+                    steps += [s for s in out.get("steps") or [] if isinstance(s, dict) and (applied or s.get("name") != "Open K-Stack")]
+            out = {**out, "steps": steps}
             after = _tree_state(gen)
             res.steps = [s for s in out.get("steps") or [] if isinstance(s, dict)]
             res.log = [f"{'ok ' if s.get('ok') else 'FAILED '}{s.get('name')}: {s.get('detail')}" for s in res.steps]
@@ -589,8 +753,10 @@ class WorkspaceService:
                                + (f": {'; '.join(which)}." if which else
                                   ". Open Generate Code in K-Stack to see which."))
             else:
-                res.message = (out.get("error") or "K-Stack automation stopped.") + \
-                    (f" K-Stack's window layout was saved to {tree_log}." if os.path.isfile(tree_log) else "")
+                err = out.get("error") or "K-Stack automation stopped."
+                # a missing licence is explained in full; the layout file adds nothing there
+                res.message = err + (f" K-Stack's window layout was saved to {tree_log}."
+                                     if os.path.isfile(tree_log) and "not licensed" not in err else "")
         try:
             logf = Path(ws.aiData) / "kstack_generate.log"
             logf.parent.mkdir(parents=True, exist_ok=True)
@@ -692,7 +858,9 @@ class WorkspaceService:
             return self._save(ws)
 
         plan = plan_port(sel.variantId, sel.hardware, sel.requirement)
-        gen_folder = ide_dir / "src" / "bsw"
+        from app.generate.ide_workspace import gen_folder as ide_gen_folder
+
+        gen_folder = ide_gen_folder(Path(ws.workspace), name, ws.platformId, sel.mcu)
         try:
             res = build_kstack_project(Path(ws.kstack), project.name, sel, plan, ws.dbcFiles, gen_folder)
         except OSError as e:

@@ -29,7 +29,7 @@ OPTIONS = {
     "hbridge": ["DC motor", "Linear actuator"],
     "pwmOut": ["Proportional valve", "Dimmed lamp", "Fan"],
 }
-MAX_SIGNALS = 150
+MAX_SIGNALS = 1500        # an HSIS alone names several hundred; a cut list gives wrong counts
 
 
 # ---------------------------------------------------------------- what a signal is
@@ -45,13 +45,30 @@ _TYPE_RULES: list[tuple[str, str]] = [
     ("flexray", r"flexray"), ("kline", r"k[\s_-]*line"),
 ]
 _OUT_WORDS = r"output|\bout\b|\bDO\b|driver|actuat|drive"
-_SKIP = re.compile(r"^(gnd|ground|pgnd|agnd|sgnd|vbat|bat|battery|\+?b\+?|kl\.?\s?(15|30|31)|ign(ition)?|vcc|vdd|"
-                   r"5\s?v|3v3|supply|power|nc|n/?c|not\s*used|spare|reserved|-+)$", re.I)
+# supply, ground and unused pins, also numbered or suffixed: GND_2, GND-2, GND1, BAT_IN, IGN_IN, VSS
+_SKIP = re.compile(r"^((p|a|s|d)?gnd|ground|vss[a-z]?|vbat|bat(tery)?|\+?b\+?|kl\.?\s?(15|30|31)|ign(ition)?|vcc|vdd[a-z]?|vref[hl]?|"
+                   r"5\s?v|3v3|supply|power|nc|n/?c|not\s*used|spare|reserved|-+)([\s_-]*(in|input|out|\d{1,2}))*$", re.I)
+# the return wire of a sensor is not a second sensor: "WSS_RF Common", "APS1_RTN"
+# lines that stay on the board (between the MCU and a transceiver, memory or debugger) and supply rails
+_BOARD = re.compile(r"^(tx|rx)[_-]?(can|lin|uart|eth)\d*$|^(can|lin|uart|spi|i2c|lpuart|lpspi|lpi2c)\d*[_-](tx|rx|en|stb|scl|sda|sck|clk|miso|mosi|cs|nss)\w*$|"
+                    r"(^|_)(scl|sda|sck|miso|mosi|swdio|swclk|swd|jtag|tck|tms|tdi|tdo|xtal|extal|nreset|reset)(_|$)|^dbg_|"
+                    r"^(v?bat|ign|kl\s?\d\d)([\s_(]|$)|\(\+ve\)|[\s_](s|a|p|d)?gnd$|_v_ext$|sensor\s+supply", re.I)
+_RETURN = re.compile(r"[\s_-](common|com|return|rtn|ret|gnd|ground|minus|neg|-)$", re.I)
+_MCU_PORT = re.compile(r"^(PT[A-E]\d{1,2}|P\d{1,2}[._]\d{1,2}|P[A-K]\d{1,2}|ADC\d?_?(SE)?\d+[a-z]?|FTM\d_CH\d|AN\d{1,3}|A?VSS[A-Z]?|A?VDD[A-Z]?|VREF[HL]|"
+                       r"GPIO\d*|E?XTAL|(LP)?(I2C|SPI|UART)\d[_-]\w+|CAN\d[_-][TR]X|TIM\d+_CH\d)$", re.I)
 
 
 def kind_of(name: str, type_text: str = "", device: str = "", direction: str = "") -> str:
     """Kind from the type column first, then from the name and device."""
     t = type_text.strip()
+    d = direction.strip()
+    # a direction cell that states the type ("Analog Input", "Digital Input", "Power Input") is the type
+    if re.search(r"power|supply|ground", d, re.I):
+        return "supply"
+    if re.search(r"analog(ue)?\s*in", d, re.I):
+        return "ai"
+    if re.search(r"digital\s*in", d, re.I) and not re.search(_TYPE_RULES[0][1], f"{name} {t}", re.I):
+        return "di"
     if t:
         for kind, pat in _TYPE_RULES:
             if re.search(pat, t, re.I):
@@ -147,8 +164,23 @@ def _header(row: list[str]) -> dict[str, int] | None:
     return col
 
 
+_TABLES: dict[tuple, list] = {}
+
+
 def tables_of(name: str, data: bytes) -> list[tuple[str, list[list[str]]]]:
-    """(where, rows) for every table in an Excel, CSV or Word file."""
+    """(where, rows) for every table in an Excel, CSV or Word file. One analysis asks for the
+    tables of a file several times (signals, applications, networks, overview): they are read once."""
+    import zlib
+
+    key = (Path(name).suffix.lower(), len(data), zlib.crc32(data))
+    if key not in _TABLES:
+        if len(_TABLES) > 64:
+            _TABLES.clear()
+        _TABLES[key] = _tables_of(name, data)
+    return _TABLES[key]
+
+
+def _tables_of(name: str, data: bytes) -> list[tuple[str, list[list[str]]]]:
     ext = Path(name).suffix.lower()
     out: list[tuple[str, list[list[str]]]] = []
     try:
@@ -188,6 +220,7 @@ def tables_of(name: str, data: bytes) -> list[tuple[str, list[list[str]]]]:
 
 def from_tables(name: str, data: bytes) -> list[RequirementSignal]:
     signals: list[RequirementSignal] = []
+    mcu_side: list[RequirementSignal] = []
     for where, rows in tables_of(name, data):
         col = None
         for hi, row in enumerate(rows[:15]):          # the head row is near the top
@@ -196,25 +229,42 @@ def from_tables(name: str, data: bytes) -> list[RequirementSignal]:
                 break
         if not col:
             continue
+        found: list[RequirementSignal] = []
         for ri, row in enumerate(rows[hi + 1:], start=hi + 2):
             cell = lambda k: (row[col[k]] if k in col and col[k] < len(row) else "").strip()  # noqa: E731
             nm = re.sub(r"\s+", " ", cell("name"))
-            if not nm or _SKIP.match(nm) or len(nm) > 120:
+            if not nm or _SKIP.match(nm) or _RETURN.search(nm) or _BOARD.search(nm) or len(nm) > 120:
                 continue
             device, typ, direction = cell("device"), cell("type"), cell("direction")
             kind = kind_of(nm, typ, device, direction)
             if kind in ("nc", "power", "gnd", "ign", "supply"):
                 continue
+            # a general-purpose pin that the table says is an input is a digital input
+            if kind not in IO_KINDS and re.match(r"\s*in(put)?\b", direction, re.I) and re.search(r"gpio|digital|\bdi\b|switch", f"{typ} {device}", re.I):
+                kind = "di"
             cur = cell("current")
             # the type is shown as the kind already; current and direction are what is left to tell
             details = "; ".join(x for x in (f"{cur} A" if cur and not re.search(r"[a-z]", cur, re.I) else cur,
                                              direction if direction.lower() not in typ.lower() else "") if x)
-            signals.append(RequirementSignal(
+            found.append(RequirementSignal(
                 id="", name=nm, kind=kind if kind in IO_KINDS else "other", device=device,
                 option=option_of(kind, f"{nm} {device} {typ}"), details=details[:160],
                 pin=cell("pin")[:30], mcuPin=cell("mcu")[:40], direction=direction[:12],
                 document=name, quote=f"{where}, row {ri}", source="table"))
-    return signals
+        # a list where hardly any row has an input or output type (a list of ECUs, parts, documents)
+        # is not a signal table: taking it would raise one "type not clear" question per row
+        unknown = sum(1 for s in found if s.kind == "other")
+        if len(found) >= 8 and unknown / len(found) >= 0.75:
+            continue
+        # the pin table of the microcontroller lists the same signals a second time, at the MCU side
+        body = [r for r in rows[hi + 1:] if not any(re.fullmatch(r"(?i)not\s*used|n/?c|-+", c.strip()) for c in r)]
+        ports = sum(1 for r in body if any(_MCU_PORT.match(c.strip()) for c in r))
+        head_says = any(re.search(r"used as|alt(ernate)?\s*function|mcu\s*(port|function|pin\s*function)|port\s*name", c, re.I) for c in rows[hi])
+        suffixed = sum(1 for s in found if re.search(r"_(uc|mcu)$", s.name, re.I))
+        is_mcu = len(body) >= 8 and (ports / len(body) >= 0.6 or head_says or suffixed / max(1, len(found)) >= 0.4)
+        (mcu_side if is_mcu else signals).extend(found)
+    # the MCU pin table counts only when the document has no table of the connector's signals
+    return signals if len(signals) >= 5 else signals + mcu_side
 
 
 # ---------------------------------------------------------------- the AI's list

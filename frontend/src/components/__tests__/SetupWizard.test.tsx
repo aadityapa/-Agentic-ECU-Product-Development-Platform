@@ -12,6 +12,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(ecuSelectClient, "catalog").mockResolvedValue(catalog);
   vi.spyOn(ecuSelectClient, "variants").mockResolvedValue([board]);
+  vi.spyOn(ecuSelectClient, "functionIo").mockImplementation(async (_no, fn) => ({ function: fn, inputs: [], outputs: [], provider: "built-in" }));
   vi.spyOn(ecuSelectClient, "suggestFunctions").mockResolvedValue({
     ecuNo: 21, functions: ["Central locking", "Wiper control"], provider: "built-in", model: null,
   });
@@ -26,11 +27,26 @@ beforeEach(() => {
 });
 
 // Continue is enabled once the step's answers (and the folder check) are in.
-const cont = async () => {
+const cont = async (asTicked = false) => {
+  // on the Functions step nothing is ticked for the engineer: these tests take every function
+  if (!asTicked && screen.queryByText(/^What should the .* do\?$/)) {
+    await screen.findAllByRole("checkbox", { name: /^Include / });
+    for (const c of screen.getAllByRole("checkbox", { name: /^Include / })) if (!(c as HTMLInputElement).checked) await userEvent.click(c);
+  }
   const b = screen.getByRole("button", { name: "Continue" });
   await waitFor(() => expect(b).toBeEnabled());
   await userEvent.click(b);
 };
+// from the ECU list: its functions, the requirement step (no documents), then the hardware board
+// on the requirement step: add the documents, analyse them, sync, and land on the issues list
+const analyse = async (files: File[]) => {
+  await userEvent.upload(screen.getByLabelText("Add requirement documents"), files, { applyAccept: false });
+  await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Sync all files" }, { timeout: 8000 }));
+  // the sync starts by itself
+  await screen.findByText(/^Sync finished/, {}, { timeout: 8000 });
+};
+const toBoard = async () => { await cont(); await cont(); await cont(); };
 
 describe("SetupWizard", () => {
   it("asks for the name first and will not continue without one", async () => {
@@ -53,7 +69,7 @@ describe("SetupWizard", () => {
     expect(within(tree).getByText(/D:\\ECU Projects\\Truck BCM/)).toBeInTheDocument();
     expect(screen.getByText("Where is the workspace stored?")).toBeInTheDocument();
     // K-Stack and the IDE are asked later, once the Open ECU is configured
-    expect(screen.queryByLabelText("Which K-Stack is used?")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Which K-Stack version is used?")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Which workspace platform?")).not.toBeInTheDocument();
     // a bad folder blocks the step
     await userEvent.clear(where);
@@ -92,14 +108,19 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("button", { name: "Use this ECU" }));
     expect(ecuSelectClient.suggestFunctions).toHaveBeenCalledWith(
       0, expect.objectContaining({ name: "Tipper control unit", domain: "Hydraulics" }));
+    await cont();
+    expect(screen.getByText("Do you have any requirement documents?")).toBeInTheDocument();
+    await cont();
     expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
+    await cont();
+    expect(screen.getByText("Which hardware board?")).toBeInTheDocument();
     await cont();
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
     await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(
       0, expect.objectContaining({ can: 1, di: 0 }), expect.objectContaining({ name: "Tipper control unit" })));
   });
 
-  it("walks name, domain, ECU and functions, I/O, networks, pins and creates the project", async () => {
+  it("walks name, domain, ECU, requirements, functions, board, I/O, networks, pins and creates the project", async () => {
     const onFinish = vi.fn().mockResolvedValue({ workspace, warning: null });
     const onDone = vi.fn();
     const open = vi.spyOn(workspaceClient, "open").mockResolvedValue({ ok: true, message: "K-Stack is starting with this project.", command: [] });
@@ -113,14 +134,28 @@ describe("SetupWizard", () => {
     await cont();
 
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    // the ECU list is a screen of its own: no functions or boards on it
+    expect(screen.queryByLabelText("Add a function")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
+    await cont();
+    // then the requirement documents; without any, Continue goes on
+    expect(screen.getByText("Do you have any requirement documents?")).toBeInTheDocument();
+    await cont();
+    // then the functions: the engineer can drop a suggestion and add their own
+    expect(screen.getByText("What should the BCM do?")).toBeInTheDocument();
     expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
     expect(screen.getByText(/Built-in suggestion/)).toBeInTheDocument();
-    // the board is chosen here, as soon as the ECU is picked
+    // nothing is ticked for the engineer, so the wizard waits for a choice
+    expect(screen.getByLabelText("Include Central locking")).not.toBeChecked();
+    expect(screen.getByLabelText("Include Wiper control")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await userEvent.click(screen.getByLabelText("Include Central locking"));
+    await userEvent.type(screen.getByLabelText("Add a function"), "Horn control{enter}");
+    await cont(true);
+    // then the hardware board
+    expect(screen.getByText("Which hardware board?")).toBeInTheDocument();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
-    // the engineer can drop a suggestion and add their own
-    await userEvent.click(screen.getByLabelText("Include Wiper control"));
-    await userEvent.type(screen.getByLabelText("Add a function"), "Horn control{enter}");
     await cont();
 
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
@@ -185,7 +220,23 @@ describe("SetupWizard", () => {
     // starts on the one that suits the board's MCU (Renesas here)
     expect(screen.getByText("Which K-Stack and IDE for this Open ECU?")).toBeInTheDocument();
     expect(screen.getByText(/uses the Renesas RH850\/F1K/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Which K-Stack is used?")).toHaveValue(workspaceOptions.kstack[0].path);
+    expect(screen.getByLabelText("Which K-Stack version is used?")).toHaveValue(workspaceOptions.kstack[0].path);
+    // tool-chain details: the target device comes from the board, the rest is typed
+    expect((screen.getByLabelText("Target device") as HTMLInputElement).value).toMatch(/RH850/);
+    // versions are offered for the chosen platform and compiler; "Other…" takes anything else
+    const platform0 = screen.getByLabelText("Which workspace platform?");
+    await waitFor(() => expect(platform0).toHaveValue("e2studio"));
+    const wsVersion = screen.getByLabelText("Workspace version");
+    expect(within(wsVersion).getByRole("option", { name: "2024-10" })).toBeInTheDocument();
+    await userEvent.selectOptions(wsVersion, "2024-10");
+    expect(screen.getByLabelText("Compiler version")).toHaveDisplayValue("Choose the compiler first");
+    await userEvent.selectOptions(screen.getByLabelText("Compiler"), "CC-RH");
+    await userEvent.selectOptions(screen.getByLabelText("Compiler version"), "V2.06.00");
+    await userEvent.selectOptions(screen.getByLabelText("Compiler version"), "Other…");
+    await userEvent.type(screen.getByLabelText("Compiler version, typed"), "V2.08.00");
+    expect(screen.getByLabelText("Compiler version, typed")).toHaveValue("V2.08.00");
+    expect(screen.getByLabelText("Workspace location")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("SIP package path"), "D:/SIP");
     const platform = screen.getByLabelText("Which workspace platform?");
     await waitFor(() => expect(platform).toHaveValue("e2studio"));
     expect(within(platform).getByRole("option", { name: /e2 studio - recommended/ })).toBeInTheDocument();
@@ -240,7 +291,7 @@ describe("SetupWizard", () => {
     expect(screen.queryByRole("radio", { name: /Body/ })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Braking.*1 matching ECU/ })).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole("list", { name: "Matching ECUs" })).getByText("ABS ECU"));
-    expect(screen.getByText("Which ECU, and what should it do?")).toBeInTheDocument();
+    expect(screen.getByText("Which ECU?")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /ABS ECU/ })).toBeChecked();
   });
 
@@ -282,9 +333,12 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont();
+    // before the board step only the function views are offered
+    expect(screen.queryByRole("tab", { name: "Pin map" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Flow diagram" })).toHaveAttribute("aria-selected", "true");
+    await toBoard();
     expect(await screen.findByText("Fits")).toBeInTheDocument();
-    // 3D is the default view; the test browser has no WebGL, so it says so
+    // from the board step on, 3D is the default view; the test browser has no WebGL, so it says so
     expect(await screen.findByText(/3D view cannot be drawn/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Block diagram" }));
     const diagram = screen.getByRole("img", { name: /Block diagram of the .*Low variant/ });
@@ -297,52 +351,83 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("img", { name: /ECU housing and connectors/ })).toBeInTheDocument();
   });
 
-  it("reads requirement documents in the ECU step and chooses the board from them", async () => {
-    const scan = vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+  it("analyses the requirement documents, syncs them, lists the issues and chooses the board from them", async () => {
+    const all = {
       documents: [{ name: "spec.txt", ok: true, chars: 400, error: "" }, { name: "scan.png", ok: false, chars: 0, error: "No text was found in the file." }],
       requirement: { can: 2, hsOut: 7 },
       evidence: [
-        { key: "hsOut", label: "high-side outputs", value: 7, quote: "seven high-side outputs drive the lamps", document: "spec.txt", assumed: false },
-        { key: "can", label: "CAN channels", value: 2, quote: "The ECU has 2 CAN channels", document: "spec.txt", assumed: false },
+        { key: "hsOut" as const, label: "high-side outputs", value: 7, quote: "seven high-side outputs drive the lamps", document: "spec.txt", assumed: false },
+        { key: "can" as const, label: "CAN channels", value: 2, quote: "The ECU has 2 CAN channels", document: "spec.txt", assumed: false },
       ],
+      applications: [{ name: "Exterior lighting", inputs: ["Light switch"], outputs: ["Low beam"], note: "Confirm the lamp wattage.", document: "spec.txt" }],
       functions: ["Lamp outage detection", "central locking"],
       provider: "openai:gpt-test",
-    });
+    };
+    // asked file by file first, then for all of them together
+    const scan = vi.spyOn(ecuSelectClient, "scanRequirements").mockImplementation(async (files) =>
+      ({ ...all, documents: all.documents.filter((d) => files.some((f) => f.name === d.name)) }));
     const onFinish = vi.fn().mockResolvedValue({ workspace: null, warning: null });
     render(<SetupWizard onFinish={onFinish} onCancel={vi.fn()} />);
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
-    // the documents are asked for in the domain step, several at once
+    // the documents are no longer asked for on the domain step
+    expect(screen.queryByLabelText("Add requirement documents")).not.toBeInTheDocument();
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+
     const files = [new File(["a"], "spec.txt", { type: "text/plain" }), new File(["b"], "scan.png", { type: "image/png" })];
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), files, { applyAccept: false });
-    // asked twice: at once from the text, then with the AI
-    await waitFor(() => expect(scan).toHaveBeenCalledWith(files, expect.any(String), true, expect.any(Function)));
-    await waitFor(() => expect(scan).toHaveBeenLastCalledWith(files, expect.any(String)));
-    expect(await screen.findByText(/Found in your documents \(read by the AI\)/)).toBeInTheDocument();
-    expect(screen.getByText("seven high-side outputs drive the lamps")).toBeInTheDocument();
-    expect(screen.getByText("No text was found in the file.")).toBeInTheDocument();
-    await cont();
+    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+    expect(await screen.findByText("Analysis complete", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(scan).toHaveBeenCalledWith([files[0]], expect.any(String), true, expect.any(Function));
+    expect(scan).toHaveBeenCalledWith([files[1]], expect.any(String), true, expect.any(Function));
+    expect(scan).toHaveBeenLastCalledWith(files, expect.any(String));
+    const perFile = screen.getByRole("list", { name: "Found in each file" });
+    expect(within(perFile).getByText("No text was found in the file.")).toBeInTheDocument();
+    expect(within(perFile).getByText(/Found 1 application, 7 high-side outputs, 2 CAN channels/)).toBeInTheDocument();
+    // the result is not in the setup before the sync
+    expect(ecuSelectClient.match).not.toHaveBeenCalledWith(21, expect.objectContaining({ hsOut: 7 }), null);
 
-    // picking the ECU matches the board with the documents' counts on top of the typical ones
-    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sync all files" }));
+    const items = screen.getByRole("list", { name: "Items to sync" });
+    expect(within(items).getByText("spec.txt")).toBeInTheDocument();
+    expect(within(items).getByText("2 functions from the documents")).toBeInTheDocument();
+    expect(await screen.findByText("Sync finished. 2 things need your attention", {}, { timeout: 8000 })).toBeInTheDocument();
     await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ can: 2, hsOut: 7 }), null));
-    expect(await screen.findByText(/Chosen from what your requirement documents ask for/)).toBeInTheDocument();
-    expect(screen.getByText(/Using 2 counts from your requirement documents \(7 high-side outputs, 2 CAN channels\)/)).toBeInTheDocument();
-    expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
-    // new functions are added once, existing ones are not repeated
+
+    // the issues: an unreadable file and the open point of an application
+    const issues = screen.getByRole("list", { name: "Issues" });
+    expect(within(issues).getByText("scan.png could not be read")).toBeInTheDocument();
+    expect(within(issues).getByText("Open point for Exterior lighting")).toBeInTheDocument();
+    // filter by feature, answer the issue, then find it under Answered
+    await userEvent.selectOptions(screen.getByLabelText("Feature"), "Exterior lighting");
+    expect(within(issues).queryByText("scan.png could not be read")).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 of 2 issues, 2 open/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Your response to: Open point for Exterior lighting"), "55 W per lamp");
+    await userEvent.click(screen.getByRole("button", { name: "Save response" }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await userEvent.selectOptions(screen.getByLabelText("Status"), "answered");
+    expect(within(issues).getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await userEvent.selectOptions(screen.getByLabelText("File"), "scan.png");
+    await userEvent.click(screen.getByRole("button", { name: "Skip: scan.png could not be read" }));
+    expect(screen.queryByRole("button", { name: /Skip all/ })).not.toBeInTheDocument();
+
+    // next come the functions: those of the documents were added once; then the board follows the documents
+    await cont();
     expect(screen.getByDisplayValue("Lamp outage detection")).toBeInTheDocument();
     expect(screen.getAllByDisplayValue(/central locking/i)).toHaveLength(1);
-
-    // back in the domain step a document can be removed: the rest is read again, none left means typical counts
-    await userEvent.click(screen.getByRole("button", { name: "Change the documents" }));
-    await userEvent.click(screen.getByRole("button", { name: "Remove scan.png" }));
-    await waitFor(() => expect(scan).toHaveBeenLastCalledWith([files[0]], expect.any(String)));
-    await userEvent.click(screen.getByRole("button", { name: "Remove spec.txt" }));
-    await waitFor(() => expect(screen.queryByText(/Found in your documents/)).not.toBeInTheDocument());
     await cont();
-    expect(await screen.findByText(/Chosen from the inputs, outputs and networks this ECU needs/)).toBeInTheDocument();
-    await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.not.objectContaining({ hsOut: 7 }), null));
+    expect(await screen.findByText(/Chosen from what your requirement documents ask for/)).toBeInTheDocument();
+    expect(screen.getByText(/Using 2 counts from your requirement documents \(7 high-side outputs, 2 CAN channels\)/)).toBeInTheDocument();
+
+    // removing the documents drops what they added: back to the typical counts
+    await userEvent.click(screen.getByRole("button", { name: "Change the documents" }));
+    expect(screen.getByText(/^Sync finished/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await cont();
   });
 
   it("lets the board be decided after inputs, outputs and networks", async () => {
@@ -352,6 +437,7 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await toBoard();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     // a board that fits outright stays pre-selected; deciding later is one click
     expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
@@ -403,8 +489,22 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await toBoard();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     expect(within(boards).getByRole("radio", { name: /Decide after inputs, outputs and networks \(suggested\)/ })).toBeChecked();
+    // a board that does not cover the requirements is not called recommended
+    expect(within(boards).queryByRole("radio", { name: /\(recommended\)/ })).not.toBeInTheDocument();
+    expect(within(boards).getByRole("radio", { name: /closest, does not cover your requirements/ })).toBeInTheDocument();
+    // and a board can be proposed from the requirements, with its HSIS document
+    const made = { ...board, id: "hsis_x_board", name: "X board", custom: true };
+    const design = vi.spyOn(ecuSelectClient, "designBoard").mockResolvedValue({ variant: made, pins: 64, replaces: false, fileName: "X_board_HSIS.docx", document: btoa("doc") });
+    vi.spyOn(ecuSelectClient, "variants").mockResolvedValue([board, made]);
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const card = screen.getByRole("group", { name: "Board from your requirements" });
+    await userEvent.click(within(card).getByRole("button", { name: "Create a board and HSIS document from my requirements" }));
+    expect(design.mock.calls[0][0]).toMatchObject({ name: "X board", gaps: ["Wheel-speed sensor inputs: needs 4, board has 0"] });
+    expect(await within(card).findByRole("status")).toHaveTextContent("X board was created (64 connector pins) and added to the list.");
+    expect(within(card).getByRole("link", { name: "Download X_board_HSIS.docx" })).toBeInTheDocument();
     // the engineer can still take a board straight away
     await userEvent.click(within(boards).getByRole("radio", { name: /Low variant/ }));
     await cont();
@@ -425,6 +525,7 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await toBoard();
     await screen.findByRole("radiogroup", { name: "Karnex board" });
 
     const file = new File(["x"], "Trailer_HSIS.docx");
@@ -462,13 +563,14 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await toBoard();
     await screen.findByRole("radiogroup", { name: "Karnex board" });
     await userEvent.upload(screen.getByLabelText("HSIS document"), new File(["x"], "notes.docx"), { applyAccept: false });
     expect(await screen.findByText("No connector table was found.")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Board read from the HSIS document" })).not.toBeInTheDocument();
   });
 
-  it("shows the counts from the text at once and lets the AI refine them", async () => {
+  it("says which file is being analysed, waits for the AI check and shows the full report", async () => {
     const quick = {
       documents: [{ name: "spec.txt", ok: true, chars: 400, error: "" }], requirement: { can: 1 }, functions: [], provider: "keyword search",
       evidence: [{ key: "can" as const, label: "CAN channels", value: 1, quote: "CAN is used", document: "spec.txt", assumed: true }],
@@ -480,16 +582,28 @@ describe("SetupWizard", () => {
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    expect(screen.getByText("Do you have any requirement documents?")).toBeInTheDocument();
+    // nothing is analysed until the engineer asks for it
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "spec.txt"), { applyAccept: false });
-    // the quick result is on the page while the AI is still reading, and Continue is not held back
-    expect(await screen.findByText(/Found in your documents \(keyword search\)/)).toBeInTheDocument();
-    expect(screen.getByText(/The AI is reading the documents as well/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(ecuSelectClient.scanRequirements).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+    // the file is done, the AI check is the one running now
+    const list = await screen.findByRole("list", { name: "Files being analysed" });
+    await waitFor(() => expect(within(list).getByText(/Found 1 CAN channel\./)).toBeInTheDocument());
+    await waitFor(() => expect(within(list).getByText("AI check across all documents").closest("li")).toHaveAttribute("aria-current", "true"));
+    expect(screen.getByRole("button", { name: "Stop analysis" })).toBeInTheDocument();
     finish({ ...quick, provider: "openai:gpt-test", requirement: { can: 2 },
       evidence: [{ key: "can", label: "CAN channels", value: 2, quote: "two CAN buses", document: "spec.txt", assumed: false }] });
-    expect(await screen.findByText(/Found in your documents \(read by the AI\)/)).toBeInTheDocument();
-    expect(screen.getByText("two CAN buses")).toBeInTheDocument();
-    expect(screen.queryByText(/The AI is reading the documents as well/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Analysis complete", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText(/checked by the AI/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show the full analysis report" }));
+    expect(within(screen.getByLabelText("Full analysis report")).getByText("two CAN buses")).toBeInTheDocument();
+    // not synced yet: the wizard does not go on
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
   it("proposes a pin for every named signal and asks the engineer to confirm or change it", async () => {
@@ -511,10 +625,11 @@ describe("SetupWizard", () => {
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
-    await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "loads.xlsx"), { applyAccept: false });
-    expect(await screen.findByText(/3 named signals: Door switch, Hood switch, Rear fog lamp/)).toBeInTheDocument();
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "loads.xlsx")]);
+    await cont(); await cont();
     await screen.findByRole("radiogroup", { name: "Karnex board" });
     await cont(); await cont(); await cont();
 
@@ -539,7 +654,7 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
-  it("leaves a signal out with Do not consider and shows the reading progress", async () => {
+  it("leaves a signal out with Do not consider", async () => {
     const s = (id: string, name: string, kind: string) => ({
       id, name, kind, device: "", option: "", details: "", pin: "", mcuPin: "", direction: "", document: "loads.xlsx",
       quote: "sheet Loads, row 4", source: "table",
@@ -553,14 +668,11 @@ describe("SetupWizard", () => {
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
-    await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "loads.xlsx"), { applyAccept: false });
-    // the steps of the reading stay visible with what was found
-    const prog = await screen.findByRole("status", { name: "Reading progress" });
-    await waitFor(() => expect(within(prog).getByText(/Documents read in/)).toBeInTheDocument());
-    expect(within(prog).getByText(/1 of 1 read; 0 counts, 2 signals found/)).toBeInTheDocument();
-    expect(within(prog).getByText(/not available; the search result is used/)).toBeInTheDocument();
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "loads.xlsx")]);
+    await cont(); await cont();
     await screen.findByRole("radiogroup", { name: "Karnex board" });
     await cont(); await cont(); await cont();
     const section = await screen.findByLabelText("Signals from your documents");
@@ -593,10 +705,11 @@ describe("SetupWizard", () => {
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
-    await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "loads.xlsx"), { applyAccept: false });
-    await screen.findByText(/2 named signals/);
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "loads.xlsx")]);
+    await cont(); await cont();
     await screen.findByRole("radiogroup", { name: "Karnex board" });
     await cont(); await cont(); await cont();
     const section = await screen.findByLabelText("Signals from your documents");
@@ -620,5 +733,363 @@ describe("SetupWizard", () => {
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     const hw = onFinish.mock.calls[0][0].hardware;
     expect(hw.deviations).toEqual([expect.objectContaining({ signal: "Oil pressure", signalKind: "ai", channelKind: "di", pins: ["J1.A2"], level: "mismatch" })]);
+  });
+});
+
+describe("requirement issues", () => {
+  it("files a document inside a package under the package", async () => {
+    const { buildIssues } = await import("../Wizard/requirementIssues");
+    const list = buildIssues({
+      documents: [{ name: "Pkg.zip › docs › blob.bin", ok: false, chars: 0, error: "Unsupported file type: .bin" }],
+      requirement: {}, evidence: [], functions: [], provider: "keyword search",
+    });
+    expect(list.map((i) => [i.file, i.title])).toEqual([["Pkg.zip", "Pkg.zip › docs › blob.bin could not be read"]]);
+  });
+});
+
+describe("skipped files", () => {
+  it("lists files without text as one check, not as errors", async () => {
+    const { buildIssues } = await import("../Wizard/requirementIssues");
+    const list = buildIssues({
+      documents: [
+        { name: "Pkg.zip › build › main.o", ok: false, skipped: true, chars: 0, error: "Skipped: .o is a compiled program" },
+        { name: "Pkg.zip › build › app.elf", ok: false, skipped: true, chars: 0, error: "Skipped: .elf is a compiled program" },
+        { name: "Pkg.zip › spec.docx", ok: true, chars: 10, error: "" },
+      ],
+      requirement: { can: 1 }, functions: [], provider: "keyword search",
+      evidence: [{ key: "can", label: "CAN channels", value: 1, quote: "", document: "spec.docx", assumed: false }],
+    });
+    expect(list.map((i) => [i.severity, i.file, i.title])).toEqual([["check", "Pkg.zip", "2 files in Pkg.zip hold no text and were skipped"]]);
+  });
+});
+
+describe("network nodes", () => {
+  const matrix = {
+    document: "VCU_2W_Signal_Matrix.xlsx", where: "CAN_Messages", kind: "matrix" as const, bus: "CAN",
+    nodes: ["VCU", "MCU", "Cluster"],
+    nodeList: [{ name: "VCU", tx: 2, rx: 1 }, { name: "MCU", tx: 1, rx: 1 }, { name: "Cluster", tx: 0, rx: 2 }],
+    signals: [
+      { name: "TorqueRequest", message: "VCU_Cmd", sender: "VCU", receivers: ["MCU"] },
+      { name: "ReadyLamp", message: "VCU_Cmd", sender: "VCU", receivers: ["Cluster"] },
+      { name: "MotorSpeed", message: "MCU_Fb", sender: "MCU", receivers: ["VCU", "Cluster"] },
+    ],
+    suggested: "",
+  };
+
+  it("asks which node is this ECU before the sync, and maps its Tx and Rx signals", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "VCU_2W_Signal_Matrix.xlsx", ok: true, chars: 400, error: "" }],
+      requirement: {}, evidence: [], functions: [], provider: "keyword search", networks: [matrix],
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "VCU_2W_Signal_Matrix.xlsx"), { applyAccept: false });
+    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+    const q = await screen.findByRole("region", { name: "Network nodes" });
+    // no node looked like this ECU: the sync waits for the answer
+    expect(within(q).getByText(/1 file needs an answer/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync all files" })).toBeDisabled();
+    const pick = within(q).getByLabelText("This ECU in VCU_2W_Signal_Matrix.xlsx (CAN_Messages)");
+    expect(within(pick).getByRole("option", { name: "VCU (sends 2, receives 1)" })).toBeInTheDocument();
+    await userEvent.selectOptions(pick, "VCU");
+    expect(within(q).getByText("Tx 2")).toBeInTheDocument();
+    expect(within(q).getByText("Rx 1")).toBeInTheDocument();
+    expect(screen.getByText("network signals sent (Tx)")).toBeInTheDocument();
+    // not on this network is an answer too
+    await userEvent.selectOptions(pick, "-");
+    expect(within(q).getByText("not used")).toBeInTheDocument();
+    await userEvent.selectOptions(pick, "VCU");
+    await userEvent.click(screen.getByRole("button", { name: "Sync all files" }));
+    expect(await screen.findByText(/^Sync finished/, {}, { timeout: 8000 })).toBeInTheDocument();
+  });
+
+  it("shows the documents' functions in one card and the AI's suggestions in another", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "spec.docx", ok: true, chars: 400, error: "" }], requirement: {}, evidence: [], provider: "openai:gpt-test",
+      functions: ["Lamp outage detection", "Central locking"],
+      applications: [{ name: "Torque arbitration", inputs: ["Throttle"], outputs: ["Torque request"], note: "", document: "spec.docx" }],
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "spec.docx"), { applyAccept: false });
+    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sync all files" }, { timeout: 8000 }));
+    await screen.findByText(/^Sync finished/, {}, { timeout: 8000 });
+    await cont();
+    const docs = screen.getByRole("region", { name: "Functions from your requirement documents" });
+    const ai = screen.getByRole("region", { name: "AI suggestions" });
+    // the documents' functions and applications; the AI's "Central locking" is not repeated there
+    expect(within(docs).getByDisplayValue("Lamp outage detection")).toBeInTheDocument();
+    expect(within(docs).getByDisplayValue("Torque arbitration")).toBeInTheDocument();
+    expect(within(docs).getByDisplayValue("Central locking")).toBeInTheDocument();
+    expect(within(ai).getByDisplayValue("Wiper control")).toBeInTheDocument();
+    expect(within(ai).queryByDisplayValue("Central locking")).not.toBeInTheDocument();
+    // an own function goes with the documents' ones; the documents' can be unticked all at once
+    await userEvent.type(within(docs).getByLabelText("Add a function"), "Horn control{enter}");
+    expect(within(docs).getByText("added by you")).toBeInTheDocument();
+    // nothing is ticked by default; the documents' functions can be ticked all at once
+    expect(within(docs).getByLabelText("Include Torque arbitration")).not.toBeChecked();
+    await userEvent.click(within(docs).getByRole("button", { name: "Tick all functions from the documents" }));
+    expect(within(docs).getByLabelText("Include Torque arbitration")).toBeChecked();
+    expect(within(ai).getByLabelText("Include Wiper control")).not.toBeChecked();
+  });
+
+  it("lets the reviewer correct a function: the change is checked, confirmed, shown everywhere and written to the AI Studio documents", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "FS.docx", ok: true, chars: 400, error: "" }], requirement: {}, evidence: [], provider: "keyword search", functions: [],
+      applications: [
+        { name: "Power window", inputs: ["Window switch", "BCM_Lock"], outputs: ["Window motor"], inputVia: ["hw", "can"], outputVia: ["hw"],
+          inputInfo: ["Switch on the door", ""], outputInfo: [""], note: "", document: "FS.docx" },
+        { name: "Central locking", inputs: ["BCM_Lock"], outputs: ["Lock motor"], inputVia: ["can"], outputVia: ["hw"], note: "", document: "FS.docx" }],
+    });
+    const docs = vi.spyOn(ecuSelectClient, "updatedDocuments").mockResolvedValue([
+      { name: "BCM_FS_REV_01_Power_window.docx", basedOn: "FS.docx", note: "Reviewed feature specification: 2 change(s) by the reviewer.", content: btoa("x") }]);
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const onFinish = vi.fn();
+    render(<SetupWizard onFinish={onFinish} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "FS.docx")]);
+    await cont(true);
+    await userEvent.click(screen.getByLabelText("Include Power window"));
+    await userEvent.click(screen.getByLabelText("Include Central locking"));
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
+    // click an input in the diagram: the editor opens on that function
+    await userEvent.click(within(screen.getByLabelText("Port diagram of Power window")).getByRole("button", { name: "Edit BCM_Lock" }));
+    const ed = screen.getByRole("dialog", { name: "Edit Power window" });
+    expect(within(ed).getByRole("button", { name: "Check and save…" })).toBeDisabled();
+    // rename the CAN input (Central locking reads it too) and add a wired input without a name
+    const name = within(ed).getByLabelText("Input 2 name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "BCM_LockReq");
+    await userEvent.click(within(ed).getByRole("button", { name: "Add input" }));
+    await userEvent.click(within(ed).getByRole("button", { name: "Check and save…" }));
+    // nothing is saved yet: the change, its impact and what is wrong are shown first
+    expect(within(ed).getByRole("region", { name: "What changes" })).toHaveTextContent("Input BCM_Lock renamed to BCM_LockReq.");
+    expect(within(ed).getByRole("region", { name: "Impact on the system" })).toHaveTextContent("BCM_Lock is also used by Central locking");
+    expect(within(ed).getByRole("alert", { name: "Must be corrected" })).toHaveTextContent("An input has no name.");
+    expect(within(ed).getByRole("button", { name: "Confirm and save" })).toBeDisabled();
+    expect(within(screen.getByLabelText("Port diagram of Power window")).queryByText("BCM_LockReq")).not.toBeInTheDocument();
+    // correct it, check again: a warning has to be acknowledged before saving
+    await userEvent.click(within(ed).getByRole("button", { name: "Back to editing" }));
+    await userEvent.type(within(ed).getByLabelText("Input 3 name"), "Child lock switch");
+    await userEvent.click(within(ed).getByRole("button", { name: "Check and save…" }));
+    const save = within(ed).getByRole("button", { name: "Confirm and save" });
+    if (within(ed).queryByRole("alert", { name: "Warnings" })) {
+      expect(save).toBeDisabled();
+      await userEvent.click(within(ed).getByLabelText(/I have checked this/));
+    }
+    await userEvent.click(save);
+    // saved: the diagram shows it at once, and a message says what to do with the documents
+    expect(screen.queryByRole("dialog", { name: "Edit Power window" })).not.toBeInTheDocument();
+    const ports = within(screen.getByLabelText("Port diagram of Power window"));
+    expect(ports.getByText("BCM_LockReq")).toBeInTheDocument();
+    expect(ports.getByRole("list", { name: "Require ports: Hardwired" })).toHaveTextContent("Child lock switch");
+    expect(screen.getByText(/Saved 2 changes to Power window\..*update the AI Studio documents \(your original documents are not changed\)/)).toBeInTheDocument();
+    // it can be edited again, any number of times
+    await userEvent.click(ports.getByRole("button", { name: "Edit Child lock switch" }));
+    const again = screen.getByRole("dialog", { name: "Edit Power window" });
+    await userEvent.click(within(again).getByRole("button", { name: "Remove input Window switch" }));
+    await userEvent.click(within(again).getByRole("button", { name: "Check and save…" }));
+    await userEvent.click(within(again).getByRole("button", { name: "Confirm and save" }));
+    const card = screen.getByRole("region", { name: "Reviewer changes" });
+    expect(within(card).getByRole("status")).toHaveTextContent("3 changes saved in 1 function.");
+    expect(within(card).getByRole("status")).toHaveTextContent("The AI Studio documents do not include them yet.");
+    // the documents AI Studio writes get the corrections; the originals are only sent along to be copied
+    await userEvent.click(within(card).getByRole("button", { name: "Update the AI Studio documents now" }));
+    const sent = docs.mock.calls[0][2][0];
+    expect(docs.mock.calls[0][0].map((f: File) => f.name)).toEqual(["FS.docx"]);
+    expect(sent).toMatchObject({ function: "Power window", edited: true, document: "FS.docx" });
+    expect(sent.inputs.map((x: { name: string; source: string }) => [x.name, x.source])).toEqual([["BCM_LockReq", "changed"], ["Child lock switch", "reviewer"]]);
+    expect((sent.removed ?? []).map((x: { name: string }) => x.name)).toEqual(["Window switch"]);
+    expect(sent.log).toHaveLength(3);
+    expect(await within(card).findByRole("link", { name: "BCM_FS_REV_01_Power_window.docx" })).toBeInTheDocument();
+    expect(within(card).getByRole("status")).toHaveTextContent("The AI Studio documents below include them.");
+    // undo gives the function back as the analysis found it
+    await userEvent.click(within(card).getByRole("button", { name: "Undo these corrections" }));
+    expect(within(screen.getByLabelText("Port diagram of Power window")).getByText("BCM_Lock")).toBeInTheDocument();
+  });
+
+  it("gives an added function inputs and outputs, reuses document signals, and writes updated documents", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "m.xlsx", ok: true, chars: 400, error: "" }], requirement: {}, evidence: [], provider: "keyword search", functions: [],
+      applications: [{ name: "Power window", inputs: ["Window switch"], outputs: ["Window motor"], inputVia: ["hw"], outputVia: ["hw"],
+        inputInfo: ["Switch on the door"], outputInfo: [""], note: "", document: "m.xlsx" }],
+    });
+    const io = vi.spyOn(ecuSelectClient, "functionIo").mockResolvedValue({ function: "Wiper control", provider: "openai",
+      inputs: [{ name: "Window switch", via: "hw", info: "Switch on the door", source: "document" }, { name: "RainLevel", via: "lin", info: "Rain sensor level", source: "ai" }],
+      outputs: [{ name: "WiperCmd", via: "internal", info: "Wiper command", source: "ai" }] });
+    const docs = vi.spyOn(ecuSelectClient, "updatedDocuments").mockResolvedValue([
+      { name: "BCM_FS_ADD_01_Wiper_control.docx", basedOn: "", note: "New feature specification: 2 inputs, 1 outputs, 2 of them new signals.", content: btoa("x") },
+      { name: "m_updated.xlsx", basedOn: "m.xlsx", note: "Copy of the original with 2 new signal rows appended and highlighted.", content: btoa("y") }]);
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "m.xlsx")]);
+    await cont(true);
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
+    // a document function is never asked about; an AI suggestion is, with the document's signals passed along
+    await userEvent.click(screen.getByLabelText("Include Power window"));
+    expect(io).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByLabelText("Include Wiper control"));
+    expect(io).toHaveBeenCalledWith(expect.any(Number), "Wiper control", [
+      { name: "Window switch", via: "hw", info: "Switch on the door", dir: "in" }, { name: "Window motor", via: "hw", info: "", dir: "out" }], null);
+    const added = await screen.findByRole("region", { name: "Added functions" });
+    await waitFor(() => expect(within(added).getByRole("status")).toHaveTextContent("1 of 1 ticked function got inputs and outputs: 1 signal taken from your documents as they are, 2 new."));
+    await userEvent.selectOptions(screen.getByLabelText("Function for the block diagram"), "Wiper control");
+    const ports = screen.getByLabelText("Port diagram of Wiper control");
+    expect(within(ports).getByRole("list", { name: "Require ports: LIN" })).toHaveTextContent("RainLevel");
+    expect(within(ports).getByRole("list", { name: "Require ports: LIN" })).toHaveTextContent("new");
+    expect(within(ports).getByRole("list", { name: "Provide ports: Internal" })).toHaveTextContent("WiperCmd");
+    // the updated documents: new files, the originals are sent along untouched
+    await userEvent.click(within(added).getByRole("button", { name: "Write the updated documents now" }));
+    expect(docs.mock.calls[0][0].map((f: File) => f.name)).toEqual(["m.xlsx"]);
+    expect(docs.mock.calls[0][2].map((a: { function: string }) => a.function)).toEqual(["Wiper control"]);
+    const list = await within(added).findByRole("list", { name: "Updated documents" });
+    expect(within(list).getByRole("link", { name: "m_updated.xlsx" })).toBeInTheDocument();
+    expect(list).toHaveTextContent("From m.xlsx. Copy of the original with 2 new signal rows");
+  });
+
+  it("draws the ticked functions as blocks, a flow diagram and a flow chart that follow the selection", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "m.xlsx", ok: true, chars: 400, error: "" }], requirement: {}, evidence: [], provider: "keyword search", functions: [],
+      applications: [{ name: "Power window", inputs: ["Window switch"], outputs: ["Window motor"], note: "", document: "m.xlsx" }],
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "m.xlsx")]);
+    await cont();
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
+    // nothing ticked: nothing drawn; a ticked function appears
+    expect(screen.getByText(/No functions are ticked yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Include Power window"));
+    await userEvent.click(screen.getByLabelText("Include Wiper control"));
+    const blocks = screen.getByLabelText(/Function block diagram of/);
+    // one function at a time, chosen in a list of the ticked ones
+    const pick = within(blocks).getByLabelText("Function for the block diagram");
+    expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["Power window", "Wiper control", "All 2 functions"]);
+    expect(within(within(blocks).getByLabelText("Port diagram of Power window")).getByRole("list", { name: "Require ports: Hardwired" })).toHaveTextContent("Window switch");
+    expect(within(blocks).queryByLabelText("Port diagram of Wiper control")).not.toBeInTheDocument();
+    await userEvent.selectOptions(pick, "Wiper control");
+    expect(within(blocks).getByLabelText("Port diagram of Wiper control")).toBeInTheDocument();
+    await userEvent.selectOptions(pick, "*");
+    expect(within(blocks).getByLabelText("Port diagram of Power window")).toBeInTheDocument();
+    // untick a function: it leaves the diagram and the list
+    await userEvent.click(screen.getByLabelText("Include Wiper control"));
+    expect(within(screen.getByLabelText(/Function block diagram of/)).queryByLabelText("Port diagram of Wiper control")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Flow diagram" }));
+    expect(screen.getByRole("img", { name: /Flow diagram of .*1 application/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Flow chart" }));
+    expect(screen.getByRole("list", { name: "Flow chart of Power window" })).toBeInTheDocument();
+  });
+
+  it("shows a clicked function alone in the flow diagram, the block diagram and the flow chart", async () => {
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont(); await cont();
+    await userEvent.click(await screen.findByLabelText("Include Wiper control"));
+    await userEvent.click(screen.getByLabelText("Include Central locking"));
+    await userEvent.click(screen.getByDisplayValue("Wiper control"));
+    expect(screen.getByText("Show all functions")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
+    const blocks = screen.getByLabelText(/Function block diagram of/);
+    expect(within(blocks).getByLabelText("Port diagram of Wiper control")).toBeInTheDocument();
+    expect(within(blocks).queryByLabelText("Port diagram of Central locking")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Flow chart" }));
+    expect(screen.getByRole("list", { name: "Flow chart of Wiper control" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
+    await userEvent.selectOptions(screen.getByLabelText("Function for the block diagram"), "*");
+    expect(within(screen.getByLabelText(/Function block diagram of/)).getByLabelText("Port diagram of Central locking")).toBeInTheDocument();
+  });
+
+  it("takes any number of documents", async () => {
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    const many = Array.from({ length: 45 }, (_, i) => new File(["a"], `VCU2W_FS_${String(i + 1).padStart(2, "0")}.docx`));
+    await userEvent.upload(screen.getByLabelText("Add requirement documents"), many.slice(0, 30), { applyAccept: false });
+    await userEvent.upload(screen.getByLabelText("Add requirement documents"), many.slice(30), { applyAccept: false });
+    expect(screen.getByText("45 documents added")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Requirement documents" })).getAllByRole("listitem")).toHaveLength(45);
+  });
+
+  it("takes the applications of the documents as functions even when the AI named none", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "m.xlsx", ok: true, chars: 400, error: "" }], requirement: {}, evidence: [], provider: "keyword search", functions: [],
+      applications: [{ name: "Power window", inputs: ["Switch"], outputs: ["Motor"], note: "", document: "m.xlsx" }],
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "m.xlsx")]);
+    await cont();
+    expect(within(screen.getByRole("region", { name: "Functions from your requirement documents" })).getByDisplayValue("Power window")).toBeInTheDocument();
+  });
+
+  it("takes the node from the ECU name, and the choice gives the Tx and Rx lists", async () => {
+    const { choicesOf, defaultNodes, netKey } = await import("../Wizard/networkNodes");
+    const picked = defaultNodes([{ ...matrix, suggested: "VCU" }]);
+    expect(picked).toEqual({ [netKey(matrix)]: "VCU" });
+    expect(choicesOf([matrix], picked)).toEqual([{ document: matrix.document, where: "CAN_Messages", bus: "CAN", node: "VCU",
+      tx: ["TorqueRequest", "ReadyLamp"], rx: ["MotorSpeed"] }]);
+    expect(choicesOf([matrix], { [netKey(matrix)]: "-" })[0]).toMatchObject({ node: "", tx: [], rx: [] });
+    // in a matrix, a side that is not stated is this ECU's
+    const loose = { ...matrix, signals: [...matrix.signals, { name: "HornCmd", message: "", sender: "", receivers: ["Cluster"] },
+      { name: "SOC", message: "", sender: "BMS", receivers: [] }] };
+    expect(choicesOf([loose], picked)[0]).toMatchObject({ tx: ["TorqueRequest", "ReadyLamp", "HornCmd"], rx: ["MotorSpeed", "SOC"] });
+    expect(choicesOf([{ ...loose, kind: "dbc" as const }], picked)[0]).toMatchObject({ tx: ["TorqueRequest", "ReadyLamp"], rx: ["MotorSpeed"] });
+  });
+});
+
+describe("two views of one bus", () => {
+  it("raises an issue when two sheets of a workbook disagree on Tx and Rx", async () => {
+    const { buildIssues } = await import("../Wizard/requirementIssues");
+    const scan = { documents: [{ name: "m.xlsx", ok: true, chars: 9, error: "" }], requirement: { can: 1 }, functions: [], provider: "keyword search",
+      evidence: [{ key: "can" as const, label: "CAN channels", value: 1, quote: "", document: "m.xlsx", assumed: false }] };
+    const nets = [
+      { document: "m.xlsx", where: "CAN_Signals", bus: "CAN", node: "VCU", tx: ["A", "B"], rx: ["C"] },
+      { document: "m.xlsx", where: "TxRx_Matrix", bus: "CAN", node: "VCU", tx: ["A", "B", "D"], rx: ["C"] },
+      { document: "m.xlsx", where: "LIN_Frames_Signals", bus: "LIN", node: "VCU", tx: ["L"], rx: [] },
+    ];
+    const list = buildIssues(scan, false, nets);
+    expect(list).toHaveLength(1);
+    expect(list[0].title).toBe("CAN_Signals and TxRx_Matrix disagree on what VCU sends and receives");
+    expect(list[0].detail).toContain("Signals not the same in both: D.");
   });
 });

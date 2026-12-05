@@ -48,6 +48,16 @@ class BrowseResult(BaseModel):
     message: str = ""
 
 
+class FolderList(BaseModel):
+    """One folder of the computer the app runs on, for the in-app folder chooser."""
+    path: str = ""                 # "" = the list of drives / the top
+    parent: Optional[str] = None   # None at the top
+    folders: list[str] = Field(default_factory=list)
+    drives: list[str] = Field(default_factory=list)
+    home: str = ""
+    message: str = ""
+
+
 class DomainSuggestion(BaseModel):
     domain: str
     score: float = 0
@@ -111,6 +121,12 @@ class CreateWorkspaceRequest(BaseModel):
     kstackExe: str = ""
     platformId: str = ""
     platformExe: str = ""
+    # tool chain the engineer states for the project
+    workspaceVersion: str = ""
+    targetDevice: str = ""
+    compiler: str = ""
+    compilerVersion: str = ""
+    sipPath: str = ""
 
 
 class SetToolsRequest(BaseModel):
@@ -178,6 +194,8 @@ class ProjectWorkspace(BaseModel):
     platformId: str = ""
     platformLabel: str = ""
     platformExe: str = ""
+    # stated by the engineer: workspaceVersion, targetDevice, compiler, compilerVersion, sipPath
+    toolchain: dict[str, str] = Field(default_factory=dict)
     kpaPath: str = ""
     portXmlPath: str = ""
     ideProjectPath: str = ""

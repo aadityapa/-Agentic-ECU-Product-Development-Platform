@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { watchSession } from "./api/authClient";
 import { ProjectProvider, useProject } from "./state/projectStore";
 import { TitleBar } from "./components/TitleBar";
 import { WorkflowProgress } from "./components/WorkflowProgress";
@@ -18,6 +19,9 @@ function Workspace() {
     useProject();
   const [dialog, setDialog] = useState<Dialog>(null);
   const importRef = useRef<HTMLInputElement>(null);
+
+  // the session ended while working (expired, or the account was removed): back to the home page
+  useEffect(() => watchSession(() => { if (project) window.location.reload(); }), [project]);
 
   const doOpen = (id: string) => {
     setDialog(null);

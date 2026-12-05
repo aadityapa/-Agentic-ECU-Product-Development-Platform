@@ -68,6 +68,34 @@ async def import_hsis(file: UploadFile = File(...), name: str = Form(default="")
         summary=board["notes"])
 
 
+@router.post("/karnex-variants/design")
+def design_board(body: dict = Body(...)):
+    """Propose a board that covers the given requirement, write its HSIS document, and add the
+    board to the list. Answers with the board and the document (base64)."""
+    import base64
+
+    from app.models.project import utcnow_iso
+    from app.models.ecu_select import IoRequirement
+    from app.services import board_design, hsis_import
+
+    try:
+        req = IoRequirement(**(body.get("requirement") or {}))
+        names = {str(k): [str(x)[:80] for x in v][:200] for k, v in (body.get("signals") or {}).items() if isinstance(v, list)}
+        board, filename, data = board_design.design(str(body.get("name") or "")[:60], str(body.get("ecuName") or "")[:120], req,
+                                                    str(body.get("mcu") or "")[:60], names, str(body.get("basedOn") or "")[:80],
+                                                    [str(g)[:160] for g in (body.get("gaps") or [])][:20],
+                                                    str(body.get("baseId") or "")[:80])
+        replaces = hsis_import.custom_board(board["id"]) is not None
+        board["addedAt"] = utcnow_iso()
+        hsis_import.save(board, filename, data)
+    except hsis_import.HsisError as e:
+        raise HTTPException(422, str(e)) from e
+    pins = sum(len(b["pins"]) for c in board["connectors"] for b in c["blocks"])
+    return {"variant": KarnexVariant(**{k: board[k] for k in KarnexVariant.model_fields if k in board}), "saved": True,
+            "replaces": replaces, "pins": pins, "summary": board["notes"], "fileName": filename,
+            "document": base64.b64encode(data).decode()}
+
+
 @router.delete("/karnex-variants/{variant_id}", status_code=204)
 def delete_variant(variant_id: str):
     """Remove a board that was added from an HSIS document (built-in boards stay)."""
@@ -92,10 +120,70 @@ async def scan_requirements(files: list[UploadFile] = File(...), ecuName: str = 
     inputs, outputs and network channels they ask for, each with its source sentence."""
     from app.services import requirement_scan
 
-    if len(files) > 20:
-        raise HTTPException(422, "At most 20 documents at a time.")
+    # the web server reads at most 1000 parts of one upload; a ZIP package counts as one
+    if len(files) > 1000:
+        raise HTTPException(422, "At most 1000 files at a time. Put the rest in a ZIP package.")
     data = [(f.filename or "document", await f.read()) for f in files]
     return requirement_scan.scan(data, ecuName[:120], fast)
+
+
+@router.post("/ecu-catalog/deep-analysis")
+async def deep_analysis_start(files: list[UploadFile] = File(...), ecuName: str = Form(default="")):
+    """Start the deep analysis: the AI studies every document in full and writes one report.
+    Answers at once with a job id; ask GET .../deep-analysis/{id} for progress and the report."""
+    from app.services import deep_analysis
+
+    if deep_analysis.provider() is None:
+        raise HTTPException(409, "The deep analysis needs the AI, and no AI key is set on this server.")
+    if len(files) > 1000:
+        raise HTTPException(422, "At most 1000 files at a time. Put the rest in a ZIP package.")
+    data = [(f.filename or "document", await f.read()) for f in files]
+    return {"id": deep_analysis.start(data, ecuName[:120])}
+
+
+@router.get("/ecu-catalog/deep-analysis/{job_id}")
+def deep_analysis_get(job_id: str):
+    from app.services import deep_analysis
+
+    job = deep_analysis.get(job_id)
+    if job is None:
+        raise HTTPException(404, "This analysis is no longer known. Start it again.")
+    return job
+
+
+@router.post("/ecu-catalog/updated-documents")
+async def updated_documents(files: list[UploadFile] = File(default=[]), ecuName: str = Form(default=""),
+                            additions: str = Form(default="[]")):
+    """The documents that record the functions and signals added in the wizard. The originals are
+    not changed: workbooks come back as "<name>_updated" copies, added functions as new specifications."""
+    import base64
+    import json
+
+    from app.models.ecu_select import FunctionIo, UpdatedDocument
+    from app.services import function_additions, requirement_scan
+
+    try:
+        adds = [FunctionIo(**a) for a in json.loads(additions)][:60]
+    except Exception:  # noqa: BLE001
+        raise HTTPException(422, "The added functions could not be read.")
+    data, _ = requirement_scan.expand_archives([(f.filename or "document", await f.read()) for f in files])
+    docs = function_additions.updated_documents(ecuName[:120] or "ECU", data, adds)
+    return [UpdatedDocument(name=n, basedOn=b, note=note, content=base64.b64encode(c).decode()) for n, b, note, c in docs]
+
+
+@router.post("/ecu-catalog/{ecu_no}/function-io")
+def function_io(ecu_no: int, body: dict = Body(...), svc: EcuSelectService = Depends(get_service)):
+    """Inputs and outputs for a function the documents do not specify. Signals the documents
+    define are returned as they are defined there; only the rest is new."""
+    from app.models.ecu_select import FunctionIoRequest
+    from app.services import function_additions
+
+    req = FunctionIoRequest(**body)
+    try:
+        ecu = svc.ecu(ecu_no, req.custom)
+    except UnknownEcu as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return function_additions.suggest_io(ecu, req.function.strip()[:160], req.known[:2000])
 
 
 @router.post("/ecu-catalog/{ecu_no}/functions", response_model=FunctionSuggestion)
@@ -132,6 +220,24 @@ def confirm_selection(project_id: str, body: ConfirmSelectionRequest,
                 project_id, project_file.NOT_CONSIDERED,
                 list(body.hardware.notConsidered) if body.hardware else [],
                 "Named in the requirement documents, left out by the engineer: no pin and no configuration.")
+            def names(xs: list[str]) -> str:
+                return ", ".join(xs[:25]) + (f" and {len(xs) - 25} more" if len(xs) > 25 else "")
+
+            project_file.set_section(
+                project_id, project_file.NETWORK_NODES,
+                [(f"{n.document}{' (' + n.where + ')' if n.where else ''}, {n.bus}: " +
+                  (f"this ECU is node {n.node}. Tx {len(n.tx)}: {names(n.tx) or 'none'}. Rx {len(n.rx)}: {names(n.rx) or 'none'}."
+                   if n.node else "this ECU is not on this network."))
+                 for n in (body.hardware.networkNodes if body.hardware else [])],
+                "Chosen by the engineer when the requirement documents were analysed.")
+            issues = body.hardware.issues if body.hardware else []
+            project_file.set_section(
+                project_id, project_file.ISSUES,
+                [f"[{i.status}] {i.title}"
+                 + (f" ({', '.join(x for x in (i.file, i.feature) if x)})" if i.file or i.feature else "")
+                 + (f": {i.detail}" if i.detail else "")
+                 + (f" Engineer's response: {i.response}" if i.response.strip() else "") for i in issues],
+                "Found when the requirement documents were analysed. A response is the engineer's decision.")
         except Exception:  # noqa: BLE001
             pass
         # keep the K-Stack project, pin mapping and AI data in step with the edit

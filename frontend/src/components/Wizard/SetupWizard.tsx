@@ -11,7 +11,12 @@ import {
   type KarnexVariant,
   type LinChannel,
   type MatchResult,
+  type NetworkChoice,
+  type RequirementIssue,
   type RequirementScan,
+  type FunctionIo,
+  type FunctionSignal,
+  type KnownSignal,
 } from "../../api/ecuSelectClient";
 import {
   workspaceClient,
@@ -24,7 +29,12 @@ import {
 import { ErrorBoundary } from "../ErrorBoundary";
 import { CreatedSummary } from "./CreatedSummary";
 import { BusFile, DbcPicker, type DbcChoice } from "./DbcPicker";
-import { IDLE_SCAN, RequirementDocs, type ScanProgress } from "./RequirementDocs";
+import { FunctionEditor } from "./FunctionEditor";
+import { applyEdit, sourcesOf, type Draft, type EditReview, type FunctionEdit } from "./functionEdits";
+import { RequirementFlow, type AiRun, type FileRun, type ReqPhase } from "./RequirementFlow";
+import { buildIssues } from "./requirementIssues";
+import { choicesOf, defaultNodes } from "./networkNodes";
+import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
 import { SignalProposals } from "./SignalProposals";
 import { deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
@@ -89,21 +99,34 @@ interface Props {
   onDone?: () => void;
 }
 
-type StepId = "name" | "domain" | "ecu" | "io" | "net" | "pins" | "tools" | "review";
+type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "review";
 const STEP_LABEL: Record<StepId, string> = {
-  name: "Project", domain: "Domain", ecu: "ECU and functions", io: "Inputs and outputs",
+  name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "Inputs and outputs",
   net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", review: "Review",
 };
 const STEP_VIEW: Record<StepId, StageView> = {
-  name: "3d", domain: "3d", ecu: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", review: "3d",
+  // before the board is chosen, the views are about the functions; from the board on, about the hardware
+  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", review: "3d",
 };
 // What the 3D model shows at each step: the closed unit, the board with the
 // cover lifted, or the connectors face-on for pin work.
 const STEP_SCENE: Record<StepId, Scene3D> = {
-  name: "closed", domain: "closed", ecu: "closed", io: "open", net: "open", pins: "connectors", tools: "open", review: "closed",
+  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", review: "closed",
 };
 
-interface Fn { text: string; on: boolean }
+/** A function of the ECU and where it came from: the requirement documents, the AI's
+ * suggestion of typical functions, the engineer, or a project saved before. */
+interface Fn { text: string; on: boolean; src: "doc" | "ai" | "own" | "saved" }
+const slugName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const sameFn = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Functions the documents name: those the AI read in them, then the applications of an interface matrix. */
+const docFunctions = (s: RequirementScan | null) => {
+  const out: string[] = [];
+  for (const t of [...(s?.functions ?? []), ...(s?.applications ?? []).map((a) => a.name)])
+    // a bare number ("7") is a row or table number, never a function
+    if (/\p{L}{2}/u.test(t) && !out.some((x) => sameFn(x, t))) out.push(t.trim());
+  return out.slice(0, 80);
+};
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const STALE_BACKEND =
   "The backend is running an older version of the app. Close the ECU Backend and ECU Frontend windows, then run start.bat again.";
@@ -126,10 +149,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   // K-Stack and the IDE are chosen once the Open ECU is configured, so the
   // platform can match the board's MCU. Editing changes them on the Dashboard.
   const steps: StepId[] = editing
-    ? ["domain", "ecu", "io", "net", "pins", "review"]
+    ? ["domain", "ecu", "fns", "board", "io", "net", "pins", "review"]
     : options
-      ? ["name", "domain", "ecu", "io", "net", "pins", "tools", "review"]
-      : ["name", "domain", "ecu", "io", "net", "pins", "review"];
+      ? ["name", "domain", "ecu", "reqs", "fns", "board", "io", "net", "pins", "tools", "review"]
+      : ["name", "domain", "ecu", "reqs", "fns", "board", "io", "net", "pins", "review"];
 
   const [catalog, setCatalog] = useState<CatalogEcu[]>([]);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
@@ -142,10 +165,25 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const [fns, setFns] = useState<Fn[]>([]);
   // requirement documents: what they ask for replaces the catalogue's typical counts
   const [reqDocs, setReqDocs] = useState<File[]>([]);
+  const [fnIo, setFnIo] = useState<Record<string, FunctionIo | "loading" | "failed">>({});
+  const [newDocs, setNewDocs] = useState<{ file: File; note: string; basedOn: string }[] | null>(null);
+  const [docsBusy, setDocsBusy] = useState(false);
+  const [fnEdits, setFnEdits] = useState<Record<string, FunctionEdit>>({});
+  const [fnEditing, setFnEditing] = useState<{ id: string; focus?: string } | null>(null);
+  const [editMsg, setEditMsg] = useState("");
+  const [designed, setDesigned] = useState<{ id: string; name: string; pins: number; file: File } | null>(null);
+  const [designBusy, setDesignBusy] = useState(false);
   const [scan, setScan] = useState<RequirementScan | null>(null);
-  const [scanBusy, setScanBusy] = useState(false);
-  const [scanRefining, setScanRefining] = useState(false);   // the AI is still reading; the quick result is shown
-  const [scanProg, setScanProg] = useState<ScanProgress>(IDLE_SCAN);
+  // the requirement step: `analysis` is what was found; `scan` is what was synced into the setup
+  const [reqPhase, setReqPhase] = useState<ReqPhase>("add");
+  const [analysis, setAnalysis] = useState<RequirementScan | null>(null);
+  const [runs, setRuns] = useState<FileRun[]>([]);
+  const [aiRun, setAiRun] = useState<AiRun>({ state: "wait", started: 0 });
+  const [took, setTook] = useState(0);
+  const [issues, setIssues] = useState<RequirementIssue[]>([]);
+  // which node this ECU is in each network description the analysis found
+  const [netPick, setNetPick] = useState<Record<string, string>>({});
+  const [netChoices, setNetChoices] = useState<NetworkChoice[]>([]);
   const [scanErr, setScanErr] = useState("");
   const scanRun = useRef(0);
   const scanRef = useRef<RequirementScan | null>(null);
@@ -173,6 +211,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const [boardsTick, setBoardsTick] = useState(0);        // boards were added or removed: match again
   const [result, setResult] = useState<MatchResult | null>(null);
   const [view, setView] = useState<StageView>("3d");
+  // the function the engineer clicked on the Functions step: the views show it alone
+  const [fnFocus, setFnFocus] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -234,7 +274,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
           }
           setEcuNo(sel.ecuNo);
           setReq(completeRequirement(sel.requirement));
-          setFns(sel.hardware.functions.map((text) => ({ text, on: true })));
+          setFns(sel.hardware.functions.map((text) => ({ text, on: true, src: "saved" as const })));
           setFnSource(sel.hardware.functions.length ? "saved" : "");
           setCan(resize(sel.hardware.canChannels, sel.requirement.can, newCan));
           setLin(resize(sel.hardware.linChannels, sel.requirement.lin, newLin));
@@ -242,7 +282,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
           setEdits(editsFromSetup(vars.find((v) => v.id === sel.variantId), sel.hardware.pins));
           setSavedPlaced(placementsFromSetup(vars.find((v) => v.id === sel.variantId), completeRequirement(sel.requirement), sel.hardware.pins));
           setPeriph(peripheralsFromSetup(sel.hardware.peripherals));
-          setStep(2); // straight to inputs and outputs
+          setStep(4); // domain, ECU, functions, board are known: straight to inputs and outputs
         }
       })
       .catch((e) => alive && setLoadError(errText(e)));
@@ -308,6 +348,69 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setBoardsTick((n) => n + 1);
     if (select) { setLaterPick(false); setChoice(id); } else setPendingBoard(id);
   };
+  /** No board covers the requirements: propose one that does, with its HSIS document. */
+  const designBoard = async (select: boolean) => {
+    if (!ecu || !req) return;
+    setDesignBusy(true); setError(null);
+    try {
+      const best = result?.matches.find((m) => m.recommended) ?? result?.matches.find((m) => m.status === "partial");
+      const signals: Record<string, string[]> = {};
+      for (const s of scan?.signals ?? []) if (!notConsidered.includes(s.name)) (signals[s.kind] ??= []).push(s.name);
+      const out = await ecuSelectClient.designBoard({
+        name: `${name.trim() || ecu.abbr || ecu.name} board`, ecuName: ecu.name, requirement: req, signals,
+        mcu: variants.find((v) => v.id === best?.variantId)?.mcu ?? "", basedOn: best?.variantName ?? "", gaps: best?.gaps ?? [],
+        baseId: best?.variantId ?? "",
+      });
+      const bin = atob(out.document), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      setDesigned({ id: out.variant.id, name: out.variant.name, pins: out.pins, file: new File([bytes], out.fileName) });
+      await boardAdded(out.variant.id, select);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setDesignBusy(false);
+    }
+  };
+  const designCard = (select: boolean) => {
+    const none = !!result && !result.matches.some((m) => m.status === "full" || m.status === "external");
+    if (editing || (!none && !designed)) return null;
+    return (
+      <div className="wiz__design" role="group" aria-label="Board from your requirements">
+        {none && (<>
+          <p className="wiz__hint">No board in the list covers your requirements. A board can be proposed that has exactly the inputs, outputs and
+            networks you entered, with spare pins, together with its HSIS document.</p>
+          <button type="button" className="btn" disabled={designBusy} onClick={() => void designBoard(select)}>
+            {designBusy ? "Creating the board…" : "Create a board and HSIS document from my requirements"}
+          </button>
+        </>)}
+        {designed && (
+          <p className="wiz__fit wiz__fit--full" role="status">
+            {designed.name} was created ({designed.pins} connector pins) and added to the list.{" "}
+            <a href={URL.createObjectURL(designed.file)} download={designed.file.name}>Download {designed.file.name}</a>.
+            {" "}It is a specification for hardware design: the MCU and the electrical values still have to be confirmed.
+          </p>
+        )}
+      </div>
+    );
+  };
+  /** Write the AI Studio documents (never the originals) and list them. */
+  const docsBlock = (wait: boolean, reviewer = false) => (reviewer || !Object.keys(fnEdits).length) && (<>
+    <button className="btn btn--sm" disabled={docsBusy || wait}
+      onClick={() => { setDocsBusy(true); setError(null); makeDocs().then(() => setEditMsg("")).catch((e) => setError(errText(e))).finally(() => setDocsBusy(false)); }}>
+      {docsBusy ? "Writing…" : reviewer ? (newDocs ? "Update the AI Studio documents again" : "Update the AI Studio documents now")
+        : newDocs ? "Write the updated documents again" : "Write the updated documents now"}
+    </button>
+    {newDocs && (
+      <ul className="wiz__newdocs" aria-label="Updated documents">
+        {newDocs.map((d) => (
+          <li key={d.file.name}>
+            <a href={URL.createObjectURL(d.file)} download={d.file.name}>{d.file.name}</a>
+            <span>{d.basedOn ? `From ${d.basedOn.split(" › ").pop()}. ` : ""}{d.note}</span>
+          </li>
+        ))}
+      </ul>
+    )}
+  </>);
   const removeBoard = async (id: string) => {
     try {
       await ecuSelectClient.deleteVariant(id);
@@ -386,8 +489,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setFnBusy(true);
     try {
       const s = await ecuSelectClient.suggestFunctions(no, own);
-      const fromDocs = (scanRef.current?.functions ?? []).filter((t) => !s.functions.some((x) => x.toLowerCase() === t.toLowerCase()));
-      setFns([...s.functions, ...fromDocs].map((text) => ({ text, on: true })));
+      // a new suggestion replaces the last one; the documents' and the engineer's own stay
+      setFns((cur) => {
+        const keep = cur.filter((f) => f.src !== "ai");
+        return [...keep, ...s.functions.filter((t) => !keep.some((f) => sameFn(f.text, t))).map((text) => ({ text, on: false, src: "ai" as const }))];
+      });
       setFnSource(s.provider === "openai" ? `AI suggestion${s.model ? ` (${s.model})` : ""}` : "Built-in suggestion (AI not available)");
     } catch (e) {
       setFnSource(/\b40[45]\b/.test(errText(e)) ? STALE_BACKEND : `No suggestion: ${errText(e)}. Add the functions yourself below.`);
@@ -426,69 +532,240 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setNewDomain("");
   };
 
+  // the ticked functions with the inputs and outputs the documents give them, for the live views
+  const baseApps = useMemo<Application[]>(() => {
+    const kindOf = new Map((scan?.signals ?? []).map((x) => [slugName(x.name), x.kind]));
+    const tx = new Set(netChoices.flatMap((c) => c.tx.map(slugName)));
+    const rx = new Set(netChoices.flatMap((c) => c.rx.map(slugName)));
+    const BUSES = ["hw", "can", "lin", "net", "internal"] as const;
+    const sig = (n: string, via?: string, info = ""): AppSignal => ({ ...sigOf(n, via), info });
+    const sigOf = (n: string, via?: string): AppSignal => {
+      const k = slugName(n);
+      // the bus the document gives the signal wins; else the network node's Tx / Rx; else wired
+      const bus = BUSES.find((b) => b === via);
+      if (bus && bus !== "hw") return { name: n, via: bus, kind: bus };
+      if (!bus && (tx.has(k) || rx.has(k))) return { name: n, via: "can", kind: "can" };
+      const kind = kindOf.get(k);
+      return { name: n, via: "hw", kind: kind && kind !== "other" ? kind : "" };
+    };
+    return fns.filter((f) => f.on && f.text.trim()).map((f, i) => {
+      const doc = (scan?.applications ?? []).find((a) => sameFn(a.name, f.text));
+      const io = fnIo[slugName(f.text)];
+      if (!doc && io && typeof io === "object") {
+        const one = (s: FunctionSignal): AppSignal => ({ ...sig(s.name, s.via, s.source === "ai" ? [`${io.provider === "openai" ? "AI suggestion" : "Suggestion"}: not in the requirement documents`, s.info].filter(Boolean).join(" | ") : s.info),
+          ...(s.source === "ai" ? { origin: "ai" as const } : {}) });
+        return { id: `f${i}`, name: f.text.trim(), inputs: io.inputs.map(one), outputs: io.outputs.map(one), states: [], transitions: [],
+          note: "", document: "", where: "" };
+      }
+      return { id: `f${i}`, name: f.text.trim(), inputs: (doc?.inputs ?? []).map((n, j) => sig(n, doc?.inputVia?.[j], doc?.inputInfo?.[j])),
+        outputs: (doc?.outputs ?? []).map((n, j) => sig(n, doc?.outputVia?.[j], doc?.outputInfo?.[j])),
+        states: doc?.states ?? [], transitions: doc?.transitions ?? [],
+        note: doc?.note ?? "", document: doc?.document ?? "", where: "" };
+    });
+  }, [fns, scan, netChoices, fnIo]);
+  // what the reviewer corrected replaces what the analysis found, function by function
+  const fnApps = useMemo<Application[]>(() => baseApps.map((a) => {
+    const e = fnEdits[slugName(a.name)];
+    return e ? { ...e.app, id: a.id, name: a.name } : a;
+  }), [baseApps, fnEdits]);
+
+  // functions the documents do not specify (AI suggestions, the engineer's own): their inputs and
+  // outputs are asked for once when ticked. Signals the documents define are passed along, so they are reused as they are.
+  const known = useMemo<KnownSignal[]>(() => {
+    const out = new Map<string, KnownSignal>();
+    for (const a of scan?.applications ?? []) {
+      a.inputs.forEach((n, j) => { const k = `in:${slugName(n)}`; if (!out.has(k)) out.set(k, { name: n, via: a.inputVia?.[j] ?? "", info: a.inputInfo?.[j] ?? "", dir: "in" }); });
+      a.outputs.forEach((n, j) => { const k = `out:${slugName(n)}`; if (!out.has(k)) out.set(k, { name: n, via: a.outputVia?.[j] ?? "", info: a.outputInfo?.[j] ?? "", dir: "out" }); });
+    }
+    return [...out.values()];
+  }, [scan]);
+  const asked = useRef(new Set<string>());
+  useEffect(() => { asked.current.clear(); setFnIo({}); setNewDocs(null); setFnEdits({}); setEditMsg(""); }, [scan, ecu?.no]);
+  useEffect(() => {
+    if (!ecu || editing) return;
+    for (const f of fns) {
+      const k = slugName(f.text);
+      if (!f.on || !k || f.src === "doc" || asked.current.has(k) || (scan?.applications ?? []).some((a) => sameFn(a.name, f.text))) continue;
+      asked.current.add(k);
+      setFnIo((cur) => ({ ...cur, [k]: "loading" }));
+      ecuSelectClient.functionIo(ecu.no, f.text.trim(), known, ecu.no === 0 ? custom : null)
+        .then((io) => { if (asked.current.has(k)) { setFnIo((cur) => ({ ...cur, [k]: io })); setNewDocs(null); } })
+        .catch(() => { if (asked.current.has(k)) setFnIo((cur) => ({ ...cur, [k]: "failed" })); });
+    }
+  }, [fns, ecu, editing, scan, known, custom]);
+  /** Names of the bus signals the documents define, to check a reviewer's CAN / LIN entry against. */
+  const networkNames = useMemo(() => new Set([
+    ...netChoices.flatMap((c) => [...c.tx, ...c.rx]), ...known.filter((k) => k.via === "can" || k.via === "lin").map((k) => k.name),
+  ].map(slugName)), [netChoices, known]);
+  /** The ticked added functions that have inputs or outputs: what the updated documents record. */
+  const additions = useMemo(() => fns.filter((f) => f.on).map((f) => fnIo[slugName(f.text)])
+    .filter((io): io is FunctionIo => !!io && typeof io === "object" && io.inputs.length + io.outputs.length > 0), [fns, fnIo]);
+  /** The functions the reviewer corrected, as the documents record them. */
+  const reviewed = useMemo<FunctionIo[]>(() => baseApps.flatMap((a) => {
+    const e = fnEdits[slugName(a.name)];
+    if (!e) return [];
+    const src = sourcesOf(e);
+    const one = (x: { s: AppSignal; source: string }): FunctionSignal => ({ name: x.s.name, via: x.s.via ?? "hw", info: (x.s.info ?? "").replace(/^(AI s|S)uggestion: not in the requirement documents( \| )?/, ""), source: x.source as FunctionSignal["source"] });
+    const isDoc = (scan?.applications ?? []).some((d) => sameFn(d.name, a.name));
+    return [{ function: a.name, provider: "reviewer", inputs: src.inputs.map(one), outputs: src.outputs.map(one), edited: isDoc,
+      removed: src.removed.map((s) => ({ name: s.name, via: s.via ?? "hw", info: "", source: "document" as const })), log: e.log, document: e.base.document,
+      states: e.app.states ?? [], transitions: e.app.transitions ?? [] }];
+  }), [baseApps, fnEdits, scan]);
+  /** Everything the updated documents record: added functions as suggested, and every function the reviewer corrected. */
+  const docItems = useMemo(() => [...additions.filter((a) => !reviewed.some((r) => sameFn(r.function, a.function))), ...reviewed], [additions, reviewed]);
+  const saveFnEdit = (after: Application, review: EditReview, drafts: { inputs: Draft[]; outputs: Draft[] }) => {
+    const base = baseApps.find((a) => a.id === after.id);
+    if (!base) return;
+    const k = slugName(base.name);
+    setFnEdits((cur) => ({ ...cur, [k]: applyEdit(cur[k], base, after, drafts, review.changes) }));
+    setNewDocs(null);                                // the AI Studio documents no longer match
+    setFnEditing(null);
+    setEditMsg(`Saved ${review.changes.length} change${review.changes.length === 1 ? "" : "s"} to ${base.name}. The diagrams are updated. ` +
+      "When all your changes are done, update the AI Studio documents (your original documents are not changed).");
+  };
+  const makeDocs = async (): Promise<File[]> => {
+    if (!docItems.length) return [];
+    const docs = await ecuSelectClient.updatedDocuments(reqDocs, ecu?.name ?? "ECU", docItems);
+    const files = docs.map((d) => {
+      const bin = atob(d.content), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return { file: new File([bytes], d.name), note: d.note, basedOn: d.basedOn };
+    });
+    setNewDocs(files);
+    return files.map((f) => f.file);
+  };
+
+  // functions come after this step: only those the documents add are synced in
+  const docFns = analysis?.functions.length ?? 0;
+  const syncExtras = useMemo(() => (docFns ? [`${docFns} function${docFns === 1 ? "" : "s"} from the documents`] : []), [docFns]);
+
   /** Counts stated in the documents win over the typical ones. */
   const withDocs = (base: IoRequirement, s: RequirementScan | null): IoRequirement =>
     s ? { ...base, ...s.requirement } : base;
 
-  const changeDocs = async (files: File[]) => {
+  /** Back to the typical counts of the ECU: what the documents added is dropped. */
+  const dropSynced = () => {
+    const typical = ecu && ecu.no !== 0 ? completeRequirement(ecu.requirement) : null;
+    if (typical && scan) { setReq(typical); setCan((c) => resize(c, typical.can, newCan)); setLin((l) => resize(l, typical.lin, newLin)); setChoice(null); }
+    setScan(null);
+    setIssues([]);
+    setNetChoices([]);
+    setFns((cur) => cur.filter((f) => f.src !== "doc"));
+  };
+
+  /** The documents changed: whatever was analysed or synced no longer describes them. */
+  const changeDocs = (files: File[]) => {
+    ++scanRun.current;
     setReqDocs(files);
     setScanErr("");
+    setAnalysis(null);
+    setRuns([]);
+    setReqPhase("add");
+    dropSynced();
+  };
+
+  /** "CAN channels" → "CAN channel": every count label ends in its plural noun. */
+  const one = (label: string) => label.replace(/s$/, "");
+  const describe = (s: RequirementScan) => {
+    const parts = [
+      // a feature specification is one feature; a table split into applications is only a grouping
+      s.applications?.some((x) => x.requirements) ? `${s.applications.length} feature${s.applications.length === 1 ? "" : "s"} with ${s.applications.reduce((n, x) => n + (x.requirements ?? 0), 0)} requirements`
+        : s.applications?.length ? `${s.applications.length} application${s.applications.length === 1 ? "" : "s"}` : "",
+      s.internals?.length ? `${s.internals.length} internal signals` : "",
+      s.signals?.length ? `${s.signals.length} named signal${s.signals.length === 1 ? "" : "s"}` : "",
+      ...s.evidence.map((e) => `${e.value} ${e.value === 1 ? one(e.label) : e.label}`),
+    ].filter(Boolean);
+    return parts.length ? `Found ${parts.slice(0, 5).join(", ")}${parts.length > 5 ? " and more" : ""}.` : "Read. It names no counts or signals.";
+  };
+
+  /** Analyse file by file (so the screen can say which one), then let the AI read them all. */
+  const startAnalysis = async () => {
+    const files = reqDocs;
+    if (!files.length) return;
     const run = ++scanRun.current;
-    // back to the typical counts of the ECU, then the documents on top
-    const typical = ecu && ecu.no !== 0 ? completeRequirement(ecu.requirement) : null;
-    if (!files.length) {
-      setScan(null);
-      setScanProg(IDLE_SCAN);
-      if (typical && scan) { setReq(typical); setCan((c) => resize(c, typical.can, newCan)); setLin((l) => resize(l, typical.lin, newLin)); setChoice(null); }
+    const mine = () => run === scanRun.current;
+    const t0 = Date.now();
+    const setRun = (name: string, change: Partial<FileRun>) => { if (mine()) setRuns((cur) => cur.map((r) => (r.name === name ? { ...r, ...change } : r))); };
+    setScanErr("");
+    setAnalysis(null);
+    setRuns(files.map((f) => ({ name: f.name, state: "wait", sent: 0, found: "" })));
+    setAiRun({ state: "wait", started: 0 });
+    setReqPhase("run");
+    let readable = 0;
+    for (const f of files) {
+      setRun(f.name, { state: "send" });
+      try {
+        const got = await ecuSelectClient.scanRequirements([f], ecu?.name ?? "", true, (x) => setRun(f.name, x >= 1 ? { state: "read", sent: 1 } : { sent: x }));
+        if (!mine()) return;
+        // a .zip package comes back as the documents inside it
+        const good = got.documents.filter((d) => d.ok).length;
+        const skipped = got.documents.filter((d) => d.skipped).length;
+        const failed = got.documents.length - good - skipped;
+        const pkg = got.documents.length > 1 || (got.documents[0] && got.documents[0].name !== f.name);
+        const inside = [`${good} of ${got.documents.length} files inside read`, skipped ? `${skipped} skipped (no text)` : "",
+          failed ? `${failed} could not be read` : ""].filter(Boolean).join(", ") + ". ";
+        if (good) {
+          readable += 1;
+          setRun(f.name, { state: "done", found: (pkg ? inside : "") + describe(got) });
+        } else if (!failed && skipped) setRun(f.name, { state: "skip", found: pkg ? inside + "None of them holds text." : got.documents[0]?.error ?? "" });
+        else setRun(f.name, { state: "bad", found: (pkg && got.documents.length > 1 ? inside : "") + (got.documents.find((d) => !d.ok && !d.skipped)?.error || "The file could not be read.") });
+      } catch (e) {
+        if (!mine()) return;
+        setRun(f.name, { state: "bad", found: errText(e) });
+      }
+    }
+    if (!mine()) return;
+    if (readable === 0) { setScanErr("None of the documents could be read."); setReqPhase("add"); return; }
+    // all files together: counts add up across documents, and the AI reads the sentences
+    let result: RequirementScan | null = null;
+    let ai: AiRun["state"] = "skipped";
+    try {
+      const quick = await ecuSelectClient.scanRequirements(files, ecu?.name ?? "", true);
+      if (!mine()) return;
+      result = quick;
+      setAiRun({ state: "now", started: Date.now() });
+      try {
+        const full = await ecuSelectClient.scanRequirements(files, ecu?.name ?? "");
+        if (!mine()) return;
+        if (full.provider.startsWith("openai")) { result = { ...full, applications: full.applications?.length ? full.applications : quick.applications }; ai = "done"; }
+      } catch { ai = "failed"; }
+    } catch (e) {
+      if (mine()) { setScanErr(errText(e)); setReqPhase("add"); }
       return;
     }
-    const apply = (s: RequirementScan) => {
-      setScan(s);
-      const base = typical ?? req;
-      if (base) {
-        const next = withDocs(base, s);
-        setReq(next);
-        setCan((c) => resize(c, next.can, newCan));
-        setLin((l) => resize(l, next.lin, newLin));
-        setChoice(null);                          // let the board follow the documents
-      }
-      if (s.functions.length)
-        setFns((cur) => [...cur, ...s.functions.filter((t) => !cur.some((x) => x.text.toLowerCase() === t.toLowerCase())).map((text) => ({ text, on: true }))]);
-    };
-    setScanBusy(true);
-    setScanRefining(false);
-    const t0 = Date.now();
-    const mine = () => run === scanRun.current;
-    const step = (p: Partial<ScanProgress>) => { if (mine()) setScanProg((cur) => ({ ...cur, ...p })); };
-    setScanProg({ ...IDLE_SCAN, phase: "send", started: t0, phaseStarted: t0 });
-    let aiStarted = false;
-    let ai: ScanProgress["ai"] = "skipped";
-    let readFailed = false;
-    try {
-      // first what the text itself states, which takes a moment; then the AI's reading replaces it
-      const quick = await ecuSelectClient.scanRequirements(files, ecu?.name ?? "", true, (f) => {
-        if (mine()) setScanProg((cur) => cur.phase === "send"
-          ? (f >= 1 ? { ...cur, sent: 1, phase: "read", phaseStarted: Date.now() } : { ...cur, sent: f }) : cur);
-      });
-      if (!mine()) return;
-      apply(quick);
-      setScanBusy(false);
-      if (!quick.documents.some((d) => d.ok)) { readFailed = true; return; }
-      setScanRefining(true);
-      aiStarted = true;
-      step({ sent: 1, phase: "ai", phaseStarted: Date.now() });
-      const full = await ecuSelectClient.scanRequirements(files, ecu?.name ?? "");
-      if (!mine()) return;
-      if (full.provider.startsWith("openai")) { apply(full); ai = "done"; }
-    } catch (e) {
-      if (mine()) setScanErr(e instanceof Error ? e.message : "The documents could not be read.");
-      if (aiStarted) ai = "failed"; else readFailed = true;
-    } finally {
-      if (mine()) {
-        setScanBusy(false); setScanRefining(false);
-        setScanProg((cur) => ({ ...cur, sent: 1, phase: "done", ai, readFailed, took: Date.now() - t0 }));
-      }
+    if (!mine() || !result) return;
+    setAiRun({ state: ai, started: 0 });
+    setTook(Date.now() - t0);
+    setNetPick((cur) => defaultNodes(result!.networks ?? [], cur));
+    setAnalysis(result);
+    setReqPhase("result");
+  };
+
+  /** Sync: what the analysis found goes into the setup, and its issues are listed. */
+  const applyAnalysis = () => {
+    const s = analysis;
+    if (!s) return;
+    const typical = ecu && ecu.no !== 0 ? completeRequirement(ecu.requirement) : null;
+    setScan(s);
+    const base = typical ?? req;
+    if (base) {
+      const next = withDocs(base, s);
+      setReq(next);
+      setCan((c) => resize(c, next.can, newCan));
+      setLin((l) => resize(l, next.lin, newLin));
+      setChoice(null);                          // let the board follow the documents
     }
+    {
+      // the documents' functions come first; an AI suggestion that repeats one is dropped
+      const fromDocs = docFunctions(s);
+      // nothing is ticked for the engineer: a function already ticked stays ticked
+      setFns((cur) => [...fromDocs.map((text) => ({ text, on: cur.some((f) => f.on && sameFn(f.text, text)), src: "doc" as const })),
+        ...cur.filter((f) => f.src !== "doc" && !fromDocs.some((t) => sameFn(t, f.text)))]);
+    }
+    const nets = choicesOf(s.networks ?? [], netPick);
+    setNetChoices(nets);
+    setIssues(buildIssues(s, aiRun.state === "failed", nets));
+    setReqPhase("issues");
   };
 
   const pickEcu = (e: CatalogEcu) => {
@@ -545,6 +822,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setSaving(true);
     setError(null);
     try {
+      let extra: File[] = [];
+      if (!editing && docItems.length) {
+        try { extra = newDocs ? newDocs.map((d) => d.file) : await makeDocs(); } catch { extra = []; }
+      }
       const out = await onFinish({
         name: name.trim(), ecuNo: ecu.no, requirement: req, variantId,
         hardware: {
@@ -554,11 +835,13 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
           // editing keeps the deviations accepted when the project was made
           deviations: editing ? (existing?.selection?.hardware.deviations ?? []) : deviations,
           notConsidered: editing ? (existing?.selection?.hardware.notConsidered ?? []) : notConsidered,
+          issues: editing ? (existing?.selection?.hardware.issues ?? []) : issues,
+          networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
         },
         custom: ecu.no === 0 ? custom : null,
         setup: editing ? null : setup,
         dbc: editing ? [] : [...busFiles(dbc, req.can), ...busFiles(ldf, req.lin), ...diagFiles(cdd, req.can), ...otherFiles],
-        docs: editing ? [] : reqDocs,
+        docs: editing ? [] : [...reqDocs, ...extra],
       });
       if (out && typeof out === "object") { setOutcome(out); setSaving(false); }
     } catch (e) {
@@ -571,7 +854,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     // without the folder options (older backend) only the name is asked
     name: name.trim().length > 0 && (!options || pathCheck?.ok === true),
     domain: !!domain,
-    ecu: !!ecu && fns.some((f) => f.on && f.text.trim()),
+    ecu: !!ecu,
+    fns: !!ecu && fns.some((f) => f.on && f.text.trim()),
+    // no documents: nothing to analyse; with documents: analysed and synced first
+    reqs: !!ecu && (reqDocs.length === 0 || reqPhase === "issues"),
+    board: !!ecu,
     io: !!req && !!variant,
     net: !!req,
     pins: !!variant && !pending && unconfirmed === 0,
@@ -726,20 +1013,21 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               />
               <button className="btn btn--sm" type="submit" disabled={!newDomain.trim()}>Add domain</button>
             </form>
-            {!editing && (
-              <RequirementDocs files={reqDocs} onFiles={(f) => void changeDocs(f)} scan={scan} busy={scanBusy} refining={scanRefining} error={scanErr} progress={scanProg} />
-            )}
           </>
         );
       }
 
-      case "ecu": {
+      // One screen each, in this order: the ECU, then its functions, then the board.
+      case "ecu":
+      case "fns":
+      case "board": {
         const q = ecuQuery.trim();
         const here = (domains.find((d) => d.name === domain)?.ecus ?? []).filter((e) => ecuMatches(e, q));
         const elsewhere = q ? catalog.filter((e) => e.category !== domain && ecuMatches(e, q)) : [];
         return (
           <>
-            <h2 className="wiz__q">Which ECU, and what should it do?</h2>
+            {stepId === "ecu" && (<>
+            <h2 className="wiz__q">Which ECU?</h2>
             <p className="wiz__help">{domain}</p>
             {(isOwnDomain || customOpen || ecuNo === 0) && (
               <div className="wiz__section wiz__custom">
@@ -754,7 +1042,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                   <button className="btn btn--sm btn--primary" disabled={!customName.trim()} onClick={useCustomEcu}>
                     {ecuNo === 0 && custom ? "Update ECU" : "Use this ECU"}
                   </button>
-                  {ecuNo === 0 && custom && <span className="wiz__hint"> Using “{custom.name}”. Set its inputs and outputs in the next step.</span>}
+                  {ecuNo === 0 && custom && <span className="wiz__hint"> Using “{custom.name}”. Its requirement documents come next.</span>}
                 </div>
               </div>
             )}
@@ -808,14 +1096,155 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               </div>
             )}
 
-            {ecu && scan && scan.evidence.length > 0 && reqDocs.length > 0 && (
+
+            </>)}
+            {stepId === "fns" && ecu && (<>
+            <h2 className="wiz__q">What should the {ecu.abbr ?? ecu.name} do?</h2>
+            <p className="wiz__help">
+              Nothing is ticked yet. Tick the functions this ECU needs, change their wording, or add your own. The diagrams on the
+              right show only the ticked functions. The board is chosen next.
+            </p>
+            </>)}
+            {stepId === "fns" && ecu && (() => {
+              const row = (f: Fn) => {
+                const i = fns.indexOf(f);
+                return (
+                  <li key={i} className={`wiz__fn ${f.on ? "" : "is-off"}`}>
+                    <input type="checkbox" aria-label={`Include ${f.text}`} checked={f.on}
+                      onChange={(e) => setFns(fns.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
+                    <input className="wiz__fn-text" aria-label={`Function ${i + 1}`} value={f.text}
+                      onFocus={() => { if (f.on) { setFnFocus(f.text.trim()); if (!["fnflow", "fnblock", "fnchart"].includes(view)) setView("fnflow"); } }}
+                      onChange={(e) => setFns(fns.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
+                    {f.src === "own" && <span className="wiz__fn-tag">added by you</span>}
+                    <button className="wiz__fn-x" aria-label={`Remove ${f.text}`} onClick={() => setFns(fns.filter((_, j) => j !== i))}>×</button>
+                  </li>
+                );
+              };
+              const all = (list: Fn[], on: boolean) => setFns(fns.map((x) => (list.includes(x) ? { ...x, on } : x)));
+              const ticks = (list: Fn[], what: string) => list.length > 1 && (
+                <span className="wiz__fn-all">
+                  <button type="button" className="wiz__linkbtn" aria-label={`Tick all ${what}`} onClick={() => all(list, true)}>Tick all</button>
+                  <button type="button" className="wiz__linkbtn" aria-label={`Untick all ${what}`} onClick={() => all(list, false)}>Untick all</button>
+                </span>
+              );
+              const doc = fns.filter((f) => f.src === "doc" || f.src === "own");
+              const ai = fns.filter((f) => f.src === "ai");
+              const saved = fns.filter((f) => f.src === "saved");
+              const docCount = fns.filter((f) => f.src === "doc").length;
+              return (<>
+                {saved.length > 0 && (
+                  <section className="wiz__section wiz__fncard" aria-label="Saved functions">
+                    <div className="wiz__section-head"><h3 className="wiz__h3">Saved with this project</h3>{ticks(saved, "saved functions")}</div>
+                    <ul className="wiz__fns">{saved.map(row)}</ul>
+                  </section>
+                )}
+                <section className="wiz__section wiz__fncard wiz__fncard--doc" aria-label="Functions from your requirement documents">
+                  <div className="wiz__section-head">
+                    <h3 className="wiz__h3">From your requirement documents</h3>
+                    {ticks(doc, "functions from the documents")}
+                  </div>
+                  <p className="wiz__source">
+                    {!scan ? "No requirement documents were analysed. Add them on the Requirements step, or add the functions yourself below."
+                      : docCount ? `${docCount} function${docCount === 1 ? "" : "s"} named in the documents you synced.`
+                      : "The documents you synced name no functions. Add them yourself below, or take the AI suggestions."}
+                    {scan && docCount > 0 && (<>{" "}<button className="wiz__linkbtn" onClick={() => setStep(steps.indexOf("reqs"))}>Change the documents</button></>)}
+                  </p>
+                  {doc.length > 0 && <ul className="wiz__fns">{doc.map(row)}</ul>}
+                  <form className="wiz__addfn" onSubmit={(e) => {
+                    e.preventDefault();
+                    if (newFn.trim()) { setFns([...fns, { text: newFn.trim(), on: true, src: "own" }]); setNewFn(""); }
+                  }}>
+                    <input className="wiz__input" aria-label="Add a function" placeholder="Add your own function" value={newFn} onChange={(e) => setNewFn(e.target.value)} />
+                    <button className="btn" type="submit" disabled={!newFn.trim()}>Add</button>
+                  </form>
+                </section>
+                <section className="wiz__section wiz__fncard wiz__fncard--ai" aria-label="AI suggestions">
+                  <div className="wiz__section-head">
+                    <h3 className="wiz__h3">AI suggestions</h3>
+                    <span className="wiz__fn-headr">
+                      {ticks(ai, "AI suggestions")}
+                      <button className="btn btn--sm" disabled={fnBusy} onClick={() => void suggest(ecu.no)}>{fnBusy ? "Asking…" : "Suggest again"}</button>
+                    </span>
+                  </div>
+                  <p className="wiz__source">
+                    {fnBusy ? "Asking the AI for typical functions…" : fnSource === "saved" ? "Typical functions of this ECU." : fnSource}
+                    {!fnBusy && docCount > 0 && ai.length > 0 && `${fnSource && !/[.]$/.test(fnSource) ? "." : ""} Typical functions of this ECU; those already in your documents are not repeated.`}
+                  </p>
+                  {ai.length > 0 ? <ul className="wiz__fns">{ai.map(row)}</ul>
+                    : !fnBusy && <p className="wiz__hint">No suggestions{docCount ? " beyond the documents' functions" : ""}. Press Suggest again to ask.</p>}
+                </section>
+                {(() => {
+                  const mine = fns.filter((f) => f.on && f.src !== "doc" && !(scan?.applications ?? []).some((a) => sameFn(a.name, f.text)));
+                  if (editing || !mine.length) return null;
+                  const state = (f: Fn) => fnIo[slugName(f.text)];
+                  const waiting = mine.filter((f) => state(f) === "loading" || state(f) === undefined).length;
+                  const fresh = additions.reduce((n, a) => n + [...a.inputs, ...a.outputs].filter((x) => x.source === "ai").length, 0);
+                  const reused = additions.reduce((n, a) => n + [...a.inputs, ...a.outputs].filter((x) => x.source === "document").length, 0);
+                  const none = mine.filter((f) => { const s = state(f); return s === "failed" || (typeof s === "object" && s.inputs.length + s.outputs.length === 0); });
+                  return (
+                    <section className="wiz__section wiz__fncard" aria-label="Added functions">
+                      <h3 className="wiz__h3">Functions that are not in your documents</h3>
+                      <p className="wiz__source" role="status">
+                        {waiting ? `Working out the inputs and outputs of ${waiting} function${waiting === 1 ? "" : "s"}…`
+                          : `${additions.length} of ${mine.length} ticked function${mine.length === 1 ? "" : "s"} got inputs and outputs: ${reused} signal${reused === 1 ? "" : "s"} taken from your documents as they are, ${fresh} new.`}
+                        {!waiting && none.length > 0 && ` No inputs or outputs could be worked out for: ${none.map((f) => f.text).join(", ")}.`}
+                      </p>
+                      {additions.length > 0 && (<>
+                        <p className="wiz__hint">
+                          Your documents are not changed. The additions are written into new documents (a specification per added function, and an
+                          &ldquo;_updated&rdquo; copy of a workbook with the new signals appended), which are added to the project next to the originals.
+                        </p>
+                        {docsBlock(waiting > 0)}
+                      </>)}
+                    </section>
+                  );
+                })()}
+                {!editing && Object.keys(fnEdits).length > 0 && (() => {
+                  const list = Object.values(fnEdits);
+                  const n = list.reduce((sum, e) => sum + e.log.length, 0);
+                  return (
+                    <section className="wiz__section wiz__fncard" aria-label="Reviewer changes">
+                      <h3 className="wiz__h3">Your corrections</h3>
+                      <p className="wiz__source" role="status">
+                        {n} change{n === 1 ? "" : "s"} saved in {list.length} function{list.length === 1 ? "" : "s"}. The diagrams, the flow charts and the project data use them.
+                        {newDocs ? " The AI Studio documents below include them." : " The AI Studio documents do not include them yet."}
+                      </p>
+                      <ul className="wiz__edits">
+                        {list.map((e) => (
+                          <li key={e.base.name}>
+                            <details>
+                              <summary>{e.base.name}: {e.log.length} change{e.log.length === 1 ? "" : "s"}</summary>
+                              <ul>{e.log.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                            </details>
+                            <button type="button" className="wiz__linkbtn" onClick={() => {
+                              setFnEdits((cur) => { const next = { ...cur }; delete next[slugName(e.base.name)]; return next; });
+                              setNewDocs(null); setEditMsg(`The corrections to ${e.base.name} were undone: it is as the analysis found it.`);
+                            }}>Undo these corrections</button>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="wiz__hint">
+                        Your original documents are never changed. The corrections go into the documents AI Studio writes: a reviewed specification per
+                        corrected function with a change record, and the &ldquo;_updated&rdquo; workbook copy for added signals.
+                      </p>
+                      {docsBlock(false, true)}
+                    </section>
+                  );
+                })()}
+              </>);
+            })()}
+            {stepId === "board" && ecu && (<>
+            <h2 className="wiz__q">Which hardware board?</h2>
+            <p className="wiz__help">For the {ecu.abbr ?? ecu.name}</p>
+            {scan && scan.evidence.length > 0 && reqDocs.length > 0 && (
               <p className="wiz__hint reqdocs__used">
                 Using {scan.evidence.length} count{scan.evidence.length === 1 ? "" : "s"} from your requirement document{reqDocs.length === 1 ? "" : "s"} ({scan.evidence.map((e) => `${e.value} ${e.label}`).join(", ")}).{" "}
-                <button className="wiz__linkbtn" onClick={() => setStep(steps.indexOf("domain"))}>Change the documents</button>
+                <button className="wiz__linkbtn" onClick={() => setStep(steps.indexOf("reqs"))}>Change the documents</button>
               </p>
             )}
-
-            {ecu && (result?.matches ?? []).length > 0 && (
+            {(result?.matches ?? []).length === 0 && <p className="wiz__empty wiz__empty--gap">The boards are being matched to this ECU…</p>}
+            </>)}
+            {stepId === "board" && ecu && (result?.matches ?? []).length > 0 && (
             <div className="wiz__section">
               <h3 className="wiz__h3">Board</h3>
               <p className="wiz__hint">
@@ -835,7 +1264,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                       onChange={() => { setLaterPick(false); setChoice(m.variantId === result?.recommendedVariantId ? null : m.variantId); }}
                     />
                     <span className="wiz__boardopt-name">
-                      {m.variantName}{m.recommended ? " (recommended)" : ""}
+                      {m.variantName}{m.recommended ? (m.status === "full" ? " (recommended)" : " (closest, does not cover your requirements)") : ""}
                       {isCustomBoard(m.variantId) && <span className="wiz__boardopt-tag">from your HSIS</span>}
                     </span>
                     <span className="wiz__boardopt-why">
@@ -869,51 +1298,21 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 )}
               </div>
               {!editing && <HsisBoard onAdded={(id) => boardAdded(id, true)} />}
+              {designCard(true)}
             </div>
-            )}
-            {ecu && (
-              <div className="wiz__section">
-                <div className="wiz__section-head">
-                  <h3 className="wiz__h3">Functions of the {ecu.abbr ?? ecu.name}</h3>
-                  <button className="btn btn--sm" disabled={fnBusy} onClick={() => void suggest(ecu.no)}>
-                    {fnBusy ? "Asking…" : "Suggest again"}
-                  </button>
-                </div>
-                <p className="wiz__source">{fnBusy ? "Asking the AI for typical functions…" : fnSource === "saved" ? "Saved with this project" : fnSource}</p>
-                <ul className="wiz__fns">
-                  {fns.map((f, i) => (
-                    <li key={i} className={`wiz__fn ${f.on ? "" : "is-off"}`}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Include ${f.text}`}
-                        checked={f.on}
-                        onChange={(e) => setFns(fns.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))}
-                      />
-                      <input
-                        className="wiz__fn-text"
-                        aria-label={`Function ${i + 1}`}
-                        value={f.text}
-                        onChange={(e) => setFns(fns.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                      />
-                      <button className="wiz__fn-x" aria-label={`Remove ${f.text}`} onClick={() => setFns(fns.filter((_, j) => j !== i))}>×</button>
-                    </li>
-                  ))}
-                </ul>
-                <form
-                  className="wiz__addfn"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (newFn.trim()) { setFns([...fns, { text: newFn.trim(), on: true }]); setNewFn(""); }
-                  }}
-                >
-                  <input className="wiz__input" aria-label="Add a function" placeholder="Add your own function" value={newFn} onChange={(e) => setNewFn(e.target.value)} />
-                  <button className="btn" type="submit" disabled={!newFn.trim()}>Add</button>
-                </form>
-              </div>
             )}
           </>
         );
       }
+
+      case "reqs":
+        return (
+          <RequirementFlow phase={reqPhase} files={reqDocs} onFiles={changeDocs} runs={runs} ai={aiRun} scan={reqPhase === "issues" ? scan : analysis}
+            ecuName={ecu?.name ?? ""} took={took} error={scanErr} extras={syncExtras} issues={issues} onIssues={setIssues}
+            nodes={netPick} onNode={(k, v) => setNetPick((cur) => ({ ...cur, [k]: v }))}
+            onStart={() => void startAnalysis()} onStop={() => { ++scanRun.current; setReqPhase("add"); }}
+            onSync={() => setReqPhase("sync")} onSynced={applyAnalysis} />
+        );
 
       case "io":
         return req && (
@@ -954,7 +1353,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 <p className="wiz__hint">
                   Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
                 </p>
-                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} />
+                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
               </div>
             )}
             {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice} />}
@@ -1083,6 +1482,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                     ))}
                   </div>
                   <HsisBoard onAdded={(id) => boardAdded(id, false)} />
+                  {designCard(false)}
                   {result.matches.find((m) => m.variantId === picked)?.status === "partial" && (
                     <p className="wiz__fit wiz__fit--partial" role="status">
                       No board covers everything. What this board is short on has to be added off-board or reduced in the earlier steps.
@@ -1117,7 +1517,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 <p className="wiz__hint">
                   Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
                 </p>
-                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} />
+                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
               </div>
             )}
 
@@ -1206,6 +1606,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               onChoice={(c) => { if (c.platformId !== setup.platformId) setPlatformTouched(true); setSetup(c); }}
               options={options}
               vendor={vendorOf(variant.mcu)}
+              mcu={variant.mcu}
               section="tools"
             />
           </>
@@ -1277,6 +1678,19 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                   <dd>
                     {setup.kstackExe ? <code className="wiz__path">{setup.kstackExe}</code> : "Not chosen. The project is still created."}
                   </dd>
+                  {(setup.workspaceVersion || setup.targetDevice || setup.compiler || setup.compilerVersion || setup.sipPath) && (
+                    <>
+                      <dt>Tool chain</dt>
+                      <dd aria-label="Tool chain">
+                        {[
+                          setup.targetDevice && `Target ${setup.targetDevice}`,
+                          setup.workspaceVersion && `workspace version ${setup.workspaceVersion}`,
+                          (setup.compiler || setup.compilerVersion) && `compiler ${[setup.compiler, setup.compilerVersion].filter(Boolean).join(" ")}`,
+                        ].filter(Boolean).join("; ")}
+                        {setup.sipPath && <span className="wiz__hint"> SIP package: {setup.sipPath}</span>}
+                      </dd>
+                    </>
+                  )}
                   <dt>DBC files</dt>
                   <dd>{busFiles(dbc, req.can).map((d) => `${d.file.name} on ${d.channel}`).join("; ") || "None yet"}</dd>
                   {req.lin > 0 && (
@@ -1330,6 +1744,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               <button
                 className={`wiz__step ${i === step ? "is-current" : ""} ${i < step ? "is-done" : ""}`}
                 aria-current={i === step ? "step" : undefined}
+                title={STEP_LABEL[s]}
                 disabled={!canGo(i) || !!outcome}
                 onClick={() => setStep(i)}
               >
@@ -1408,7 +1823,21 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
           provisional={pending}
           selectedKey={selectedKey}
           onSelectKey={selectFromStage}
+          apps={fnApps}
+          hardwareTabs={steps.indexOf(stepId) >= steps.indexOf("board") || editing}
+          focus={fnFocus}
+          onFocus={setFnFocus}
+          onEditFn={editing ? undefined : (id, focus) => setFnEditing({ id, focus })}
         />
+        {editMsg && (
+          <p className="wiz__editmsg" role="status">
+            {editMsg} <button type="button" className="wiz__linkbtn" onClick={() => setEditMsg("")}>Dismiss</button>
+          </p>
+        )}
+        {fnEditing && fnApps.some((a) => a.id === fnEditing.id) && (
+          <FunctionEditor key={fnEditing.id} app={fnApps.find((a) => a.id === fnEditing.id)!} apps={fnApps} network={networkNames}
+            focus={fnEditing.focus} onSave={saveFnEdit} onClose={() => setFnEditing(null)} />
+        )}
       </div>
       </ErrorBoundary>
     </div>,

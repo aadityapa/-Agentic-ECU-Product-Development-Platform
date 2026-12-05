@@ -144,7 +144,8 @@ def test_create_project_folder_kstack_and_workspace(wired, tmp_path):
     assert kd.kind == "dbc" and kd.channel == "CAN2" and (root / "02_KStack" / "Input" / "Body.kdbc").is_file()
     out = ws.remove_dbc(p.id, "Body.kdbc")
     assert kpa["EcuNodeName"] == "ABS" and len(kpa["InputFiles"]) == 2
-    assert all(Path(f["Path"]).is_file() and len(f["Hash"]) == 64 for f in kpa["InputFiles"])
+    # never synced: no "Hash" (K-Stack reads a hash as "this content is synced")
+    assert all(Path(f["Path"]).is_file() and "Hash" not in f and f["Status"] == "pending" for f in kpa["InputFiles"])
     assert (root / "01_User_Data" / "dbc" / "Vehicle_CAN.dbc").is_file()
 
     # any other file is taken too: copied to K-Stack Input, not listed in the .kpa
@@ -364,7 +365,7 @@ def test_sync_picks_up_files_edited_added_and_deleted_on_disk(wired, tmp_path):
     assert d.messages == 3 and d.channel == "CAN0" and d.node == "ABS"
     kpa = json.loads(Path(out.kpaPath).read_text(encoding="utf-8"))
     assert kpa["InputFiles"][0]["Status"] == "pending"
-    assert kpa["InputFiles"][0]["Hash"] == d.sha256
+    assert "Hash" not in kpa["InputFiles"][0]                       # K-Stack sets it when it has synced
 
     # edited inside K-Stack Input: the newer copy wins the other way round
     _later(kin, DBC)
@@ -463,31 +464,34 @@ def test_generate_code_through_kstack_ui_automation(wired, tmp_path, monkeypatch
     calls = []
 
     def fake_run(exe_, kpa, name, actions, tree_log, timeout=300, modules=0):
-        assert modules == len(ws.get(p.id).modules) > 10
+        assert actions == ["quit"] or modules == len(ws.get(p.id).modules) > 10
         calls.append((exe_, kpa, name, actions))
         gen = Path(ws.get(p.id).genFolder) / "Can"
         gen.mkdir(parents=True, exist_ok=True)
         (gen / "Can_Cfg.c").write_text("x")
         (gen / "Can_Cfg.h").write_text("y")
-        return {"ok": True, "generated": 22, "failed": 0, "status": "22 generated, 0 failed",
-                "steps": [{"name": "Open K-Stack", "ok": True, "detail": "Started K-Stack with the project."},
-                          {"name": "Input files", "ok": True, "detail": "Sync / Update applied 1 changed database(s)."},
-                          {"name": "Generate code", "ok": True, "detail": "22 generated, 0 failed"}]}
+        step = {"sync": {"name": "Input files", "ok": True, "detail": "Sync / Update applied 1 changed database(s)."},
+                "quit": {"name": "Close K-Stack", "ok": True, "detail": "Closed K-Stack."},
+                "generate": {"name": "Generate code", "ok": True, "detail": "22 generated, 0 failed"}}[actions[0]]
+        return {"ok": True, "generated": 22 if actions == ["generate"] else None, "failed": 0, "status": "22 generated, 0 failed",
+                "steps": [{"name": "Open K-Stack", "ok": True, "detail": "Started K-Stack with the project."}, step]}
 
     monkeypatch.setattr(kstack_ui, "run", fake_run)
     out = ws.generate(p.id)
     assert out.automation == "ui" and out.generateConfigured
     out = ws.generate_code(p.id)
     g = out.lastGenerate
-    assert g.ok and g.method == "ui" and g.generated == 2 and len(g.steps) == 3
+    # sync, close K-Stack, complete the configuration, open again and generate
+    assert g.ok and g.method == "ui" and g.generated == 2
+    assert [s["name"] for s in g.steps] == ["Open K-Stack", "Input files", "Close K-Stack", "Open K-Stack", "Generate code"]
     assert "22 modules" in g.message and out.genFiles == 2
-    assert calls[0][2] == "Auto_UI" and calls[0][3] == ["sync", "generate"]
+    assert calls[0][2] == "Auto_UI" and [c[3] for c in calls] == [["sync"], ["quit"], ["generate"]]
 
     # "Open in K-Stack" does the same and does not start a second K-Stack
     started = []
     monkeypatch.setattr(ws, "_start", lambda *a, **k: started.append(a) or OpenToolResult(ok=True))
     r = ws.open(p.id, "kstack")
-    assert r.ok and "generated the code" in r.message and started == [] and len(calls) == 2
+    assert r.ok and "generated the code" in r.message and started == [] and len(calls) == 6
 
     # a failure names the problem and where the window layout was saved
     def failing(exe_, kpa, name, actions, tree_log, timeout=300, modules=0):
@@ -797,3 +801,77 @@ def test_accepted_pin_deviations_reach_the_pin_map_and_the_project_file(wired, t
     project_file.set_section(p.id, project_file.DEVIATIONS, [])
     again = project_file.read(p.id)[1]
     assert "Accepted pin deviations" not in again and "## Instructions for the assistant" in again
+
+
+def test_an_aurix_board_gets_an_aurix_development_studio_project_without_the_studio(tmp_path, monkeypatch):
+    """The studio is not installed here: the project is written all the same, with workspace paths only."""
+    from types import SimpleNamespace
+    import xml.etree.ElementTree as ET
+
+    from app.generate.ide_workspace import create_ide_project
+
+    sel = SimpleNamespace(ecuName="VCU", variantName="Board", mcu="Infineon AURIX TC4D7XP", variantId="high", hardware=None, requirement=None)
+    (tmp_path / "P" / "src" / "bsw" / "CanIf").mkdir(parents=True)
+    import app.generate.ide_workspace as iw
+    monkeypatch.setattr(iw, "io_map_header", lambda *a, **k: "/* io */\n")
+    out = create_ide_project(tmp_path, "P", "aurix", "AURIX Development Studio", sel, [], "")
+    proj = tmp_path / "P"
+    assert {".project", ".cproject"} <= set(out["created"])
+    p = (proj / ".project").read_text()
+    assert "com.infineon.aurix.buildsystem.aurixnature" in p and "<name>P</name>" in p
+    c = (proj / ".cproject").read_text()
+    ET.fromstring(c.split("?>", 2)[2])                                      # well-formed
+    assert 'value="tc4dx"' in c and "@" not in c.replace("&quot;", "") and "TriCore Debug (TASKING)" in c
+    assert "${workspace_loc:/${ProjName}/src/bsw/CanIf}" in c and str(tmp_path) not in c and ":\\" not in c
+    assert "AURIX Development Studio project" in (proj / "README.txt").read_text() and (proj / "Libraries" / "README.txt").is_file()
+    # the studio owns .cproject afterwards: it is not overwritten
+    (proj / ".cproject").write_text(c.replace("tc4dx", "tc4d7"))
+    create_ide_project(tmp_path, "P", "aurix", "AURIX Development Studio", sel, [], "")
+    assert "tc4d7" in (proj / ".cproject").read_text()
+
+
+def test_an_aurix_project_is_copied_from_the_studios_own_project(tmp_path, monkeypatch):
+    """With a project made by AURIX Development Studio on the computer, new projects are that project,
+    renamed: its Libraries, linker script and launch come along, its build output does not."""
+    from types import SimpleNamespace
+
+    import app.generate.ide_workspace as iw
+
+    t = tmp_path / "tpl"
+    for d in ("Libraries/iLLD", "scr/01-App", "gen/Can", "TriCore Debug (GCC)", ".settings"):
+        (t / d).mkdir(parents=True)
+    (t / ".project").write_text("<projectDescription><name>K_OpenECU</name><nature>com.infineon.aurix.buildsystem.aurixnature</nature></projectDescription>")
+    (t / ".cproject").write_text('<c><storageModule moduleId="org.eclipse.cdt.core.settings" name="TriCore Debug (GCC)"/>'
+                                 '<builder buildPath="${workspace_loc:/K_OpenECU}/TriCore Debug (GCC)"/></c>')
+    (t / "K_OpenECU TriCore Debug (GCC).launch").write_text("<launch project='K_OpenECU'/>")
+    (t / "Lcf_Gcc_Tricore_Tc.lsl").write_text("lsl")
+    (t / "Libraries" / "iLLD" / "Ifx.c").write_text("/* K_OpenECU is mentioned here and must stay */")
+    (t / "gen" / "Can" / "Can_Cfg.c").write_text("old")
+    (t / "scr" / "01-App" / "App.c").write_text("app")
+    (t / "TriCore Debug (GCC)" / "a.o").write_text("obj")
+    (t / ".settings" / "com.infineon.aurix.buildsystem.prefs").write_text("DEVICE-ID=TC4DA\n")
+    monkeypatch.setenv("AURIX_TEMPLATE_DIR", str(t))
+    monkeypatch.setattr(iw, "io_map_header", lambda *a, **k: "/* io */\n")
+    sel = SimpleNamespace(ecuName="VCU", variantName="Board", mcu="Infineon AURIX TC4D7XP", variantId="high")
+    root = tmp_path / "ws"
+    assert iw.gen_folder(root, "VCU_Project", "aurix", sel.mcu) == root / "VCU_Project" / "gen"
+    # what an earlier version wrote is replaced
+    (root / "VCU_Project").mkdir(parents=True)
+    (root / "VCU_Project" / ".project").write_text("<comment>ECU project - K-Stack output is built from src/bsw</comment>")
+    out = iw.create_ide_project(root, "VCU_Project", "aurix", "AURIX Development Studio", sel, [], "")
+    proj = root / "VCU_Project"
+    assert "<name>VCU_Project</name>" in (proj / ".project").read_text()
+    assert "${workspace_loc:/VCU_Project}/TriCore Debug (GCC)" in (proj / ".cproject").read_text()
+    assert "project='VCU_Project'" in (proj / "VCU_Project TriCore Debug (GCC).launch").read_text()
+    assert (proj / "Lcf_Gcc_Tricore_Tc.lsl").is_file() and (proj / ".settings" / "com.infineon.aurix.buildsystem.prefs").is_file()
+    assert "K_OpenECU" in (proj / "Libraries" / "iLLD" / "Ifx.c").read_text()          # Infineon's files are copied untouched
+    assert not (proj / "TriCore Debug (GCC)").exists() and not (proj / "src").exists() and not (proj / "CMakeLists.txt").exists()
+    assert (proj / "scr" / "01-App" / "io_map.h").is_file() and out["managed"] and "Infineon" in out["steps"]
+    # the engineer's and K-Stack's files are never overwritten on a later run
+    (proj / "gen" / "Can" / "Can_Cfg.c").write_text("generated")
+    (proj / ".cproject").write_text((proj / ".cproject").read_text() + "<!-- edited -->")
+    iw.create_ide_project(root, "VCU_Project", "aurix", "AURIX Development Studio", sel, [], "")
+    assert (proj / "gen" / "Can" / "Can_Cfg.c").read_text() == "generated" and "edited" in (proj / ".cproject").read_text()
+    # without such a project the application's own AURIX files are written, and K-Stack generates into src/bsw
+    monkeypatch.delenv("AURIX_TEMPLATE_DIR")
+    assert iw.gen_folder(root, "X", "aurix", sel.mcu) == root / "X" / "src" / "bsw"

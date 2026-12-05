@@ -116,6 +116,15 @@ taskkill /FI "WINDOWTITLE eq ECU Frontend*" /T /F >nul 2>&1
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr /R /C:":%BACKEND_PORT% .*LISTENING"') do taskkill /PID %%p /T /F >nul 2>&1
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr /R /C:":%FRONTEND_PORT% .*LISTENING"') do taskkill /PID %%p /T /F >nul 2>&1
 
+rem A copy started by another Windows account cannot be stopped from here. The
+rem browser would then keep reaching that copy, which works in the other
+rem account: other Documents folder, other K-Stack licence, windows not shown.
+timeout /t 1 /nobreak >nul
+set "BUSY="
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /R /C:":%BACKEND_PORT% .*LISTENING"') do set "BUSY=%%p"
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /R /C:":%FRONTEND_PORT% .*LISTENING"') do set "BUSY=%%p"
+if defined BUSY goto port_busy
+
 rem ---------------- Launch both servers ----------------
 rem --reload restarts the backend by itself whenever its code changes.
 echo [4/4] Starting servers...
@@ -163,6 +172,14 @@ echo.
 timeout /t 20 >nul
 endlocal
 exit /b 0
+
+:port_busy
+echo.
+echo  ERROR: the app is already running under another Windows account on this
+echo         computer (process %BUSY%), and this account (%USERNAME%) cannot stop it.
+echo         Sign in to that account and close its two server windows, or sign
+echo         that account out (Task Manager, Users tab), then run start.bat again.
+goto fail
 
 :fail
 echo.

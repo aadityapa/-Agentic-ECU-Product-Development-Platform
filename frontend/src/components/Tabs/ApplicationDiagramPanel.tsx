@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Project } from "../../types/project";
-import { workspaceClient, type Application, type ApplicationSet, type AppSignal } from "../../api/workspaceClient";
-import { KIND, type Kind } from "../Wizard/wizardModel";
+import { workspaceClient, type Application, type ApplicationSet } from "../../api/workspaceClient";
+import { PortDiagram } from "./PortDiagram";
+import { FlowChart, FlowDiagram, slug } from "./ApplicationFlow";
 
 // Application block diagram on the Dashboard: every application (software
 // function) of the ECU with the inputs it reads and the outputs it drives.
 // Combined: all applications at once, with the signals they share.
 // Individual: one application with each of its signals.
+// Flow diagram and Flow chart: see ApplicationFlow.tsx.
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
-const KIND_TEXT: Record<string, string> = { supply: "Supply", can: "CAN", lin: "LIN", net: "Network" };
-const kindText = (k?: string) => (k ? KIND_TEXT[k] ?? KIND[k as Kind]?.label ?? "" : "");
-const kindColor = (k?: string) => (k === "supply" ? "#ff9db0" : k === "net" ? "#5aa2ff" : KIND[k as Kind]?.color ?? "#9fb3c8");
 const SOURCE: Record<string, string> = {
   matrix: "Read from", sections: "Read from", ai: "Read by the AI:", manual: "Entered by you",
 };
@@ -19,7 +17,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function ApplicationDiagramPanel({ project }: { project: Project }) {
   const [data, setData] = useState<ApplicationSet | null>(null);
-  const [view, setView] = useState<"combined" | "one">("combined");
+  const [view, setView] = useState<"combined" | "one" | "flow" | "chart">("combined");
   const [appId, setAppId] = useState("");
   const [focus, setFocus] = useState("");          // a shared signal picked in the combined view
   const [edit, setEdit] = useState<Application[] | null>(null);
@@ -81,7 +79,7 @@ export function ApplicationDiagramPanel({ project }: { project: Project }) {
     <section className="hw appd" data-testid="application-diagram">
       <div className="hw__head">
         <div>
-          <h3 className="hw__title">Application block diagram</h3>
+          <h3 className="hw__title">Application diagrams</h3>
           <p className="hw__sub">
             {apps.length > 0
               ? <>{count(apps.length, "application")} with {count(t.ins, "input")} and {count(t.outs, "output")}. {SOURCE[data.source] ?? ""} {data.source !== "manual" ? data.sourceText : ""}{data.edited ? " (changed by you)" : ""}.</>
@@ -93,6 +91,8 @@ export function ApplicationDiagramPanel({ project }: { project: Project }) {
             <div className="appd__seg" role="tablist" aria-label="Diagram">
               <button role="tab" aria-selected={view === "combined"} className={view === "combined" ? "is-on" : ""} onClick={() => setView("combined")}>Combined</button>
               <button role="tab" aria-selected={view === "one"} className={view === "one" ? "is-on" : ""} onClick={() => setView("one")}>Individual</button>
+              <button role="tab" aria-selected={view === "flow"} className={view === "flow" ? "is-on" : ""} onClick={() => { setEdit(null); setView("flow"); }}>Flow diagram</button>
+              <button role="tab" aria-selected={view === "chart"} className={view === "chart" ? "is-on" : ""} onClick={() => { setEdit(null); setView("chart"); }}>Flow chart</button>
             </div>
           </div>
         )}
@@ -160,6 +160,22 @@ export function ApplicationDiagramPanel({ project }: { project: Project }) {
             click a shared signal to see which applications use it.
           </p>
         </div>
+      ) : view === "flow" ? (
+        <div className="appd__combined">
+          <FlowDiagram apps={apps} title={project.name} onChart={(id) => { setAppId(id); setView("chart"); }} />
+        </div>
+      ) : view === "chart" ? app && (
+        <div className="appd__one">
+          <div className="appd__nav">
+            <button className="btn btn--sm" disabled={at <= 0} onClick={() => setAppId(apps[at - 1].id)} aria-label="Previous application">‹</button>
+            <select aria-label="Application" value={app.id} onChange={(e) => setAppId(e.target.value)}>
+              {apps.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <button className="btn btn--sm" disabled={at >= apps.length - 1} onClick={() => setAppId(apps[at + 1].id)} aria-label="Next application">›</button>
+            <span className="appd__src">{app.document}{app.where ? `, ${app.where}` : ""}</span>
+          </div>
+          <FlowChart app={app} />
+        </div>
       ) : app && (
         <div className="appd__one">
           <div className="appd__nav">
@@ -182,19 +198,12 @@ export function ApplicationDiagramPanel({ project }: { project: Project }) {
             )}
           </div>
 
-          <div className="appd__diagram" aria-label={`Block diagram of ${app.name}`}>
-            <Side title="Inputs" list={app.inputs} side="in" apps={apps} app={app} editing={!!edit}
-              onMove={(n, to) => moveSignal(app.id, "inputs", n, to)} />
-            <div className="appd__block">
-              {edit ? (
-                <input className="appd__rename" aria-label="Application name" value={app.name}
-                  onChange={(e) => change((list) => { const a = list.find((x) => x.id === app.id); if (a) a.name = e.target.value; return list; })} />
-              ) : <strong>{app.name}</strong>}
-              <span>{app.inputs.length} in · {app.outputs.length} out</span>
-            </div>
-            <Side title="Outputs" list={app.outputs} side="out" apps={apps} app={app} editing={!!edit}
-              onMove={(n, to) => moveSignal(app.id, "outputs", n, to)} />
-          </div>
+          <PortDiagram app={app} apps={apps}
+            center={edit ? (
+              <input className="appd__rename" aria-label="Application name" value={app.name}
+                onChange={(e) => change((list) => { const a = list.find((x) => x.id === app.id); if (a) a.name = e.target.value; return list; })} />
+            ) : undefined}
+            move={edit ? { targets: apps.filter((a) => a.id !== app.id), onMove: (side, n, to) => moveSignal(app.id, side, n, to) } : undefined} />
           {app.note && <p className="appd__note"><strong>Open point in the document:</strong> {app.note}</p>}
           {edit && <p className="appd__hint">Rename the application, or move a signal to another application with the list next to it ("Remove" takes it out). After saving, the diagram is no longer rebuilt from the documents on its own.</p>}
         </div>
@@ -216,63 +225,4 @@ export function ApplicationDiagramPanel({ project }: { project: Project }) {
       {error && <p className="an__error" role="alert">{error}</p>}
     </section>
   );
-}
-
-function Side({ title, list, side, apps, app, editing, onMove }: {
-  title: string;
-  list: AppSignal[];
-  side: "in" | "out";
-  apps: Application[];
-  app: Application;
-  editing: boolean;
-  onMove: (name: string, to: string) => void;
-}) {
-  const groups = [
-    { head: side === "in" ? "Wired to the ECU" : "Driven by the ECU", items: list.filter((s) => s.via === "hw") },
-    { head: side === "in" ? "Received over the network" : "Sent over the network", items: list.filter((s) => s.via !== "hw") },
-  ].filter((g) => g.items.length);
-  return (
-    <div className={`appd__side appd__side--${side}`}>
-      <span className="appd__side-h">{title}</span>
-      {groups.length === 0 && <span className="appd__none">none named</span>}
-      {groups.map((g) => (
-        <div key={g.head} className="appd__group">
-          {groups.length > 1 || g.items[0].via !== "hw" ? <span className="appd__group-h">{g.head}</span> : null}
-          <ul>
-            {g.items.map((s) => {
-              const [core, rest] = splitName(s.name);
-              return (
-                <li key={s.name} className={`appd__sig${s.notConsidered ? " is-skipped" : ""}`} style={{ ["--k" as string]: kindColor(s.kind) }}>
-                  <div className="appd__sig-box">
-                    <span className="appd__sig-name">{core}</span>
-                    {rest && <span className="appd__sig-rest">{rest}</span>}
-                    <span className="appd__tags">
-                      {kindText(s.kind) && <span className="appd__tag appd__tag--kind">{kindText(s.kind)}</span>}
-                      {s.pin && <span className="appd__tag">pin {s.pin}</span>}
-                      {(s.shared ?? 0) > 1 && <span className="appd__tag" title={`Used by ${s.shared} applications`}>shared ×{s.shared}</span>}
-                      {s.notConsidered && <span className="appd__tag appd__tag--off">not considered</span>}
-                    </span>
-                    {editing && (
-                      <select className="appd__move" aria-label={`Move ${s.name}`} value="" onChange={(e) => e.target.value && onMove(s.name, e.target.value)}>
-                        <option value="">Move to…</option>
-                        {apps.filter((a) => a.id !== app.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                        <option value="-">Remove</option>
-                      </select>
-                    )}
-                  </div>
-                  <span className="appd__wire" aria-hidden />
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** "Potentiometer (0–5 V; sensor ground)" → name and remark. */
-function splitName(name: string): [string, string] {
-  const m = name.match(/^(.{3,}?)\s*\((.+)\)\s*$/);
-  return m ? [m[1], m[2]] : [name, ""];
 }

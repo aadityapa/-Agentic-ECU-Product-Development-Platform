@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.services import auth_service
 from app.core import workflow
 from app.models.project import (
     HistoryEventKind,
@@ -29,7 +30,12 @@ class ProjectService:
 
     # --- reads ---
     def list_projects(self) -> list[ProjectSummary]:
-        return self.store.list_summaries()
+        items = self.store.list_summaries()
+        user = auth_service.current_user.get()
+        if user is None or user.get("role") == "admin":      # no sign-in, or the administrator: all
+            return items
+        mine = auth_service.owners()
+        return [p for p in items if mine.get(p.id) == user["username"]]
 
     def get(self, project_id: str) -> Project:
         return self.store.load(project_id)
@@ -55,7 +61,11 @@ class ProjectService:
         history_service.append(
             project, HistoryEventKind.CREATED, f"Created project '{name}'."
         )
-        return self.store.save(project)
+        saved = self.store.save(project)
+        user = auth_service.current_user.get()
+        if user is not None:                                  # the signed-in engineer owns it
+            auth_service.set_owner(saved.id, user["username"])
+        return saved
 
     def update_setup(self, project_id: str, setup: ProjectSetup) -> Project:
         """Apply the Phase 2.1 setup form. ecuType flows through to the project
@@ -234,6 +244,7 @@ class ProjectService:
         if not self.store.exists(project_id):
             raise ProjectNotFound(project_id)
         self.store.delete(project_id)
+        auth_service.forget_project(project_id)
 
     def close(self, project_id: str) -> Project:
         project = self.store.load(project_id)

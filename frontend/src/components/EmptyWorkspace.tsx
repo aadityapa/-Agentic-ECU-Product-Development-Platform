@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { authClient, type AuthStatus, type User } from "../api/authClient";
+import { AccountBar, SignIn } from "./SignIn";
 
 interface Props {
   onCreateNew: () => void;
@@ -25,13 +27,33 @@ export function EmptyWorkspace({
   onImportRequirements,
   onCreateRequirementsManually,
 }: Props) {
-  const [screen, setScreen] = useState<"home" | "start">("home");
+  const [screen, setScreen] = useState<"home" | "signin" | "start">("home");
+  // sign-in: null until the server has answered; a server without sign-in answers enabled=false
+  const [auth, setAuth] = useState<AuthStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    authClient.status().then((s) => { if (alive) setAuth(s); })
+      .catch(() => { if (alive) setAuth({ enabled: false, setupNeeded: false, user: null }); });
+    return () => { alive = false; };
+  }, []);
+  const user: User | null = auth?.user ?? null;
+  const needsSignIn = !!auth?.enabled && !user;
 
-  if (screen === "start") {
+  if (screen === "signin" && needsSignIn) {
+    return (
+      <SignIn setup={!!auth?.setupNeeded} onBack={() => setScreen("home")}
+        onDone={(u) => { setAuth({ enabled: true, setupNeeded: false, user: u }); setScreen("start"); }} />
+    );
+  }
+
+  if (screen !== "home" && !needsSignIn) {
     return (
       <div className="home home--start" data-testid="empty-workspace">
         <section className="home__start" aria-labelledby="home-start">
-          <button type="button" className="home__back" onClick={() => setScreen("home")}>‹ Home</button>
+          <div className="home__startbar">
+            <button type="button" className="home__back" onClick={() => setScreen("home")}>‹ Home</button>
+            {user && <AccountBar user={user} onSignedOut={() => { setAuth({ enabled: true, setupNeeded: false, user: null }); setScreen("home"); }} />}
+          </div>
           <h2 id="home-start" className="home__starth">Start here</h2>
           <p className="home__lead">Create a project, continue one, or begin from your requirements.</p>
           <div className="empty__grid">
@@ -80,7 +102,7 @@ export function EmptyWorkspace({
             verify instead of typing.
           </p>
           <div className="home__cta">
-            <button className="btn btn--primary home__go" onClick={() => setScreen("start")}>Get started</button>
+            <button className="btn btn--primary home__go" onClick={() => setScreen(needsSignIn ? "signin" : "start")}>Get started</button>
           </div>
         </div>
       </section>

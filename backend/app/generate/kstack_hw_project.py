@@ -496,6 +496,30 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
     inputs += [{"Path": d.kstackPath or d.path, "Kind": "Diag", "Format": Path(d.name).suffix.lower() or ".cdd",
                 "Channel": d.channel, "NetworkName": d.network or Path(d.name).stem,
                 "Node": node_of(d), "Status": "pending", "Hash": d.sha256.upper()} for d in cdds]
+    # the same message name in two databases breaks K-Stack's generation: it reads unique copies
+    try:
+        from app.generate import kstack_inputs_fix
+
+        copies, more = kstack_inputs_fix.unique_copies(in_dir, {Path(d.kstackPath or d.path).name: d.channel for d in dbcs if (d.kstackPath or d.path)})
+        notes += more
+    except Exception as e:  # noqa: BLE001
+        copies = {}
+        notes.append(f"The CAN databases were not checked for repeated message names: {e}")
+    for f in inputs:
+        hit = copies.get(Path(f["Path"]).name)
+        if hit:
+            f["Path"] = str(hit)
+        try:                                        # the hash of what K-Stack reads
+            f["Hash"] = hashlib.sha256(Path(f["Path"]).read_bytes()).hexdigest().upper()
+        except OSError:
+            pass
+    # what the app last wrote, for a K-Stack that records no hash of its own
+    seen_path = ws / "ai_inputs.json"
+    try:
+        seen = json.loads(seen_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        seen = {}
+    digests = {Path(f["Path"]).name.lower(): f["Hash"] for f in inputs}
     kpa = {
         "Name": name, "Variant": "PostBuild", "Target": dev["part"],
         "SchemaVersion": "AUTOSAR_00046",
@@ -521,8 +545,15 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
             # status and time, options); a changed node makes it pending again
             for f in kpa["InputFiles"]:
                 prev = old_files.get(Path(f["Path"]).name.lower())
-                if not prev or str(prev.get("Hash", "")).upper() != f["Hash"]:
+                # K-Stack reads "Hash" as "this content has been synced": it is only kept from what
+                # K-Stack itself recorded, for the same content. Written for a file that was never
+                # synced, it makes K-Stack call the file up to date and generate empty tables.
+                digest = f.pop("Hash")
+                synced = bool(prev) and not str(prev.get("Status") or "pending").lower().startswith("pending")
+                if not synced or str(prev.get("Hash") or seen.get(Path(f["Path"]).name.lower()) or "").upper() != digest:
                     continue
+                if prev.get("Hash"):
+                    f["Hash"] = digest
                 for k, v in prev.items():
                     if k not in f:
                         f[k] = v
@@ -534,6 +565,10 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
                 kpa["Modules"] = old["Modules"]
         except Exception:  # noqa: BLE001
             pass
+    for f in kpa["InputFiles"]:
+        if str(f.get("Status") or "pending").lower().startswith("pending"):
+            f.pop("Hash", None)
+    seen_path.write_text(json.dumps(digests, indent=1), encoding="utf-8")
     kpa_path.write_text(json.dumps(kpa, indent=2, ensure_ascii=False), encoding="utf-8")
     mpath.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return {"kpa": kpa_path, "port": cfg_dir / "Port.xml", "modules": modules,

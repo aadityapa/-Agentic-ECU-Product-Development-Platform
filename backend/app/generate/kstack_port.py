@@ -85,6 +85,13 @@ def classify_signal(signal: str, used_as: str = "", direction: str = "") -> tupl
     if s.startswith("PRESSURE"):
         return "ai", 1, "channel"
 
+    # boards proposed from the requirements name their own PWM and wheel-speed pins like this
+    m = re.match(r"^PWM_UC_(\d+)", s)
+    if m:
+        return "pwmOut", int(m.group(1)), "channel"
+    m = re.match(r"^WSS_UC_(\d+)", s)
+    if m:
+        return "wss", int(m.group(1)), "channel"
     m = re.match(r"^DI_UC_IP(\d+)", s)
     if m:
         return "di", int(m.group(1)), "channel"

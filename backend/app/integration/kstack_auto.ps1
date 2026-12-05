@@ -166,6 +166,21 @@ function Write-Tree([string]$why) {
   try { [System.IO.File]::WriteAllLines($TreeLog, [string[]]$lines) } catch { }
 }
 
+# K-Stack opens its licence window instead of the asked one when this computer
+# has no licence. Say so plainly: nothing else in the run can work until then.
+function Assert-Licensed([string]$what) {
+  $lic = Find-Window 'licen[cs]e' 0
+  if (-not $lic) { return }
+  $state = Find-Anywhere '^(Unlicensed|Expired|Revoked)' @('Text')
+  $note = Find-Anywhere 'not licen[cs]ed on this computer' @()
+  if ((-not $state) -and (-not $note)) { return }
+  $machine = ""
+  $detail = Find-Anywhere 'Machine ID:\s*\S+' @('Text')
+  if ($detail -and ((Get-Name $detail) -match 'Machine ID:\s*(\S+)')) { $machine = " Machine ID: " + $Matches[1] + "." }
+  throw ("K-Stack is not licensed for the Windows account '" + $env:USERNAME + "' on this computer, so it opened its licence window instead of '$what'." + $machine +
+         " K-Stack keeps its licence per Windows account. If your own account is licensed, this app is running under another account: close it there and run start.bat in yours. Otherwise press Licence in K-Stack and request a licence or enter your key.")
+}
+
 # Open a dialog from the menu bar or tool bar, unless it is open already.
 function Open-Dialog([string]$menuPattern, [string]$titlePattern, [string]$what) {
   $dlg = Find-Window $titlePattern 1
@@ -193,7 +208,11 @@ function Open-Dialog([string]$menuPattern, [string]$titlePattern, [string]$what)
   }
   if (-not $el) { throw "Could not find '$what' in K-Stack's menus or tool bar." }
   if (-not (Invoke-Element $el)) { throw "Found '$what' but could not press it." }
-  $dlg = Find-Window $titlePattern 20
+  $dlg = $null
+  for ($i = 0; $i -lt 10 -and -not $dlg; $i++) {
+    $dlg = Find-Window $titlePattern 2
+    if (-not $dlg) { Assert-Licensed $what }
+  }
   if (-not $dlg) { throw "Pressed '$what' but its window did not open." }
   return $dlg
 }
@@ -530,6 +549,37 @@ function Step-Generate {
   if ($dlg) { Close-Dialog $dlg $title }
 }
 
+# File > Quit, so that the Config files K-Stack wrote can be completed before it reads them again.
+function Step-Quit {
+  $done = $false
+  try {
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, "Main_FileMenuItem")
+    $file = $script:main.FindFirst($Scope::Descendants, $cond)
+    $p = $null
+    if ($file -and $file.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) {
+      try { $p.Expand() } catch { }
+      Start-Sleep -Milliseconds 500
+      $quit = Find-Anywhere '^(Quit|Exit)$' @('MenuItem')
+      if ($quit) { $done = Invoke-Element $quit }
+    }
+  } catch { }
+  if (-not $done) {
+    $wp = $null
+    if ($script:main.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$wp)) { try { $wp.Close() } catch { } }
+  }
+  $name = [System.IO.Path]::GetFileNameWithoutExtension($Exe)
+  $end = (Get-Date).AddSeconds(25)
+  do {
+    Start-Sleep -Milliseconds 600
+    $box = Get-MessageBox
+    if ($box) { [void](Close-MessageBox $box) }
+    $left = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
+  } while (($left.Count -gt 0) -and ((Get-Date) -lt $end))
+  if ($left.Count -gt 0) { throw "K-Stack did not close. Close it, then generate again." }
+  Add-Step "Close K-Stack" $true "Closed K-Stack so that the synced configuration could be completed."
+  $script:main = $null
+}
+
 try {
   $base = [System.IO.Path]::GetFileNameWithoutExtension($Exe)
   $running = @(Get-Process -Name $base -ErrorAction SilentlyContinue)
@@ -551,7 +601,14 @@ try {
 
   if ((-not $result.started) -and $script:main -and $ProjectName) {
     $title = Get-Name $script:main
-    if ($title -notmatch [regex]::Escape($ProjectName)) {
+    # K-Stack 2 keeps the project name in a header line ("VCU_Project  ·  Variant …"), not in the window title
+    $pat = [regex]::Escape($ProjectName)
+    $inHeader = Find-In $script:main ('^' + $pat + '\s') @('Text')
+    $empty = Find-In $script:main '^Untitled\s' @('Text')
+    if (($title -notmatch $pat) -and (-not $inHeader) -and $empty) {
+      throw "K-Stack is open without a project. Close K-Stack, then try again: the app opens it with the project."
+    }
+    if (($title -notmatch $pat) -and (-not $inHeader)) {
       throw "K-Stack is already open with another project ('$title'). Close K-Stack, then try again."
     }
   }
@@ -568,6 +625,7 @@ try {
 
   $todo = $Actions.ToLower().Split(",") | ForEach-Object { $_.Trim() }
   if ($todo -contains "sync") { Step-Sync }
+  if ($todo -contains "quit") { Step-Quit }
   if ($todo -contains "generate") { Step-Generate }
   $bad = @($steps | Where-Object { -not $_.ok })
   $result.ok = ($bad.Count -eq 0)

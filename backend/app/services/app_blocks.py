@@ -139,18 +139,28 @@ def from_matrix(name: str, data: bytes) -> tuple[list[Application], str]:
 
 # ------------------------------------------------------------------ 2. one sheet / table per application
 
-def from_sections(name: str, data: bytes) -> tuple[list[Application], str]:
-    """Signals listed per sheet or table: each sheet or table is one application."""
+def _doc_title(name: str) -> str:
+    """"Pkg.zip › VCU2W_FS_04_TRQ_Throttle_Torque_Request.docx" → "VCU2W FS 04 TRQ Throttle Torque Request"."""
+    stem = re.split(r"\s\u203a\s", name)[-1].rsplit(".", 1)[0]
+    return re.sub(r"[_\s]+", " ", stem).strip() or name
+
+
+def from_sections(name: str, data: bytes, min_apps: int = 2) -> tuple[list[Application], str]:
+    """Signals listed per sheet or table: each named sheet is one application. The tables of a
+    Word or PDF document have no names, only numbers ("table 7"): they all belong to the one
+    application the document specifies, named after the document, never "7"."""
     groups: dict[str, Application] = {}
     for s in signal_extract.from_tables(name, data):
         where = s.quote.split(", row")[0]
-        title = re.sub(r"^(sheet|table)\s+", "", where).strip() or name
+        title = re.sub(r"^(sheet|table)\s+", "", where).strip()
+        if not re.search(r"[^\W\d_]{2}", title):          # a number, not a name
+            where, title = "", _doc_title(name)
         app = groups.setdefault(where, Application(name=title, document=name, where=where))
         out = s.kind in ("hsOut", "lsOut", "hbridge", "pwmOut") or s.direction.lower().startswith("out")
         via = s.kind if s.kind in ("can", "lin") else "net" if s.kind in ("ethernet", "flexray", "kline") else "hw"
         (app.outputs if out else app.inputs).append(AppSignal(name=s.name, via=via))
     apps = [a for a in groups.values() if a.inputs or a.outputs]
-    if len(apps) < 2:
+    if len(apps) < min_apps:
         return [], ""
     return apps, f"the signal tables of {name}, one application per sheet or table"
 
@@ -262,25 +272,57 @@ def _ids(apps: list[Application]) -> list[Application]:
     return out
 
 
+def merge_same(apps: list[Application]) -> list[Application]:
+    """One application per name: the same matrix in two documents (a copy in a package, an older
+    version) adds its signals once, not a second application."""
+    out: dict[str, Application] = {}
+    for a in apps:
+        k = _slug(a.name)
+        if not re.search(r"[^\W\d_]{2}", a.name):         # "7", "12": a row or table number, not a function
+            continue
+        if k not in out:
+            out[k] = a.model_copy(deep=True)
+            continue
+        have = out[k]
+        for side in ("inputs", "outputs"):
+            seen = {_slug(x.name) for x in getattr(have, side)}
+            getattr(have, side).extend(x for x in getattr(a, side) if _slug(x.name) not in seen)
+        if a.note and a.note not in have.note:
+            have.note = f"{have.note} {a.note}".strip()[:400]
+    return list(out.values())
+
+
 def read_documents(files: list[tuple[str, bytes]], use_ai: bool = False, ecu_name: str = "") -> ApplicationSet:
     """Applications from the given documents (see the module text for the order)."""
+    from app.services.requirement_scan import expand_archives
+
+    files, _ = expand_archives(files)          # a .zip package: the documents inside it
     names = [n for n, _ in files]
     apps: list[Application] = []
     texts: list[str] = []
     source = ""
-    for name, data in files:
-        got, text = from_matrix(name, data)
-        apps += got
-        if text:
-            texts.append(text)
+    from app.services import feature_spec
+
+    apps = feature_spec.read_all(files)        # feature specifications come first
     if apps:
-        source = "matrix"
+        source = "specs"
+        texts.append(f"the feature specifications ({len(apps)} documents), read by their Inputs and Outputs chapters")
     else:
         for name, data in files:
-            got, text = from_sections(name, data)
+            got, text = from_matrix(name, data)
             apps += got
             if text:
                 texts.append(text)
+    if apps and not source:
+        source = "matrix"
+    else:
+        for name, data in files:
+            got, text = from_sections(name, data, min_apps=1)
+            apps += got
+            if text:
+                texts.append(text)
+        if len(apps) < 2:                      # one group in all the documents is not a split into applications
+            apps, texts = [], []
         if apps:
             source = "sections"
     if use_ai or not apps:
@@ -293,6 +335,7 @@ def read_documents(files: list[tuple[str, bytes]], use_ai: bool = False, ecu_nam
         got, text = from_ai(plain, ecu_name) if (use_ai or not apps) else ([], "")
         if got and (use_ai or not apps):
             apps, source, texts = got, "ai", [text]
+    apps = merge_same(apps)
     return ApplicationSet(applications=_ids(apps), source=source if apps else "",
                           sourceText="; ".join(texts)[:300], documents=names)
 
@@ -325,7 +368,7 @@ def _store(project_id: str, data: ApplicationSet, base: Path | None) -> None:
 
 
 def _bare(a: Application) -> Application:
-    strip = lambda s: AppSignal(name=s.name, via=s.via)  # noqa: E731
+    strip = lambda s: AppSignal(name=s.name, via=s.via, info=s.info)  # noqa: E731
     return a.model_copy(update={"inputs": [strip(s) for s in a.inputs], "outputs": [strip(s) for s in a.outputs]})
 
 
@@ -409,7 +452,7 @@ def save(project_id: str, apps: list[Application], hardware=None, base: Path | N
         if not nm:
             raise AppError("An application needs a name.")
         tidy = lambda lst: [AppSignal(name=re.sub(r"\s+", " ", s.name).strip()[:110],  # noqa: E731
-                                      via=s.via if s.via in ("hw", "can", "lin", "net") else "hw")
+                                      via=s.via if s.via in ("hw", "can", "lin", "net", "internal") else "hw", info=s.info[:500])
                             for s in lst if s.name.strip()][:MAX_PER_SIDE]
         clean.append(a.model_copy(update={"name": nm, "inputs": tidy(a.inputs), "outputs": tidy(a.outputs),
                                           "note": a.note[:400]}))

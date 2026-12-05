@@ -353,3 +353,21 @@ for the module / application / function / feature and columns for inputs and out
 or table of signals per application; (3) the AI ("Let the AI read them", when a key is configured). The result is kept
 in the project's `applications.json` and written into AI_ASSISTANT.md. API: `GET/PUT /api/projects/{id}/applications`,
 `POST /api/projects/{id}/applications/rebuild?ai=true`.
+
+## Sign-in
+
+After **Get started** the studio asks for an account. Each engineer has a user name and password and sees only
+their own projects; the administrator sees all projects, including those made before sign-in existed.
+
+- **First start:** an installation without accounts shows "Create the administrator account". Do this right
+  after installing or deploying, before giving the address to anyone.
+- **Adding engineers:** the administrator opens **Accounts** on the Start screen, adds a user name and a first
+  password, and gives them to the engineer, who can change the password under **Change password**.
+- **Removing an account** signs that engineer out at once. Their projects stay and remain visible to the administrator.
+- Accounts are kept in `<data>/_auth/users.json` with a salted PBKDF2 hash of each password (never the password).
+  Sessions last 7 days in an HttpOnly cookie. Five wrong passwords lock that user name for a minute.
+- Every `/api` call needs a signed-in user (except the health check and the sign-in calls); a project answers
+  "no such project" to anyone but its owner and the administrator. The general assistant chat is kept per engineer.
+- A forgotten administrator password cannot be recovered from the pages: delete `<data>/_auth/users.json` on the
+  server and create the administrator again (project ownership in `owners.json` is kept).
+- `ECU_AUTH=0` turns sign-in off (single-user use on one PC, and the test suite).

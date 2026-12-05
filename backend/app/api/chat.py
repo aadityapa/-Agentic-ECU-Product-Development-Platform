@@ -5,6 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 
+from app.services import auth_service
 from app.ai.ai_service import get_provider
 from app.models.chat import ChatMessage, ChatReply, ChatRequest, KnowledgeStatus, ProjectFile, ProjectFileUpdate
 from app.services import chat_service, ide_knowledge, knowledge_base, project_file
@@ -42,13 +43,15 @@ def knowledge_search(q: str, k: int = 8):
 
 @router.get("/chat", response_model=list[ChatMessage])
 def chat_history(projectId: Optional[str] = None):
-    return chat_service.history(projectId)
+    return chat_service.history(projectId or _own_chat())
 
 
 @router.post("/chat", response_model=ChatReply)
 def chat_ask(req: ChatRequest):
     try:
-        return chat_service.ask(req.projectId, req.question)
+        if req.projectId and not auth_service.may_use(auth_service.current_user.get(), req.projectId):
+            raise HTTPException(404, "There is no such project.")
+        return chat_service.ask(req.projectId or _own_chat(), req.question)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 
@@ -72,4 +75,10 @@ def put_project_file(project_id: str, body: ProjectFileUpdate):
 
 @router.delete("/chat", status_code=204)
 def chat_clear(projectId: Optional[str] = None):
-    chat_service.clear(projectId)
+    chat_service.clear(projectId or _own_chat())
+
+
+def _own_chat() -> Optional[str]:
+    """The general chat (no project) is kept per signed-in engineer."""
+    user = auth_service.current_user.get()
+    return f"user:{user['username']}" if user else None

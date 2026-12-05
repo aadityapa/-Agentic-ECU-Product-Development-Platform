@@ -112,6 +112,7 @@ class CustomEcu(BaseModel):
 class ScannedDocument(BaseModel):
     name: str
     ok: bool = True
+    skipped: bool = False                # opened, but a kind that holds no text (a program, a video)
     chars: int = 0
     error: str = ""
 
@@ -142,7 +143,80 @@ class RequirementSignal(BaseModel):
     source: str = ""                     # table | ai
 
 
+class ScanApplication(BaseModel):
+    """An application (software function) the documents describe, for the analysis screen."""
+    name: str
+    inputs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
+    # the bus of each input / output, in the same order: hw | can | lin | net (added; older clients ignore it)
+    inputVia: list[str] = Field(default_factory=list)
+    outputVia: list[str] = Field(default_factory=list)
+    # from a feature specification (0 / "" otherwise)
+    requirements: int = 0
+    asil: str = ""
+    dtcs: int = 0
+    purpose: str = ""
+    # what each input / output is, same order as inputs / outputs
+    inputInfo: list[str] = Field(default_factory=list)
+    outputInfo: list[str] = Field(default_factory=list)
+    # the state machine the document defines: [{name, description}], [{id, source, target, condition, action}]
+    states: list[dict] = Field(default_factory=list)
+    transitions: list[dict] = Field(default_factory=list)
+    note: str = ""                       # open point the document states for it
+    document: str = ""
+
+
+class NetworkSignal(BaseModel):
+    name: str
+    message: str = ""                    # message / frame / PDU it is in
+    sender: str = ""                     # the node that transmits it
+    receivers: list[str] = Field(default_factory=list)
+
+
+class NetworkNode(BaseModel):
+    name: str
+    tx: int = 0                          # signals it sends
+    rx: int = 0                          # signals it receives
+
+
+class NetworkDoc(BaseModel):
+    """A network description: a DBC / LDF (.kdbc / .kldf) or a communication-matrix sheet."""
+    document: str
+    where: str = ""                      # the sheet of a matrix
+    kind: str = "dbc"                    # dbc | ldf | matrix
+    bus: str = "CAN"                     # CAN | LIN
+    nodes: list[str] = Field(default_factory=list)
+    nodeList: list[NetworkNode] = Field(default_factory=list)
+    signals: list[NetworkSignal] = Field(default_factory=list)
+    suggested: str = ""                  # the node this ECU most likely is, from its name
+    local: int = 0                       # matrix rows with no node at all: this ECU's own, not on the bus
+
+
+class NetworkChoice(BaseModel):
+    """Which node of a network description is this ECU, and what that gives it."""
+    document: str
+    where: str = ""
+    bus: str = "CAN"
+    node: str = ""                       # "" when the ECU is not on this network
+    tx: list[str] = Field(default_factory=list)   # signals it sends: its outputs on the network
+    rx: list[str] = Field(default_factory=list)   # signals it receives: its inputs from the network
+
+
+class OverviewItem(BaseModel):
+    """One counted fact about the package, with where it was counted."""
+    group: str                           # Features | Network | Hardware | Software | Diagnostics
+    label: str
+    value: int
+    source: str = ""                     # file and sheet
+    note: str = ""                       # e.g. "a view of the same signals: not added to the totals"
+
+
 class RequirementScan(BaseModel):
+    overview: list[OverviewItem] = Field(default_factory=list)
+    # rows of a matrix that name no node and no input/output type: internal variables of this ECU
+    internals: list[str] = Field(default_factory=list)
+    networks: list[NetworkDoc] = Field(default_factory=list)
+    applications: list[ScanApplication] = Field(default_factory=list)
     documents: list[ScannedDocument] = Field(default_factory=list)
     signals: list[RequirementSignal] = Field(default_factory=list)
     requirement: dict[str, int] = Field(default_factory=dict)      # only what the documents state
@@ -203,7 +277,22 @@ class PinDeviation(BaseModel):
     note: str = ""
 
 
+class RequirementIssue(BaseModel):
+    """Something the analysis of the requirement documents asks the engineer about."""
+    id: str = ""
+    severity: str = "check"              # must | check
+    title: str
+    detail: str = ""
+    file: str = ""
+    feature: str = ""
+    status: str = "open"                 # open | answered | skipped
+    response: str = Field(default="", max_length=2000)
+
+
 class HardwareSetup(BaseModel):
+    issues: list[RequirementIssue] = Field(default_factory=list)
+    # the node this ECU is in each network description, with its Tx and Rx signals
+    networkNodes: list[NetworkChoice] = Field(default_factory=list)
     domain: str = ""
     functions: list[str] = Field(default_factory=list)
     canChannels: list[CanChannel] = Field(default_factory=list)
@@ -245,3 +334,49 @@ class EcuSelection(BaseModel):
     hardware: HardwareSetup = Field(default_factory=HardwareSetup)
     custom: Optional[CustomEcu] = None
     confirmedAt: str = Field(default_factory=utcnow_iso)
+
+
+# ---- functions added in the wizard (AI suggestion or the engineer's own) ----
+class KnownSignal(BaseModel):
+    """A signal the requirement documents already define."""
+    name: str
+    via: str = ""                        # can | lin | hw | internal | net
+    info: str = ""
+    dir: str = "in"                      # in | out, as the ECU sees it
+
+
+class FunctionSignal(BaseModel):
+    name: str
+    via: str = "internal"
+    info: str = ""
+    # "document": defined in the documents, taken as it is; "ai": new, suggested;
+    # "reviewer": added by the reviewer; "changed": a document signal the reviewer changed
+    source: str = "ai"
+
+
+class FunctionIoRequest(BaseModel):
+    function: str
+    custom: Optional[CustomEcu] = None
+    known: list[KnownSignal] = Field(default_factory=list)
+
+
+class FunctionIo(BaseModel):
+    function: str
+    inputs: list[FunctionSignal] = Field(default_factory=list)
+    outputs: list[FunctionSignal] = Field(default_factory=list)
+    provider: str = "built-in"
+    model: Optional[str] = None
+    # a function of the documents that the reviewer corrected in the wizard
+    edited: bool = False
+    removed: list[FunctionSignal] = Field(default_factory=list)
+    log: list[str] = Field(default_factory=list)          # what was changed, in the reviewer's words
+    document: str = ""                                    # the requirement document it comes from
+    states: list[dict] = Field(default_factory=list)      # {name, description}
+    transitions: list[dict] = Field(default_factory=list)  # {id, source, target, condition, action}
+
+
+class UpdatedDocument(BaseModel):
+    name: str
+    basedOn: str = ""                    # the original it is a copy of ("" = a new document)
+    note: str = ""
+    content: str = ""                    # base64

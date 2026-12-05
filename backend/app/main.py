@@ -56,6 +56,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# sign-in: every /api call needs a user, a project only its owner (see api/auth.py)
+from app.api import auth as auth_api  # noqa: E402
+
+app.add_middleware(auth_api.AuthGuard)
+app.include_router(auth_api.router)
 app.include_router(projects.router)
 app.include_router(documents.router)
 app.include_router(ai.router)

@@ -14,8 +14,9 @@ import tempfile
 from pathlib import Path
 
 from app.ai import injection_guard
-from app.extract.extractor import UnreadableContent, extract
-from app.models.ecu_select import RequirementEvidence, RequirementScan, RequirementSignal, ScannedDocument
+from app.extract.extractor import NoTextContent, UnreadableContent, extract
+from app.models.ecu_select import (RequirementEvidence, RequirementScan, RequirementSignal, ScanApplication,
+                                   ScannedDocument)
 from app.services import signal_extract
 
 KEYS = ("di", "ai", "wss", "hsOut", "lsOut", "hbridge", "pwmOut", "can", "lin", "ethernet", "flexray", "kline")
@@ -50,9 +51,101 @@ _PRESENT = {"can": r"\bCAN(?:[\s-]*FD)?\b", "lin": r"\bLIN\b", "ethernet": r"\b(
             "flexray": r"\bFlexRay\b", "kline": r"\bK[\s-]*Line\b"}
 
 
-def read_documents(files: list[tuple[str, bytes]]) -> tuple[list[ScannedDocument], list[tuple[str, str]]]:
+_ZIP_MAX_FILES = 200
+_ZIP_MAX_TOTAL = 150_000_000
+SEP = " \u203a "                       # "Package.zip › docs › spec.docx"
+
+
+_ARCHIVES = (".zip", ".tar", ".tgz", ".gz", ".tar.gz")
+
+
+def _is_archive(name: str) -> bool:
+    n = name.lower()
+    return n.endswith((".zip", ".tar", ".tgz", ".tar.gz")) or (n.endswith(".gz") and not n.endswith(".svgz"))
+
+
+def _members(name: str, data: bytes) -> list[tuple[list[str], bytes | None, str]]:
+    """(path parts, bytes or None, error) of every file in a ZIP or TAR package."""
+    import gzip
+    import io
+    import tarfile
+    import zipfile
+
+    out: list[tuple[list[str], bytes | None, str]] = []
+    clean = lambda p: [x for x in p.replace("\\", "/").split("/") if x and x not in (".", "..")]  # noqa: E731
+    low = name.lower()
+    if low.endswith(".zip") or data[:2] == b"PK":
+        z = zipfile.ZipFile(io.BytesIO(data))
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            parts = clean(info.filename)
+            if info.flag_bits & 0x1:
+                out.append((parts, None, "The file is password-protected."))
+                continue
+            try:
+                out.append((parts, z.read(info), ""))
+            except Exception as e:  # noqa: BLE001
+                out.append((parts, None, f"The file could not be unpacked ({type(e).__name__})."))
+        return out
+    if low.endswith(".gz") and not low.endswith((".tar.gz", ".tgz")):
+        return [([Path(name).stem], gzip.decompress(data), "")]
+    with tarfile.open(fileobj=io.BytesIO(data)) as t:
+        for m in t.getmembers():
+            if not m.isfile():
+                continue
+            f = t.extractfile(m)
+            out.append((clean(m.name), f.read() if f else None, "" if f else "The file could not be unpacked."))
+    return out
+
+
+def expand_archives(files: list[tuple[str, bytes]], depth: int = 0) -> tuple[list[tuple[str, bytes]], list[ScannedDocument]]:
+    """A package (.zip, .tar, .tgz, .gz) stands for the files inside it: each is read as a file of
+    its own, named after the package and its folders ("Package.zip › docs › spec.docx"). Packages
+    inside packages are opened too, three levels deep. Folders the OS adds (__MACOSX) and hidden
+    files are left out. Returns the files to read and what could not be opened."""
+    out: list[tuple[str, bytes]] = []
+    bad: list[ScannedDocument] = []
+    budget = {"n": 0, "size": 0}
+    for name, data in files:
+        safe = name if depth else Path(name or "document").name
+        if not _is_archive(safe):
+            out.append((name if depth else name, data))
+            continue
+        if depth >= 3:
+            bad.append(ScannedDocument(name=safe, ok=False, error="Packages nested more than three deep are not opened."))
+            continue
+        try:
+            members = _members(safe, data)
+        except Exception:  # noqa: BLE001
+            bad.append(ScannedDocument(name=safe, ok=False, error="The package is damaged or not a ZIP / TAR package."))
+            continue
+        inner: list[tuple[str, bytes]] = []
+        for parts, blob, err in members:
+            if not parts or parts[0] == "__MACOSX" or any(x.startswith(".") for x in parts):
+                continue
+            full = safe + SEP + SEP.join(parts)
+            if err or blob is None:
+                bad.append(ScannedDocument(name=full, ok=False, error=err or "The file could not be unpacked."))
+                continue
+            if budget["n"] >= _ZIP_MAX_FILES or budget["size"] + len(blob) > _ZIP_MAX_TOTAL:
+                bad.append(ScannedDocument(name=safe, ok=False,
+                                           error=f"Only the first {budget['n']} files of the package were read (size limit)."))
+                break
+            budget["n"] += 1
+            budget["size"] += len(blob)
+            inner.append((full, blob))
+        if not inner and not any(b.name.startswith(safe) for b in bad):
+            bad.append(ScannedDocument(name=safe, ok=False, skipped=True, error="The package holds no files."))
+        more, more_bad = expand_archives(inner, depth + 1)
+        out += more
+        bad += more_bad
+    return out, bad
+
+
+def read_documents(files: list[tuple[str, bytes]], limit: int = _MAX_TEXT) -> tuple[list[ScannedDocument], list[tuple[str, str]]]:
     """Text of each document. Unreadable files are reported, never dropped silently."""
-    docs: list[ScannedDocument] = []
+    files, docs = expand_archives(files)
     texts: list[tuple[str, str]] = []
     for name, data in files:
         safe = Path(name or "document").name
@@ -66,6 +159,9 @@ def read_documents(files: list[tuple[str, bytes]]) -> tuple[list[ScannedDocument
                 p.write_bytes(data)
                 units = extract(p, safe)
             text = "\n".join(u.content for u in units if u.content and u.content.strip())
+        except NoTextContent as e:
+            docs.append(ScannedDocument(name=safe, ok=False, skipped=True, error=str(e)))
+            continue
         except UnreadableContent as e:
             docs.append(ScannedDocument(name=safe, ok=False, error=str(e)))
             continue
@@ -73,7 +169,7 @@ def read_documents(files: list[tuple[str, bytes]]) -> tuple[list[ScannedDocument
             docs.append(ScannedDocument(name=safe, ok=False, error=f"The file could not be read ({type(e).__name__})."))
             continue
         if not text.strip():
-            docs.append(ScannedDocument(name=safe, ok=False, error="No text was found in the file."))
+            docs.append(ScannedDocument(name=safe, ok=False, skipped=True, error="No text was found in the file."))
             continue
         docs.append(ScannedDocument(name=safe, ok=True, chars=len(text)))
         texts.append((safe, text))
@@ -87,10 +183,22 @@ def _sentence(text: str, start: int, end: int) -> str:
     return re.sub(r"\s+", " ", text[a:b]).strip()[:220]
 
 
+_NOT_PROSE = {".xml", ".arxml", ".c", ".h", ".cpp", ".hpp", ".s", ".asm", ".mk", ".ld", ".map", ".json", ".yaml", ".yml", ".launch",
+              ".cproject", ".project", ".prefs", ".args", ".d", ".kdd", ".cdd", ".odx", ".pdx", ".dbc", ".kdbc", ".ldf", ".kldf",
+              ".a2l", ".bat", ".sh", ".py", ".js", ".ts", ".java", ".css", ".ini", ".cfg", ".toml", ".gitignore", ".bak", ".mex", ".name"}
+
+
+def _is_prose(name: str) -> bool:
+    last = re.split(r"\s\u203a\s", name)[-1]
+    return Path(last).suffix.lower() not in _NOT_PROSE and "." in last
+
+
 def keyword_scan(texts: list[tuple[str, str]]) -> list[RequirementEvidence]:
     """Counts that are written out in the documents. The largest count per kind wins."""
     best: dict[str, RequirementEvidence] = {}
     for doc, text in texts:
+        if not _is_prose(doc):
+            continue      # source code, build files, XML configuration and databases state no requirement in words
         for key, noun in _NOUNS.items():
             for m in re.finditer(rf"\b{_NUM}\s*(?:x|×|nos?\.?|off)?\s*(?:{noun})\b", text, re.I):
                 raw = m.group("n").lower()
@@ -197,9 +305,11 @@ def scan(files: list[tuple[str, bytes]], ecu_name: str = "", fast: bool = False)
     """fast=True answers at once from the text alone (keyword search); the
     page shows that first and asks again for the AI's reading."""
     docs, texts = read_documents(files)
+    files, _ = expand_archives(files)
     if not texts:
         return RequirementScan(documents=docs, provider="none")
-    ai = None if fast else _ai_scan(texts, ecu_name)
+    # the AI reads the documents written for people; code and configuration only dilute its excerpt
+    ai = None if fast else _ai_scan([t for t in texts if _is_prose(t[0])] or texts, ecu_name)
     ai_signals: list[RequirementSignal] = []
     if ai:
         evidence, functions, provider, ai_signals = ai
@@ -209,10 +319,49 @@ def scan(files: list[tuple[str, bytes]], ecu_name: str = "", fast: bool = False)
     else:
         evidence, functions, provider = keyword_scan(texts), [], "keyword search"
 
+    # network descriptions and communication matrices: which node sends and receives each signal
+    from app.services import network_scan
+
+    networks, matrix_sheets = network_scan.scan(files, ecu_name)
+    net_names = {re.sub(r"[^a-z0-9]", "", s.name.lower()) for d in networks for s in d.signals}
+
     # named signals: tables (a load-connection sheet) are read as they stand, the AI adds the rest
     readable = {n for n, _ in texts}
-    table_signals = [s for name, data in files if Path(name or "").name in readable
-                     for s in signal_extract.from_tables(Path(name).name, data)]
+    from app.services import feature_spec, package_overview
+
+    table_signals, internals = [], []
+    for name, data in files:
+        if Path(name or "").name not in readable:
+            continue
+        rows = matrix_sheets.get(name, {})
+        kinds = package_overview.sheet_kinds(name, data)
+        spec = feature_spec.read(name, data)
+        wired = {re.sub(r"[^a-z0-9]", "", x.name.lower()) for x in (spec.inputs + spec.outputs if spec else []) if x.via == "hw"}
+        if spec:
+            for x in spec.inputs + spec.outputs:
+                if x.via == "internal" and x.name not in internals:
+                    internals.append(x.name)
+        for s in signal_extract.from_tables(Path(name).name, data):
+            sheet = s.quote.split(", row")[0]
+            if kinds.get(sheet) == "internal":
+                if s.name not in internals:
+                    internals.append(s.name)
+                continue
+            if kinds.get(sheet) in package_overview.NOT_WIRED:
+                continue      # CAN / LIN signals, DTCs, traceability: not wired inputs or outputs
+            if spec and re.sub(r"[^a-z0-9]", "", s.name.lower()) not in wired:
+                continue      # in a feature specification only its Hardwired tables are wired signals
+            what = rows.get(s.quote)
+            if what == "net":
+                continue      # a network signal: mapped through the node, not a wired input or output
+            if what == "local" and s.kind == "other":
+                # no node and no input/output type: this ECU's own internal variable, nothing to ask
+                if s.name not in internals:
+                    internals.append(s.name)
+                continue
+            table_signals.append(s)   # a local row with a type is this ECU's physical input or output
+    ai_signals = [s for s in ai_signals
+                  if not (s.kind == "other" and re.sub(r"[^a-z0-9]", "", s.name.lower()) in net_names)]
     signals = signal_extract.merge(table_signals, ai_signals)
 
     # a list of named signals is a count as well: never fewer channels than named signals
@@ -223,7 +372,13 @@ def scan(files: list[tuple[str, bytes]], ecu_name: str = "", fast: bool = False)
     by_key = {e.key: e for e in evidence}
     for key, sigs in per_kind.items():
         # CAN_H and CAN_L of one bus are one channel
-        n = len({re.sub(r"[_\s-]*(H|L|HIGH|LOW)$", "", x.name.upper()) for x in sigs}) if key in ("can", "lin") else len(sigs)
+        if key in ("can", "lin"):
+            n = len({re.sub(r"[_\s-]*(H|L|HIGH|LOW)$", "", x.name.upper()) for x in sigs})
+        elif key == "hbridge":
+            # the two control lines of one motor (CW and CCW, forward and reverse) are one H-bridge
+            n = len({re.sub(r"(^|[_\s-])(CCW|CW|FWD|REV|FORWARD|REVERSE|UP|DOWN|OPEN|CLOSE|POS|NEG|PLUS|MINUS|A|B|1|2)(?=$|[_\s-])", "", x.name.upper()) for x in sigs})
+        else:
+            n = len(sigs)
         old = by_key.get(key)
         if old is None or old.assumed or old.value < n:
             docs_named = sorted({x.document for x in sigs if x.document})
@@ -231,6 +386,60 @@ def scan(files: list[tuple[str, bytes]], ecu_name: str = "", fast: bool = False)
                 key=key, label=LABELS[key], value=n, document=docs_named[0] if len(docs_named) == 1 else "",
                 quote=f"{n} named in {', '.join(docs_named) or 'the documents'}: " + ", ".join(x.name for x in sigs[:4])
                 + (" ..." if len(sigs) > 4 else ""))
+    # a DBC is one CAN bus and an LDF one LIN bus: a stated count, not an assumed one
+    for key, kinds in (("can", ("dbc",)), ("lin", ("ldf",))):
+        dbs = sorted({d.document for d in networks if d.kind in kinds})
+        if not dbs:
+            continue
+        old = by_key.get(key)
+        if old is None or old.assumed or old.value < len(dbs):
+            by_key[key] = RequirementEvidence(
+                key=key, label=LABELS[key], value=max(len(dbs), old.value if old and not old.assumed else 0),
+                document=dbs[0] if len(dbs) == 1 else "",
+                quote=f"{len(dbs)} network description{'s' if len(dbs) > 1 else ''}: " + ", ".join(dbs[:4]))
     evidence = sorted(by_key.values(), key=lambda e: KEYS.index(e.key))
-    return RequirementScan(documents=docs, evidence=evidence, functions=functions, provider=provider,
-                           requirement={e.key: e.value for e in evidence}, signals=signals)
+    applications = _applications(files)
+    if any(a.requirements for a in applications):
+        functions = []                 # the feature specifications are the functions; no second, looser list
+    from app.services import package_overview
+
+    overview = package_overview.build(files, applications, networks)
+    # a workbook that lists its CAN signals per bus states how many CAN buses there are
+    buses = [i.label.replace("CAN signal rows on ", "") for i in overview if i.label.startswith("CAN signal rows on ")]
+    have = next((e for e in evidence if e.key == "can"), None)
+    if buses and (have is None or have.assumed or have.value < len(set(buses))):
+        evidence = [e for e in evidence if e.key != "can"] + [RequirementEvidence(
+            key="can", label=LABELS["can"], value=len(set(buses)), document=next((i.source for i in overview if i.label.startswith("CAN signal rows on ")), ""),
+            quote="CAN buses of the signal sheet: " + ", ".join(sorted(set(buses))[:6]))]
+        evidence.sort(key=lambda e: KEYS.index(e.key))
+    return RequirementScan(overview=overview,documents=docs, evidence=evidence, functions=functions, provider=provider,
+                           requirement={e.key: e.value for e in evidence}, signals=signals,
+                           applications=applications, networks=networks, internals=internals[:2000])
+
+
+def _applications(files: list[tuple[str, bytes]]) -> list[ScanApplication]:
+    """Applications the documents list in a table (no AI: this must answer at once)."""
+    try:
+        from app.services import app_blocks
+
+        from app.services import feature_spec
+
+        # feature specifications say themselves what each feature reads and drives: they come first
+        apps: list = feature_spec.read_all(files)
+        if not apps:
+            for name, data in files:
+                got, _ = app_blocks.from_matrix(name, data)
+                apps += got
+        if not apps:
+            for name, data in files:
+                got, _ = app_blocks.from_sections(name, data, min_apps=1)
+                apps += got
+            if len(apps) < 2:
+                apps = []
+        return [ScanApplication(name=a.name, inputs=[s.name for s in a.inputs], outputs=[s.name for s in a.outputs],
+                                inputVia=[s.via for s in a.inputs], outputVia=[s.via for s in a.outputs], note=a.note,
+                                requirements=a.requirements, asil=a.asil, dtcs=a.dtcs, purpose=a.purpose,
+                                inputInfo=[s.info for s in a.inputs], outputInfo=[s.info for s in a.outputs],
+                                states=[s.model_dump() for s in a.states], transitions=[t.model_dump() for t in a.transitions], document=a.document or "") for a in app_blocks.merge_same(apps)][:200]
+    except Exception:  # noqa: BLE001
+        return []

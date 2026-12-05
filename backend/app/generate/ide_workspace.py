@@ -117,6 +117,112 @@ def eclipse_cproject_xml(name: str, make: str = "") -> str:
             "</cproject>\n")
 
 
+# ---- AURIX Development Studio ----
+# TASKING "Processor" names per AURIX device group. TC4Dx is the name used for the TC4D7/TC4D9
+# devices; it is checked by the studio when the project is opened (Project > Properties > C/C++ Build).
+_AURIX_CPU = (("TC4D", "tc4dx", ""), ("TC39", "tc39xb", "lfbga292"), ("TC38", "tc38x", "lfbga292"), ("TC37", "tc37x", "lfbga292"),
+              ("TC36", "tc36x", "lqfp176"), ("TC33", "tc33x", "lqfp100"), ("TC27", "tc27xd", "lqfp176"), ("TC29", "tc29xb", "lfbga516"))
+_AURIX_MARK = "com.infineon.aurix.buildsystem"
+
+
+def is_aurix(mcu: str) -> bool:
+    return re.search(r"AURIX|\bTC[234][0-9A-Z]\d", mcu or "", re.I) is not None
+
+
+def aurix_project(name: str, mcu: str, include_dirs: list[str]) -> dict:
+    """.project and .cproject of an AURIX Development Studio project (TASKING and GCC configurations,
+    debug and release). The layout is the one the studio writes for its own projects; only relative
+    (workspace) paths are used, so the folder can be copied to another computer and imported there."""
+    part = re.sub(r"[^A-Z0-9]", "", (mcu or "").upper().replace("INFINEON", "").replace("AURIX", ""))
+    cpu, package = next(((c, k) for key, c, k in _AURIX_CPU if key in part), ("tc39xb", "lfbga292"))
+    project = ('<?xml version="1.0" encoding="UTF-8"?>\n<projectDescription>\n'
+               f"\t<name>{name}</name>\n\t<comment></comment>\n\t<projects>\n\t</projects>\n\t<buildSpec>\n"
+               + "".join(f"\t\t<buildCommand>\n\t\t\t<name>{b}</name>\n\t\t\t<triggers>{t}</triggers>\n"
+                         "\t\t\t<arguments>\n\t\t\t</arguments>\n\t\t</buildCommand>\n"
+                         for b, t in (("com.infineon.aurix.buildsystem.builders.booster", "full,incremental,"),
+                                      ("com.infineon.aurix.buildsystem.builders.autodiscovery", "full,incremental,"),
+                                      ("org.eclipse.cdt.managedbuilder.core.genmakebuilder", "clean,full,incremental,"),
+                                      ("org.eclipse.cdt.managedbuilder.core.ScannerConfigBuilder", "full,incremental,")))
+               + "\t</buildSpec>\n\t<natures>\n"
+               "\t\t<nature>org.eclipse.cdt.core.cnature</nature>\n"
+               "\t\t<nature>org.eclipse.cdt.managedbuilder.core.managedBuildNature</nature>\n"
+               "\t\t<nature>com.infineon.aurix.buildsystem.aurixnature</nature>\n"
+               "\t\t<nature>org.eclipse.cdt.managedbuilder.core.ScannerConfigNature</nature>\n"
+               "\t</natures>\n</projectDescription>\n")
+    template = (Path(__file__).resolve().parent.parent / "data" / "aurix_cproject.xml").read_text(encoding="utf-8")
+    inc = "".join(f'\n\t\t\t\t\t\t\t\t\t<listOptionValue builtIn="false" value="&quot;${{workspace_loc:/${{ProjName}}/{d}}}&quot;"/>'
+                  for d in include_dirs)
+    cproject = re.sub(r'(name="Include paths \(-I\)"[^>]*valueType="includePath">)', lambda m: m.group(1) + inc, template)
+    cproject = cproject.replace("@NAME@", name).replace("@CPU@", cpu).replace("@PACKAGE@", package)
+    return {"project": project, "cproject": cproject, "cpu": cpu,
+            "configs": ["TriCore Debug (TASKING)", "TriCore Release (TASKING)", "TriCore Debug (GCC)", "TriCore Release (GCC)"]}
+
+
+def aurix_template() -> Path | None:
+    """A project made by AURIX Development Studio itself (with Infineon's Libraries, the linker script and
+    the static BSW sources) that new AURIX projects are copied from. Set with AURIX_TEMPLATE_DIR, or
+    {"aurix": "<folder>"} in ide_templates.json in the data folder. It stays on the computer: Infineon's
+    files are not part of this application."""
+    import json
+    import os
+
+    from app.core.config import settings
+
+    cand = [os.environ.get("AURIX_TEMPLATE_DIR", "")]
+    try:
+        cand.append(json.loads((Path(settings.data_dir) / "ide_templates.json").read_text(encoding="utf-8")).get("aurix", ""))
+    except Exception:  # noqa: BLE001
+        pass
+    for c in cand:
+        t = Path(c) if c else None
+        try:
+            if t and (t / ".cproject").is_file() and _AURIX_MARK in (t / ".project").read_text(encoding="utf-8", errors="replace"):
+                return t
+        except OSError:
+            continue
+    return None
+
+
+def wants_aurix(platform_id: str, mcu: str) -> bool:
+    return platform_id == "aurix" or (platform_id in ("", "other", "eclipse") and is_aurix(mcu))
+
+
+def gen_folder(root: Path, name: str, platform_id: str, mcu: str) -> Path:
+    """Where K-Stack writes its code: the folder the IDE project builds it from."""
+    if wants_aurix(platform_id, mcu) and aurix_template():
+        return root / name / "gen"
+    return root / name / "src" / "bsw"
+
+
+_TEXT_ENDS = (".project", ".cproject", ".launch", ".prefs", ".xml", ".json")
+
+
+def copy_aurix_template(template: Path, proj: Path, name: str) -> dict:
+    """Copy the studio's own project as the new project: same folders, Libraries, linker script, debug
+    launch. Build output is left out, the project name is changed in the project files, and nothing
+    that already exists in the target is overwritten."""
+    import shutil
+
+    old = re.search(r"<name>([^<]+)</name>", (template / ".project").read_text(encoding="utf-8", errors="replace")).group(1)
+    ctext = (template / ".cproject").read_text(encoding="utf-8", errors="replace")
+    builds = set(re.findall(r'moduleId="org\.eclipse\.cdt\.core\.settings" name="([^"]+)"', ctext))
+    copied = 0
+    for src in template.rglob("*"):
+        rel = src.relative_to(template)
+        if rel.parts[0] in builds or rel.parts[0] == ".metadata" or src.is_dir():
+            continue
+        dst = proj / Path(*[part.replace(old, name) for part in rel.parts])
+        if dst.exists():
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.name.endswith(_TEXT_ENDS) and src.stat().st_size < 2_000_000 and rel.parts[0] not in ("Libraries",):
+            dst.write_text(src.read_text(encoding="utf-8", errors="replace").replace(old, name), encoding="utf-8", newline="")
+        else:
+            shutil.copy2(src, dst)
+        copied += 1
+    return {"copied": copied, "from": old, "configs": sorted(builds)}
+
+
 def makefile_text(name: str, variant_id: str, gcc_bin: str = "") -> str:
     """Compiles every C file under src/ (the application and whatever K-Stack
     generated). Links only when a linker script (*.ld) is present, because the
@@ -255,9 +361,90 @@ def io_map_header(name: str, sel: EcuSelection, plan: list[PortPinPlan]) -> str:
     return "\n".join(lines)
 
 
+def _ours(f: Path, *marks: str) -> bool:
+    try:
+        t = f.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(m in t for m in marks)
+
+
+def _aurix_from_template(proj: Path, name: str, template: Path, platform_label: str, sel: EcuSelection,
+                         plan: list[PortPinPlan]) -> dict:
+    """The AURIX Development Studio project, made from the studio's own project on this computer."""
+    proj.mkdir(parents=True, exist_ok=True)
+    created: list[str] = []
+    # what earlier versions of this application wrote into the folder is not an AURIX project: replace it
+    for f, marks in ((proj / ".project", ("ECU project - K-Stack output", _OLD_PROJECT_MARK)), (proj / ".cproject", ("ecu.ai.",)),
+                     (proj / "src" / "app" / "main.c", ("EcuM_Init() is provided by the K-Stack generated code",)),
+                     (proj / "CMakeLists.txt", ("file(GLOB_RECURSE BSW_SRC src/bsw/*.c)",))):
+        if f.is_file() and _ours(f, *marks):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    # our own skeleton .cproject (no Libraries next to it) is replaced by the studio's
+    if (proj / ".cproject").is_file() and not (proj / "Libraries" / "iLLD").is_dir() and _ours(proj / ".cproject", "@NAME@", _AURIX_MARK):
+        for f in (proj / ".cproject", proj / ".project"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    # the folders of the earlier layout would be compiled a second time by the studio: set them aside
+    moved = ""
+    if (proj / "src" / "bsw").is_dir() and not (proj / "Libraries").is_dir():
+        aside = proj.parent / f"{name}_before_AURIX_layout"
+        try:
+            aside.mkdir(exist_ok=True)
+            for d in ("src", "include", "build"):
+                if (proj / d).is_dir() and not (aside / d).exists():
+                    (proj / d).rename(aside / d)
+            moved = str(aside)
+        except OSError:
+            moved = ""
+    info = {"copied": 0, "from": "", "configs": []}
+    if not ((proj / ".cproject").is_file() and (proj / "Libraries").is_dir()):
+        info = copy_aurix_template(template, proj, name)
+        if info["copied"]:
+            created.append(f"{info['copied']} files from the AURIX project {template}")
+    (proj / "gen").mkdir(exist_ok=True)
+    app_dir = next((d for d in (proj / "scr" / "01-App", proj / "01-App") if d.is_dir()), proj)
+    (app_dir / "io_map.h").write_text(io_map_header(name, sel, plan), encoding="utf-8")
+    created.append(str((app_dir / "io_map.h").relative_to(proj)).replace("\\", "/"))
+    if moved:
+        created.insert(0, f"earlier src / include / build folders moved to {moved}")
+    configs = info["configs"] or sorted(set(re.findall(r'moduleId="org\.eclipse\.cdt\.core\.settings" name="([^"]+)"',
+                                                         (proj / ".cproject").read_text(encoding="utf-8", errors="replace"))))
+    steps = ("AURIX Development Studio: File > Import… > Infineon > AURIX Development Studio Project "
+             "(or General > Existing Projects into Workspace), choose this folder, Finish.")
+    (proj / "README.txt").write_text(
+        f"{name} - AURIX Development Studio project\n{'=' * (len(name) + 38)}\n\n"
+        f"Platform : {platform_label or 'AURIX Development Studio'}\nECU      : {sel.ecuName}\n"
+        f"Board    : {sel.variantName}\nMCU      : {sel.mcu}\n\n"
+        "This folder is a complete AURIX Development Studio project: it was copied from the studio's own\n"
+        f"project in {template} (project files, Libraries, linker script, debug launch, static BSW sources)\n"
+        "and renamed. It does not depend on the studio being installed on the computer that made it, and it\n"
+        "holds everything it needs, so the folder can be copied to another computer and imported there.\n\n"
+        f"Open it\n  {steps}\n\n"
+        f"Build configurations: {', '.join(configs)}.\n\n"
+        "Folders\n  gen             K-Stack output (GenFolder of the .kpa): one folder per module\n"
+        "  scr             application, RTE and static BSW sources\n"
+        "  Libraries       Infineon iLLD, start-up software and register files\n"
+        "  Configurations  Ifx_Cfg*.h / .c of the start-up software\n"
+        f"  {created[-1]}   pin names from the hardware setup\n\n"
+        "Note\n  gen starts with the configuration files of the project it was copied from. K-Stack replaces\n"
+        "  the modules it generates for this project; a module K-Stack does not generate keeps the copied file.\n"
+        "  The application components under scr/01-App are those of the copied project until you replace them.\n",
+        encoding="utf-8")
+    return {"path": proj, "created": created, "steps": steps, "buildable": True, "managed": True}
+
+
 def create_ide_project(root: Path, name: str, platform_id: str, platform_label: str,
                        sel: EcuSelection, plan: list[PortPinPlan], platform_exe: str = "") -> dict:
     proj = root / name
+    template = aurix_template() if wants_aurix(platform_id, sel.mcu) else None
+    if template:
+        return _aurix_from_template(proj, name, template, platform_label, sel, plan)
     for d in ("src/app", "src/bsw", "include", "build", "build/obj"):
         (proj / d).mkdir(parents=True, exist_ok=True)
     created: list[str] = []
@@ -283,7 +470,32 @@ def create_ide_project(root: Path, name: str, platform_id: str, platform_label: 
         created.append("CMakeLists.txt")
     buildable = False
     managed, managed_on = None, False
-    if platform_id in ECLIPSE_BASED:
+    # an AURIX board gets an AURIX Development Studio project, whether or not the studio is on this computer
+    aurix = None
+    if wants_aurix(platform_id, sel.mcu):
+        bsw = proj / "src" / "bsw"
+        dirs = ["include", "src/app", "src/bsw"] + sorted(f"src/bsw/{d.name}" for d in bsw.iterdir() if d.is_dir())
+        aurix = aurix_project(name, sel.mcu, dirs)
+        pfile, cfile = proj / ".project", proj / ".cproject"
+
+        def mine(f: Path) -> bool:                  # missing, written by this application, or an earlier AURIX file of ours
+            if not f.exists():
+                return True
+            t = f.read_text(encoding="utf-8", errors="replace")
+            return "ECU project - K-Stack output" in t or "ecu.ai." in t or _OLD_PROJECT_MARK in t
+        if mine(pfile):
+            pfile.write_text(aurix["project"], encoding="utf-8")
+            created.append(".project")
+        # the studio rewrites .cproject once it has the project: only the include paths of new K-Stack folders are added then
+        if mine(cfile):
+            cfile.write_text(aurix["cproject"], encoding="utf-8")
+            created.append(".cproject")
+        _write_new(proj / "Libraries" / "README.txt",
+                   "Infineon's device files go here: the start-up software (Ssw), the register files (Sfr) and, if you use\n"
+                   "them, the iLLD drivers for your device. They are Infineon's and are not part of this project.\n"
+                   "In AURIX Development Studio: create an empty project for the same device, copy its Libraries folder and\n"
+                   "its linker script (Lcf_Tasking_Tricore_Tc.lsl / Lcf_Gnuc_Tricore_Tc.lsl) into this project.\n")
+    elif platform_id in ECLIPSE_BASED:
         tools = find_s32ds_tools(platform_exe) if platform_id == "s32ds" else {"gcc_bin": "", "make": ""}
         pfile = proj / ".project"
         cfile = proj / ".cproject"
@@ -312,6 +524,8 @@ def create_ide_project(root: Path, name: str, platform_id: str, platform_label: 
                 mk.write_text(makefile_text(name, sel.variantId, tools["gcc_bin"]), encoding="utf-8")
                 created.append("Makefile")
             buildable = bool(tools["gcc_bin"]) or managed_on
+    if aurix:
+        managed_on = True
     steps = IMPORT_STEPS["eclipse" if platform_id in ECLIPSE_BASED
                          else platform_id if platform_id in IMPORT_STEPS else "other"]
     readme = (f"{name} - workspace project\n{'=' * (len(name) + 20)}\n\n"
@@ -328,6 +542,17 @@ def create_ide_project(root: Path, name: str, platform_id: str, platform_label: 
                  "  linked: the MCAL comes from K-Stack into src/bsw. Add the K-Stack output's\n"
                  "  folders to the include paths if it uses sub-folders. The Makefile is not used.\n"
                  if managed and managed_on else "")
+              + ("\nAURIX Development Studio\n"
+                 "  This folder is an AURIX Development Studio project (.project and .cproject in the studio's own\n"
+                 f"  layout). It was written without needing the studio on this computer, and uses only paths inside\n"
+                 "  the project, so the folder can be copied to any computer:\n"
+                 "    File > Import > General > Existing Projects into Workspace, choose this folder.\n"
+                 f"  Configurations: {', '.join(aurix['configs'])}.\n"
+                 f"  Processor is set to '{aurix['cpu']}' for {sel.mcu}: confirm it under Project > Properties >\n"
+                 "  C/C++ Build > Settings. The include paths cover include, src/app and every K-Stack folder under src/bsw.\n"
+                 "  To build, the project needs Infineon's device files (start-up code, register files, linker script):\n"
+                 "  see Libraries/README.txt. They belong to Infineon and are not written by this application.\n"
+                 if aurix else "")
               + ("\nBuild\n  Project > Build Project runs the Makefile: it compiles everything under src\n"
                  "  (your code and the K-Stack output). It links only when a linker script (*.ld)\n"
                  "  is in a folder named linker or under src; the start-up code and the linker\n"

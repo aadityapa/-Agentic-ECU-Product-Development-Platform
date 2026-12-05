@@ -174,6 +174,8 @@ def set_section(project_id: str | None, heading: str, lines: list[str], intro: s
 
 DEVIATIONS = "## Accepted pin deviations from the HSIS"
 NOT_CONSIDERED = "## Signals not considered"
+ISSUES = "## Issues from the requirement analysis"
+NETWORK_NODES = "## Network nodes: what this ECU sends (Tx) and receives (Rx)"
 
 
 _REMEMBER = re.compile(r"^\s*(remember|note|save|add note|write down)\b[\s:,-]*(that\s+)?(?P<x>.+)$", re.I | re.S)

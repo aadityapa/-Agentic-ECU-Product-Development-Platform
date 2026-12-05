@@ -22,6 +22,8 @@ export interface WorkspaceOptions {
 
 export interface PathCheck { ok: boolean; projectDir: string; exists: boolean; message: string }
 export interface BrowseResult { path: string | null; supported: boolean; message: string }
+/** One folder of the computer the app runs on ("" = the list of drives). */
+export interface FolderList { path: string; parent: string | null; folders: string[]; drives: string[]; home: string; message: string }
 
 export interface DomainSuggestion { domain: string; score: number; reason: string; ecuNos: number[] }
 export interface DomainSuggestResult { name: string; suggestions: DomainSuggestion[]; provider: string }
@@ -96,6 +98,7 @@ export interface ProjectWorkspace {
   platformId: string;
   platformLabel: string;
   platformExe: string;
+  toolchain?: Toolchain;
   kpaPath: string;
   portXmlPath: string;
   ideProjectPath: string;
@@ -125,6 +128,21 @@ export interface ProjectSetupChoice {
   kstackExe: string;
   platformId: string;
   platformExe: string;
+  /** Tool-chain details the engineer states for the project (step "K-Stack and IDE"). */
+  workspaceVersion?: string;
+  targetDevice?: string;
+  compiler?: string;
+  compilerVersion?: string;
+  sipPath?: string;
+}
+
+/** The stated tool chain as kept with the project folder. */
+export interface Toolchain {
+  workspaceVersion?: string;
+  targetDevice?: string;
+  compiler?: string;
+  compilerVersion?: string;
+  sipPath?: string;
 }
 
 export interface OpenToolResult { ok: boolean; message: string; command: string[] }
@@ -196,14 +214,20 @@ export interface PeripheralSettingsSaved {
 // ---- application block diagram
 export interface AppSignal {
   name: string;
-  via: "hw" | "can" | "lin" | "net";
+  via: "hw" | "can" | "lin" | "net" | "internal";
   kind?: string;
   pin?: string;
   mcu?: string;
   /** number of applications that use the signal */
   shared?: number;
   notConsidered?: boolean;
+  /** What the signal is, in the document's words: description | Source: … | Data type: … */
+  info?: string;
+  /** "ai": not in the requirement documents, proposed for a function added in the wizard */
+  origin?: "ai";
 }
+export interface AppState { name: string; description: string }
+export interface AppTransition { id: string; source: string; target: string; condition: string; action: string }
 export interface Application {
   id: string;
   name: string;
@@ -212,6 +236,9 @@ export interface Application {
   note: string;
   document: string;
   where: string;
+  /** The state machine the document defines for the feature, when it has one. */
+  states?: AppState[];
+  transitions?: AppTransition[];
 }
 export interface ApplicationSet {
   applications: Application[];
@@ -263,6 +290,12 @@ export const workspaceClient = {
 
   options(refresh = false): Promise<WorkspaceOptions> {
     return fetch(`${BASE}/workspace/options${refresh ? "?refresh=true" : ""}`).then((r) => json<WorkspaceOptions>(r));
+  },
+  folders(path: string): Promise<FolderList> {
+    return fetch(`${BASE}/workspace/folders?path=${encodeURIComponent(path)}`).then((r) => json<FolderList>(r));
+  },
+  newFolder(parent: string, name: string): Promise<FolderList> {
+    return post(`${BASE}/workspace/folders`, { parent, name }).then((r) => json<FolderList>(r));
   },
   browse(initial: string, title: string): Promise<BrowseResult> {
     return post(`${BASE}/workspace/browse`, { initial, title }).then((r) => json<BrowseResult>(r));

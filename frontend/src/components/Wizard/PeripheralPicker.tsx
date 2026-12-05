@@ -48,10 +48,23 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
   );
 }
 
-export function PeripheralPicker({ catalog, state, onState }: {
+/** Peripherals the entered hardware calls for: analog inputs need the ADC, PWM outputs a timer, and so on. */
+export function recommendedPeripherals(needs?: { ai?: number; pwmOut?: number; wss?: number; hbridge?: number; lin?: number; can?: number }): string[] {
+  const out: string[] = [];
+  if (needs?.ai) out.push("adc");
+  if (needs?.pwmOut || needs?.wss || needs?.hbridge) out.push("timer");
+  if (needs?.hbridge) out.push("spi");
+  if (needs?.lin) out.push("uart");
+  if (needs?.can) out.push("eeprom");      // diagnostics and network management keep data over power cycles
+  out.push("watchdog");
+  return out;
+}
+
+export function PeripheralPicker({ catalog, state, onState, needs }: {
   catalog: BoardPeripheral[];
   state: PeripheralState;
   onState: (s: PeripheralState) => void;
+  needs?: Parameters<typeof recommendedPeripherals>[0];
 }) {
   const [name, setName] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -78,8 +91,27 @@ export function PeripheralPicker({ catalog, state, onState }: {
   const shown = catalog.filter((p) => showAll || main.includes(p.id) || (state.counts[p.id] ?? 0) > 0);
   const hidden = catalog.length - shown.length;
 
+  const rec = recommendedPeripherals(needs);
+  const open = catalog.filter((p) => (state.counts[p.id] ?? 0) === 0)
+    .sort((a, b) => Number(rec.includes(b.id)) - Number(rec.includes(a.id)));
   return (
     <div className="periph">
+      {open.length > 0 && (
+        <label className="periph__pick">
+          <span>Add a peripheral of this controller</span>
+          <select className="wiz__input" aria-label="Peripherals of this controller" value=""
+            onChange={(e) => { if (e.target.value) { onState({ ...state, counts: { ...state.counts, [e.target.value]: 1 } }); setShowAll(true); } }}>
+            <option value="">Choose a peripheral…</option>
+            {open.map((p) => (
+              <option key={p.id} value={p.id}>{p.label} ({p.instances}){rec.includes(p.id) ? " - recommended for your inputs and outputs" : ""}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {catalog.length === 0 && (
+        <p className="wiz__hint" role="status">No peripheral list is known for this controller. Type the peripherals you use below.</p>
+      )}
+      {catalog[0]?.source && <p className="wiz__hint periph__source">Reference: {catalog[0].source}</p>}
       {shown.map((p) => {
         const value = state.counts[p.id] ?? 0;
         const over = p.max != null && value > p.max;
