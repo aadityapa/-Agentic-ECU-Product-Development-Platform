@@ -71,25 +71,25 @@ export async function kvSet(key: string, v: unknown): Promise<void> {
   } catch { /* not kept */ }
 }
 
-export async function loadFiles<T>(): Promise<T | null> {
-  const d = await db();
-  if (!d) return null;
-  return new Promise((resolve) => {
-    try {
-      const r = d.transaction(STORE, "readonly").objectStore(STORE).get(FILES);
-      r.onsuccess = () => resolve((r.result as T) ?? null);
-      r.onerror = () => resolve(null);
-    } catch { resolve(null); }
-  });
-}
+const filesKey = (projectId?: string | null) => (projectId ? `${FILES}:${projectId}` : FILES);
+/** The files chosen in the wizard (documents, DBC, LDF, CDD), per project once it has one. */
+export const loadFiles = <T,>(projectId?: string | null): Promise<T | null> => kvGet<T>(filesKey(projectId));
+export const saveFiles = (v: unknown, projectId?: string | null): Promise<void> => kvSet(filesKey(projectId), v);
 
-export async function saveFiles(v: unknown): Promise<void> {
-  const d = await db();
-  if (!d) return;
+// ---- kept with the project on the server: "Open existing project" goes back to the same step ----
+export async function serverDraft(projectId: string): Promise<WizardDraft | null> {
   try {
-    const os = d.transaction(STORE, "readwrite").objectStore(STORE);
-    if (v == null) os.delete(FILES); else os.put(v, FILES);
-  } catch { /* not kept */ }
+    const r = await fetch(`/api/projects/${projectId}/wizard-draft`);
+    if (!r.ok) return null;
+    const d = (await r.json())?.draft;
+    return d && typeof d === "object" ? (d as WizardDraft) : null;
+  } catch { return null; }
+}
+export async function keepServerDraft(projectId: string, draft: WizardDraft): Promise<void> {
+  await fetch(`/api/projects/${projectId}/wizard-draft`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draft }) });
+}
+export async function dropServerDraft(projectId: string): Promise<void> {
+  try { await fetch(`/api/projects/${projectId}/wizard-draft`, { method: "DELETE" }); } catch { /* it is overwritten next time */ }
 }
 
 /** The set-up is finished or cancelled: nothing to come back to. */

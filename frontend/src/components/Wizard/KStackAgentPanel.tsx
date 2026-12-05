@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { type AgentHello, type AgentRun, KStackAgent, buildInKStack } from "../../api/kstackAgent";
+import { createPortal } from "react-dom";
+import { KStackDevicePicker, OTHER_PACKAGE, pickPart, type DevicePick } from "./KStackDevicePicker";
+import { type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor } from "../../api/kstackAgent";
 import type { ProjectWorkspace } from "../../api/workspaceClient";
 
 // K-Stack on the PC the engineer sits at, through the KStack Local Agent. Unlike "Open in K-Stack",
@@ -16,21 +18,62 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
   const [error, setError] = useState("");
   const [run, setRun] = useState<AgentRun | null>(null);
 
+  // the devices and packages K-Stack on this PC has data for: the engineer chooses before anything is configured
+  const OTHER = OTHER_PACKAGE;
+  const [devices, setDevices] = useState<AgentDevice[] | null>(null);
+  const [pick, setPick] = useState<DevicePick>({ vendor: "", family: "", part: "", pkg: "" });
+  const part = pick.part, pkg = pick.pkg;
+  const setPkg = (v: string) => setPick((p) => ({ ...p, pkg: v }));
+  const [other, setOther] = useState<{ name: string; note: string } | null>(null);
+  const wanted = ws.device?.part ?? "";
+  const choose = (all: AgentDevice[], p: string, want = ws.device?.package ?? "") => setPick(pickPart(all, p, want));
+  const loadDevices = async (want?: string): Promise<AgentDevice[] | null> => {
+    try {
+      const all = await k.get<AgentDevice[]>("/api/devices");
+      if (!Array.isArray(all) || !all.every((d) => d && typeof d.part === "string" && Array.isArray(d.packages))) { setDevices(null); return null; }
+      setDevices(all);
+      choose(all, (all.find((d) => d.part === part) ?? devicesFor(all, wanted)[0])?.part ?? "", want);
+      return all;
+    } catch { setDevices(null); return null; }       // an agent without the device list: K-Stack decides as before
+  };
   const look = async () => {
     setState("looking"); setError("");
     const h = await k.detect();
     setHello(h);
+    if (h?.paired && h.licensed) await loadDevices();
     setState(h ? "found" : "missing");
   };
   const pair = async () => {
     setState("pairing"); setError(""); setCode("");
-    try { await k.pair(setCode); setHello(await k.detect()); setState("found"); }
+    try { await k.pair(setCode); const h = await k.detect(); setHello(h); if (h?.paired && h.licensed) await loadDevices(); setState("found"); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); setState("found"); }
   };
-  const build = async () => {
+  const build = async (device?: DeviceChoice) => {
     setState("running"); setError(""); setRun(null);
-    try { setRun(await buildInKStack(k, ws, setRun)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { setRun(await buildInKStack(k, ws, setRun, true, device)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setState("done");
+  };
+  const picked = devices?.find((d) => d.part === part) ?? null;
+  const matches = devices ? devicesFor(devices, wanted) : [];
+  const start = () => {
+    if (!devices) return void build();
+    if (pkg === OTHER || !picked) { setOther({ name: ws.device?.package ?? "", note: "" }); return; }
+    void build({ vendor: picked.vendor, family: picked.family, part: picked.part, package: pkg });
+  };
+  /** "Other": look again (a device pack may have been installed meanwhile), or go on without the MCAL. */
+  const recheck = async () => {
+    if (!other) return;
+    const all = await loadDevices(other.name);
+    const d = all?.find((x) => x.part === part) ?? (all ? devicesFor(all, wanted)[0] : undefined);
+    if (d?.packages.some((x) => x.toLowerCase() === other.name.trim().toLowerCase())) setOther(null);
+    else setOther({ ...other, note: all ? `K-Stack still has no package ${other.name.trim() || "like this"} for ${d?.part ?? wanted}.` : "K-Stack did not answer." });
+  };
+  const withoutMcal = () => {
+    if (!other?.name.trim()) return;
+    const d = picked ?? matches[0];
+    const name = other.name.trim();
+    setOther(null);
+    void build({ vendor: d?.vendor ?? ws.device?.vendor, family: d?.family ?? ws.device?.family, part: d?.part ?? wanted, package: name, noMcal: true });
   };
   const zip = async () => {
     if (!run?.project) return;
@@ -79,10 +122,60 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
           {code ? <>Confirm the code <strong>{code}</strong> in the dialog on your PC.</> : "Asking K-Stack for a pairing code…"}
         </p>
       )}
+      {ready && devices && (state === "found" || state === "done") && (
+        <div className="ksa__device" role="group" aria-label="Device and package in K-Stack">
+          <p className="wiz__hint">
+            {matches.length
+              ? <>K-Stack on this PC has device data for <strong>{wanted}</strong>. Choose the package of your part; the configuration starts with it.</>
+              : <>K-Stack on this PC has no device data for <strong>{wanted || "this device"}</strong>. Choose the device it has that is yours, or "Other".</>}
+          </p>
+          <KStackDevicePicker devices={devices} value={pick} onChange={setPick} allowOther />
+          {picked && ws.device?.package && !picked.packages.some((x) => x.toLowerCase() === ws.device.package.toLowerCase()) && (
+            <span className="wiz__hint">The board names package {ws.device.package}; K-Stack has {picked.packages.join(", ") || "none"} for {picked.part}.</span>
+          )}
+        </div>
+      )}
       {ready && (state === "found" || state === "done") && (
-        <button type="button" className="btn btn--primary" onClick={() => void build()}>
+        <button type="button" className="btn btn--primary" disabled={!!devices && !pkg} onClick={start}>
           {run ? "Configure and generate again" : "Create, configure and generate in K-Stack"}
         </button>
+      )}
+      {other && createPortal(
+        <div className="fned__veil" role="presentation">
+          <div className="fned fned--small" role="dialog" aria-modal="true" aria-label="Package not in K-Stack">
+            <header><h2>This package is not in K-Stack's device data</h2></header>
+            <div className="fned__body fned__review">
+              <section>
+                <p>K-Stack configures the MCAL (pins, clocks, peripherals) from its data of the exact device and package.
+                  For {picked?.part ?? wanted} it has: {picked?.packages.join(", ") || "no package"}.</p>
+                <label className="wiz__f">
+                  <span>Package of your part</span>
+                  <input className="wiz__input" aria-label="Package of your part" autoFocus spellCheck={false} placeholder="For example LFBGA292"
+                    value={other.name} onChange={(e) => setOther({ name: e.target.value, note: "" })} />
+                </label>
+              </section>
+              <section className="fned__block" aria-label="Get the right package">
+                <h3>To have K-Stack configure the MCAL</h3>
+                <ul>
+                  <li>Install or update the device pack for {picked?.part ?? wanted} that contains this package in K-Stack on this PC (ask KARNEX for the pack if you do not have it).</li>
+                  <li>Then press "Check K-Stack again": when the package is there, it is selected and the configuration can start with it.</li>
+                </ul>
+              </section>
+              <section className="fned__block" aria-label="Go on without it">
+                <h3>To go on now</h3>
+                <p>"Start without MCAL" creates the K-Stack project without a device. The networks, diagnostics and the other BSW modules are
+                  configured and generated; {ws.modules.filter((m) => MCAL_HARDWARE.includes(m)).join(", ") || "the MCAL modules"} are left out and have to be configured with the vendor's tool.</p>
+              </section>
+              {other.note && <p className="wiz__error" role="alert">{other.note}</p>}
+            </div>
+            <footer>
+              <button type="button" className="btn" onClick={() => { setOther(null); if (pkg === OTHER) setPkg(""); }}>Cancel</button>
+              <button type="button" className="btn" disabled={!other.name.trim()} onClick={() => void recheck()}>Check K-Stack again</button>
+              <button type="button" className="btn btn--primary" disabled={!other.name.trim()} onClick={withoutMcal}>Start without MCAL</button>
+            </footer>
+          </div>
+        </div>,
+        document.body,
       )}
       {state === "running" && <p role="status">Working in K-Stack on this PC…</p>}
       {run && run.steps.length > 0 && (

@@ -17,6 +17,7 @@ import { documentClient } from "../api/documentClient";
 import { ecuSelectClient } from "../api/ecuSelectClient";
 import type { WizardOutcome, WizardResult } from "../components/Wizard/SetupWizard";
 import { workspaceClient, type ProjectWorkspace } from "../api/workspaceClient";
+import { dropServerDraft } from "../components/Wizard/wizardDraft";
 
 export interface ProjectState {
   project: Project | null;
@@ -109,6 +110,8 @@ export function ProjectProvider({
         }
         // the wizard went back after creating: the same project is updated, not made a second time
         const created = setup.projectId ? await projectClient.get(setup.projectId) : await projectClient.create(setup.name);
+        try {
+        if (setup.projectId && created.name !== setup.name) await projectClient.rename(created.id, setup.name).catch(() => undefined);
         await ecuSelectClient.confirm(
           created.id, setup.ecuNo, setup.requirement, setup.variantId, setup.hardware, setup.custom);
         // project folder, K-Stack project (with DBC files and pin mapping), workspace project
@@ -145,9 +148,15 @@ export function ProjectProvider({
             warning = warning ? `${warning} ${msg}` : msg;
           }
         }
+        void dropServerDraft(created.id);                  // set up: nothing left to come back to
         setProject(await projectClient.get(created.id));
         setActiveTab("dashboard");
         return { projectId: created.id, workspace, warning };
+        } catch (e) {
+          // the project exists: the wizard's next try updates it
+          if (e && typeof e === "object") (e as { projectId?: string }).projectId = created.id;
+          throw e;
+        }
       } finally {
         setBusy(false);
       }

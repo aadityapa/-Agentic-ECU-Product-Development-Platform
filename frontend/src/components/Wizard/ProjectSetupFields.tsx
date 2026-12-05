@@ -6,9 +6,12 @@ import {
   type WorkspaceOptions,
 } from "../../api/workspaceClient";
 import { FolderPicker } from "./FolderPicker";
+import { KStackAgent, devicesFor, type AgentDevice } from "../../api/kstackAgent";
+import { KStackDevicePicker, pickPart, type DevicePick } from "./KStackDevicePicker";
 import { PICKED, canSaveToFolder, pickProjectFolder } from "../../api/saveToPc";
 import {
-  checkThisComputer, checkerUrl, compilersFound, keepScan, parseScan, platformVersions, scanFor, scanSummary, withScan,
+  canScanFolder, checkThisComputer, checkerUrl, compilersFound, keepScan, mergeScans, parseScan, platformVersions, scanAllowedFolder, scanFor,
+  scanSummary, withScan,
   type ToolScan,
 } from "../../api/pcTools";
 import { ALL_COMPILERS, COMPILERS, COMPILER_VERSIONS, WORKSPACE_VERSIONS, versionInPath } from "./toolVersions";
@@ -137,6 +140,59 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
     } catch (e) {
       setCheckNote(e instanceof Error ? e.message : String(e));
     }
+  };
+  /** Hosted site: the browser asks for permission to read one folder, and that folder is searched. */
+  const scanFolder = async () => {
+    if (!given) return;
+    setCheckNote(""); setChecking(true);
+    try {
+      const s = await scanAllowedFolder((folders, n) => setCheckNote(`${folders} folders searched, ${n} found…`));
+      setCheckNote("");
+      if (s) {
+        const all = mergeScans(scan, s);
+        keepScan(all);
+        found(all, given);
+        if (!s.tools.length) setCheckNote("Nothing was found in that folder. Allow another folder, or use the checker for the whole PC.");
+      }
+    } catch (e) {
+      setCheckNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  // the target devices K-Stack on this PC has data for, read through its Local Agent
+  const agent = useRef<KStackAgent | null>(null);
+  const [kdev, setKdev] = useState<AgentDevice[] | null>(null);
+  const [kpick, setKpick] = useState<DevicePick>({ vendor: "", family: "", part: "", pkg: "" });
+  const [kbusy, setKbusy] = useState("");
+  const [knote, setKnote] = useState("");
+  const readDevices = async () => {
+    const k = (agent.current ??= new KStackAgent());
+    setKnote(""); setKbusy("Looking for K-Stack on this PC…");
+    try {
+      let h = await k.detect();
+      if (!h) { setKnote("K-Stack did not answer on this PC. The KStack Local Agent must be running (tray icon) and this site allowed to reach it."); return; }
+      if (!h.paired) {
+        await k.pair((code) => setKbusy(`Confirm the code ${code} in the dialog on your PC.`));
+        h = await k.detect();
+      }
+      const all = await k.get<AgentDevice[]>("/api/devices");
+      if (!Array.isArray(all) || !all.length) { setKnote("K-Stack on this PC has no device pack installed."); return; }
+      setKdev(all);
+      const mine = devicesFor(all, choice.targetDevice || mcu || "")[0];
+      if (mine) setKpick(pickPart(all, mine.part, choice.devicePackage ?? ""));
+    } catch (e) {
+      setKnote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setKbusy("");
+    }
+  };
+  const takeDevice = (v: DevicePick) => {
+    setKpick(v);
+    if (!v.part) return;
+    // as the board names its MCU: vendor, family, part
+    const words = [v.vendor, ...v.family.split(/\s+/).filter((w) => !v.part.toLowerCase().startsWith(w.toLowerCase().replace(/x+$/, "")) && w.toLowerCase() !== v.vendor.toLowerCase()), v.part];
+    onChoice({ ...choice, targetDevice: words.filter(Boolean).join(" "), devicePackage: v.pkg });
   };
   const pickedName = choice.location.startsWith(PICKED) ? choice.location.slice(PICKED.length) : null;
   const pickFolder = async () => {
@@ -301,16 +357,29 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
       {showTools && (
       <div className="pset__check" role="group" aria-label="Check this PC">
         <button type="button" className="btn btn--sm" disabled={checking} onClick={() => void checkPc()}>
-          {checking ? "Checking every drive…" : "Check this PC"}
+          {checking ? (given?.hosted ? "Searching…" : "Checking every drive…") : "Check this PC"}
         </button>
         <span className="wiz__hint">
-          {checking ? "Looking for K-Stack, IDEs and compilers. This can take a few minutes."
+          {checking && !given?.hosted ? "Looking for K-Stack, IDEs and compilers. This can take a few minutes."
             : scan ? scanSummary(scan)
             : "Searches every drive of this PC for K-Stack, the IDEs, their versions and the compilers, and fills the lists below."}
         </span>
         {checkSteps && (
+          <div className="pset__steps pset__steps--allow">
+            <p>The site runs on a server, so it needs your permission to look at this PC. There are two ways:</p>
+            {canScanFolder() && (
+              <p>
+                <button type="button" className="btn btn--sm" disabled={checking} onClick={() => void scanFolder()}>Allow a folder and search it</button>{" "}
+                The browser asks for your permission for one folder, for example <code>C:\Infineon</code>, <code>C:\NXP</code>, <code>C:\Renesas</code> or a
+                tools drive. It can be repeated for more folders. A browser cannot open <code>C:\Program Files</code> or a whole system drive: for those, use the checker.
+              </p>
+            )}
+            <p><strong>The whole PC, with the checker:</strong></p>
+          </div>
+        )}
+        {checkSteps && (
           <ol className="pset__steps">
-            <li>The site runs on a server and cannot look at your PC itself. <a href={checkerUrl} download="Find-ECU-Tools.bat">Download the checker</a> (Find-ECU-Tools.bat).</li>
+            <li><a href={checkerUrl} download="Find-ECU-Tools.bat">Download the checker</a> (Find-ECU-Tools.bat).</li>
             <li>Run it on this PC (double-click; Windows may ask you to confirm). It only reads the names of installed programs and
               writes the list to <code>ecu-tools.json</code> next to itself. Nothing is sent anywhere.</li>
             <li>
@@ -321,7 +390,7 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
             </li>
           </ol>
         )}
-        {checkNote && <p className="wiz__error" role="alert">{checkNote}</p>}
+        {checkNote && <p className={checking ? "wiz__hint" : "wiz__error"} role={checking ? "status" : "alert"}>{checkNote}</p>}
       </div>
       )}
       {showTools && (
@@ -388,7 +457,7 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
           <span>Target device</span>
           <input className="wiz__input" aria-label="Target device" spellCheck={false}
             placeholder="For example S32K144"
-            value={choice.targetDevice ?? ""} onChange={(e) => set({ targetDevice: e.target.value })} />
+            value={choice.targetDevice ?? ""} onChange={(e) => set({ targetDevice: e.target.value, devicePackage: "" })} />
           {mcu && (choice.targetDevice ?? "") === mcu && <span className="wiz__hint">Taken from the board. Change it if your part differs.</span>}
           {mcu && !!(choice.targetDevice ?? "").trim() && (choice.targetDevice ?? "").trim() !== mcu && (
             <span className="wiz__hint">Used instead of the board's {mcu} everywhere: hardware views, K-Stack device and the workspace project.{" "}
@@ -396,6 +465,21 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
             </span>
           )}
         </label>
+
+        <div className="pset__kdev" role="group" aria-label="Target devices in K-Stack">
+          <div className="pset__check">
+            <button type="button" className="btn btn--sm" disabled={!!kbusy} onClick={() => void readDevices()}>
+              {kdev ? "Read the devices from K-Stack again" : "Read the target devices from K-Stack"}
+            </button>
+            <span className="wiz__hint" role="status">
+              {kbusy || (kdev ? `K-Stack on this PC has data for ${kdev.length} device${kdev.length === 1 ? "" : "s"}. Choose yours: it becomes the target device, with its package.`
+                : "Lists the devices and packages the K-Stack installed on this PC can configure, so the target device is one K-Stack knows.")}
+            </span>
+          </div>
+          {kdev && <KStackDevicePicker devices={kdev} value={kpick} onChange={takeDevice} />}
+          {kdev && choice.devicePackage && <span className="wiz__hint">Package {choice.devicePackage} is used for the K-Stack project.</span>}
+          {knote && <p className="wiz__error" role="alert">{knote}</p>}
+        </div>
 
         <div className="wiz__f">
           <span>Compiler</span>

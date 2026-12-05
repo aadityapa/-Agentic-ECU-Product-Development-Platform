@@ -49,6 +49,15 @@ def scan_tools(svc: WorkspaceService = Depends(get_service)):
     return _run(svc.scan_tools)
 
 
+@router.get("/workspace/tool-names")
+def tool_names():
+    """The program names "Check this PC" looks for (the browser searches a folder the engineer allows)."""
+    from app.services import tool_scan
+
+    return {"names": {exe: list(v) for exe, v in tool_scan.names().items()}, "hints": tool_scan.HINTS,
+            "skip": sorted(tool_scan.SKIP_DIRS), "depth": tool_scan.DEPTH}
+
+
 @router.get("/workspace/find-tools.bat")
 def find_tools_script():
     """The checker the engineer runs on their own PC when the app runs on a server."""

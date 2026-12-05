@@ -11,7 +11,25 @@ const TOKEN = "kstack.agent.token";
 const store = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 
 export interface AgentHello { product: string; version: string; api: number; paired: boolean; licensed: boolean; license?: { headline?: string; message?: string } }
-export interface AgentProject { id: string; name: string; file: string; workspace: string; genFolder: string; part: string; modules: string[]; networks: { name: string }[] }
+export interface AgentProject { id: string; name: string; file: string; workspace: string; genFolder: string; part: string; package?: string; modules: string[]; networks: { name: string }[] }
+/** A part of the device packs installed in K-Stack on this PC, with the packages K-Stack has data for. */
+export interface AgentDevice { vendor: string; family: string; part: string; packages: string[] }
+/** The device the engineer chose for the K-Stack project. `noMcal`: the package is not in K-Stack's
+ *  device data, so no device is applied and the MCAL is left for the engineer. */
+export interface DeviceChoice { vendor?: string; family?: string; part: string; package: string; noMcal?: boolean }
+/** Modules that need K-Stack's data of the device and package (pins, clocks, peripherals). */
+export const MCAL_HARDWARE = ["Mcu", "Port", "Dio", "Adc", "Pwm", "Icu", "Ocu", "Gpt", "Spi", "I2c", "Uart", "Wdg", "Fls", "Fee", "Eep", "Dma", "Hsm"];
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** The parts of K-Stack's device packs that are this device: the same part number, or the one it starts with. */
+export function devicesFor(all: AgentDevice[], part: string): AgentDevice[] {
+  const want = norm(part.split(/\s+/).pop() ?? part);
+  if (!want) return [];
+  const exact = all.filter((d) => norm(d.part) === want);
+  if (exact.length) return exact;
+  return all.filter((d) => { const p = norm(d.part); return p.length >= 4 && (want.startsWith(p) || p.startsWith(want)); })
+    .sort((a, b) => b.part.length - a.part.length);
+}
 export interface AgentFinding { severity: string; module: string; path: string; field: string; rule: string; message: string }
 export interface AgentValidation { errors: number; warnings: number; infos: number; findings: AgentFinding[] }
 export interface AgentGenerate { success: boolean; output: string; modules: { module: string; success: boolean; errors: number; message: string; files: string[] }[]; log: string[] }
@@ -161,7 +179,7 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
  * network with its database and node, the diagnostic description; then validate and generate.
  * `tell` is called after every step, so the page shows the progress.
  */
-export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: (run: AgentRun) => void, generate = true): Promise<AgentRun> {
+export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: (run: AgentRun) => void, generate = true, device?: DeviceChoice): Promise<AgentRun> {
   const run: AgentRun = { project: null, steps: [], validation: null, generated: null };
   const step = (name: string, ok: boolean, detail: string) => { run.steps.push({ name, ok, detail }); tell({ ...run, steps: [...run.steps] }); };
   const fail = (name: string, e: unknown) => step(name, false, e instanceof Error ? e.message : String(e));
@@ -169,29 +187,47 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   // 1. the project: the one made before for this AI Studio project, or a new one
   const known = store()?.getItem(KEY(ws.projectId));
   if (known) {
-    try { run.project = await k.get<AgentProject>(`/api/projects/${known}`); step("Project", true, `Using ${run.project.name} in ${run.project.workspace}.`); }
+    try {
+      const old = await k.get<AgentProject>(`/api/projects/${known}`);
+      // another device or package was chosen since: that needs a new K-Stack project
+      const same = !device || (device.noMcal ? !old.part : norm(old.part) === norm(device.part) && (!old.package || norm(old.package) === norm(device.package)));
+      if (same) { run.project = old; step("Project", true, `Using ${old.name} in ${old.workspace}.`); }
+    }
     catch { store()?.removeItem(KEY(ws.projectId)); }
   }
   if (!run.project) {
     try {
-      const made = await k.post<{ project: AgentProject }>("/api/projects", {
-        name: ws.projectName, part: ws.device.part, vendor: ws.device.vendor, family: ws.device.family, package: ws.device.package || undefined,
-        modules: ws.modules, ecuNode: ws.dbcFiles.find((d) => d.node)?.node || undefined, description: "Created from Karnex AI Studio",
+      const ecuNode = ws.dbcFiles.find((d) => d.node)?.node || undefined;
+      const made = await k.post<{ project: AgentProject }>("/api/projects", device?.noMcal ? {
+        // no device applied: K-Stack has no data for this package, the MCAL is configured by hand
+        name: ws.projectName, modules: ws.modules.filter((m) => !MCAL_HARDWARE.includes(m)), ecuNode,
+        description: `Created from Karnex AI Studio. Device ${device.part}, package ${device.package}: not in K-Stack's device data, MCAL to be configured by hand.`,
+      } : {
+        name: ws.projectName, part: device?.part ?? ws.device.part, vendor: device?.vendor ?? ws.device.vendor, family: device?.family ?? ws.device.family,
+        package: (device ? device.package : ws.device.package) || undefined,
+        modules: ws.modules, ecuNode, description: "Created from Karnex AI Studio",
       });
       run.project = made.project;
       store()?.setItem(KEY(ws.projectId), made.project.id);
-      step("Project", true, `Created ${made.project.name} for ${made.project.part} with ${made.project.modules.length} modules, in ${made.project.workspace}.`);
+      step("Project", true, device?.noMcal
+        ? `Created ${made.project.name} without a device (package ${device.package} is not in K-Stack's device data), with ${made.project.modules.length} modules, in ${made.project.workspace}.`
+        : `Created ${made.project.name} for ${made.project.part}${made.project.package ? ` (${made.project.package})` : ""} with ${made.project.modules.length} modules, in ${made.project.workspace}.`);
     } catch (e) { fail("Project", e); return run; }
   }
   const id = run.project.id;
 
   // 2. the pins and the peripheral settings from the hardware setup
   let linNad = "";
-  try {
-    const hw = await sendHardware(k, id, ws.projectId);
-    linNad = hw.linNad;
-    step("Pins and peripherals", hw.ok, hw.detail);
-  } catch (e) { fail("Pins and peripherals", e); }
+  if (device?.noMcal) {
+    const left = ws.modules.filter((m) => MCAL_HARDWARE.includes(m));
+    step("Pins and peripherals", true, `Not configured by K-Stack: it has no data for package ${device.package}. Left out: ${left.join(", ") || "no MCAL module"}. Configure the MCAL with the vendor's tool.`);
+  } else {
+    try {
+      const hw = await sendHardware(k, id, ws.projectId);
+      linNad = hw.linNad;
+      step("Pins and peripherals", hw.ok, hw.detail);
+    } catch (e) { fail("Pins and peripherals", e); }
+  }
 
   // 3. the networks, each with its database and the node this ECU is
   const nets = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));

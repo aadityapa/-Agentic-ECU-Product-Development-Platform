@@ -95,3 +95,66 @@ export async function checkThisComputer(): Promise<WorkspaceOptions> {
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `The check failed (${r.status}).`);
   return r.json();
 }
+
+// ---- the browser itself searches a folder the engineer allows (hosted site) ----
+interface Dir { name: string; kind: "directory"; entries(): AsyncIterable<[string, Dir | { kind: "file"; name: string }]> }
+type DirPicker = (o?: { mode?: string; id?: string }) => Promise<Dir>;
+const dirPicker = (): DirPicker | null => (window as unknown as { showDirectoryPicker?: DirPicker }).showDirectoryPicker ?? null;
+export const canScanFolder = (): boolean => !!dirPicker();
+
+interface Names { names: Record<string, [string, string, string]>; hints: Record<string, string>; skip: string[]; depth: number }
+
+/** A program file, as the checker classifies it: null when it is none of the tools. */
+export function classifyTool(file: string, folder: string, n: Names): [string, string, string] | null {
+  const low = file.toLowerCase();
+  const hit = n.names[low];
+  if (hit) {
+    const hint = n.hints[low];
+    if (hint && !new RegExp(hint, "i").test(folder)) return null;
+    if (low.startsWith("eclipse") && !/tasking/i.test(folder)) return ["platform", "eclipse", "Eclipse CDT"];
+    return hit;
+  }
+  return /k-?stack.*configurator.*\.exe$/.test(low) ? ["kstack", "kstack", "K-Stack"] : null;
+}
+
+/**
+ * Asks the browser's permission for one folder and searches it for K-Stack, IDEs and compilers.
+ * The browser shows its own permission window; Windows system folders (Program Files, Windows)
+ * cannot be opened by a web page. Returns null when the engineer cancels.
+ */
+export async function scanAllowedFolder(onProgress?: (folders: number, found: number) => void): Promise<ToolScan | null> {
+  const pick = dirPicker();
+  if (!pick) throw new Error("This browser cannot ask for a folder. Use Chrome or Edge, or the checker.");
+  let root: Dir;
+  try { root = await pick({ mode: "read", id: "karnex-tools" }); }
+  catch (e) { if ((e as Error)?.name === "AbortError") return null; throw e; }
+  const r = await fetch(`${BASE}/workspace/tool-names`);
+  if (!r.ok) throw new Error(`The list of programs to look for could not be read (${r.status}).`);
+  const n = (await r.json()) as Names;
+  const skip = new Set(n.skip);
+  const tools: FoundTool[] = [];
+  let folders = 0;
+  const walk = async (dir: Dir, path: string, depth: number) => {
+    folders += 1;
+    if (folders % 50 === 0) onProgress?.(folders, tools.length);
+    const subs: Dir[] = [];
+    try {
+      for await (const [name, h] of dir.entries()) {
+        if (h.kind === "directory") { if (depth > 0 && !skip.has(name.toLowerCase())) subs.push(h as Dir); continue; }
+        if (!name.toLowerCase().endsWith(".exe")) continue;
+        const hit = classifyTool(name, path, n);
+        if (hit) tools.push({ kind: hit[0] as FoundTool["kind"], id: hit[1], label: hit[2], path: `${path}\\${name}`, version: "" });
+      }
+    } catch { return; }                                   // a folder Windows does not let be read
+    for (const s of subs) await walk(s, `${path}\\${s.name}`, depth - 1);
+  };
+  await walk(root, root.name, n.depth);
+  onProgress?.(folders, tools.length);
+  return { computer: "", at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), complete: true, tools };
+}
+
+/** Two scans of the same PC as one (a folder searched after another, or after the checker's list). */
+export function mergeScans(a: ToolScan | null, b: ToolScan): ToolScan {
+  const seen = new Set(b.tools.map((t) => t.path.toLowerCase()));
+  return { ...b, computer: b.computer || a?.computer || "", tools: [...b.tools, ...(a?.tools ?? []).filter((t) => !seen.has(t.path.toLowerCase()))] };
+}

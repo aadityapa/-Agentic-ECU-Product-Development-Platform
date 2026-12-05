@@ -473,17 +473,17 @@ class WorkspaceService:
         spec = next((s for s in _platform_specs() if s["id"] == ws.platformId), None)
         ws.platformLabel = spec["label"] if spec else ""
         ws.platformExe = (body.platformExe or "").strip().strip('"') or (_find(spec) if spec else "")
-        ws.toolchain = {k: v for k in ("workspaceVersion", "targetDevice", "compiler", "compilerVersion", "sipPath")
+        ws.toolchain = {k: v for k in ("workspaceVersion", "targetDevice", "devicePackage", "compiler", "compilerVersion", "sipPath")
                         if (v := (getattr(body, k, "") or "").strip().strip('"')[:300])}
         self._save(ws)
         self._note_toolchain(project_id, ws)
         # a target device other than the board's becomes the project's MCU everywhere
-        self.selections.set_mcu(project_id, ws.toolchain.get("targetDevice", ""))
+        self.selections.set_mcu(project_id, ws.toolchain.get("targetDevice", ""), ws.toolchain.get("devicePackage", ""))
         return self.generate(project_id)
 
     def _note_toolchain(self, project_id: str, ws: ProjectWorkspace) -> None:
         """The stated tool chain goes into the project's assistant file."""
-        labels = {"workspaceVersion": "Workspace version", "targetDevice": "Target device", "compiler": "Compiler",
+        labels = {"workspaceVersion": "Workspace version", "targetDevice": "Target device", "devicePackage": "Device package", "compiler": "Compiler",
                   "compilerVersion": "Compiler version", "sipPath": "SIP package path"}
         lines = [f"{labels[k]}: {v}" for k, v in ws.toolchain.items() if k in labels]
         if ws.platformLabel:

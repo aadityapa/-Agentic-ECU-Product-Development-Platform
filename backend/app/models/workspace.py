@@ -126,6 +126,7 @@ class CreateWorkspaceRequest(BaseModel):
     # tool chain the engineer states for the project
     workspaceVersion: str = ""
     targetDevice: str = ""
+    devicePackage: str = ""              # package of the target device, chosen from K-Stack's device data
     compiler: str = ""
     compilerVersion: str = ""
     sipPath: str = ""

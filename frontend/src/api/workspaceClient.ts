@@ -138,6 +138,8 @@ export interface ProjectSetupChoice {
   /** Tool-chain details the engineer states for the project (step "K-Stack and IDE"). */
   workspaceVersion?: string;
   targetDevice?: string;
+  /** Package of the target device, chosen from the devices K-Stack on this PC has data for. */
+  devicePackage?: string;
   compiler?: string;
   compilerVersion?: string;
   sipPath?: string;

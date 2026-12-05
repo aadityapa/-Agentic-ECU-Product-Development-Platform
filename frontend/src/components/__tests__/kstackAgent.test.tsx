@@ -130,6 +130,51 @@ describe("K-Stack on this PC", () => {
     expect(within(panel).getByRole("button", { name: "Download the generated code (zip)" })).toBeInTheDocument();
   });
 
+  it("lists the packages K-Stack has for the device; the engineer chooses before the configuration starts", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const board = { ...ws, device: { ...ws.device, package: "LFBGA292" }, modules: ["Mcu", "Port", "Can", "CanIf"] } as unknown as ProjectWorkspace;
+    fakeFetch((c) => {
+      if (c.url === "/api/hello") return json({ product: "KStack", version: "2.0.50.0", api: 1, paired: true, licensed: true });
+      if (c.url === "/api/devices") return json([{ vendor: "NXP", family: "S32K1xx", part: "S32K144", packages: ["LQFP100"] },
+        { vendor: "Infineon", family: "AURIX TC4x", part: "TC4D7", packages: ["BGA292", "BGA436"] }]);
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: c.body.part ?? "", package: c.body.package, modules: c.body.modules, networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url === "/api/projects/k9") return json({ id: "k9", name: "VCU", part: "TC4D7", package: "BGA292", modules: [], networks: [], workspace: "W", file: "", genFolder: "" });
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      if (c.url.endsWith("/generate")) return json({ success: true, output: "W\\gen", modules: [], log: [] });
+      return json({ log: [] });
+    });
+    render(<KStackAgentPanel workspace={board} />);
+    const panel = screen.getByRole("region", { name: "K-Stack on this PC" });
+    await userEvent.click(within(panel).getByRole("button", { name: "Connect to K-Stack on this PC" }));
+    const pkg = await within(panel).findByLabelText("Device package");
+    expect(within(panel).getByLabelText("Device vendor")).toHaveValue("Infineon");
+    expect(within(panel).getByLabelText("Device family")).toHaveValue("AURIX TC4x");
+    expect(within(panel).getByLabelText("Device part")).toHaveValue("TC4D7");                 // TC4D7XP is K-Stack's TC4D7
+    expect(within(pkg).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose the package", "BGA292", "BGA436", "Other (not in this list)…"]);
+    const go = within(panel).getByRole("button", { name: "Create, configure and generate in K-Stack" });
+    expect(go).toBeDisabled();                                                                      // LFBGA292 is not one of them: choose first
+    await userEvent.selectOptions(pkg, "BGA292");
+    await userEvent.click(go);
+    await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
+    expect(calls.find((c) => c.url === "/api/projects" && c.method === "POST")!.body).toMatchObject({ part: "TC4D7", package: "BGA292", modules: ["Mcu", "Port", "Can", "CanIf"] });
+
+    // "Other": a dialog asks for the package; without it in K-Stack the project is made without device and MCAL
+    calls.length = 0;
+    await userEvent.selectOptions(within(panel).getByLabelText("Device package"), "__other__");
+    await userEvent.click(within(panel).getByRole("button", { name: "Configure and generate again" }));
+    const dlg = await screen.findByRole("dialog", { name: "Package not in K-Stack" });
+    expect(within(dlg).getByLabelText("Package of your part")).toHaveValue("LFBGA292");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Check K-Stack again" }));
+    expect(await within(dlg).findByRole("alert")).toHaveTextContent("K-Stack still has no package LFBGA292 for TC4D7.");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Start without MCAL" }));
+    const done = await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
+    const made = calls.find((c) => c.url === "/api/projects" && c.method === "POST")!.body;
+    expect(made.part).toBeUndefined();
+    expect(made.modules).toEqual(["Can", "CanIf"]);
+    expect(done).toHaveTextContent("Not configured by K-Stack: it has no data for package LFBGA292. Left out: Mcu, Port.");
+    expect(calls.some((c) => c.url.endsWith("/batch"))).toBe(false);
+  });
+
   it("explains what to check when K-Stack is not found", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     render(<KStackAgentPanel workspace={ws} />);

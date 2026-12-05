@@ -331,6 +331,7 @@ class EcuSelection(BaseModel):
     variantName: str
     mcu: str
     mcuOverride: bool = False            # the engineer stated another target device than the board's
+    mcuPackage: str = ""                 # the package chosen from K-Stack's device data ("" = the board's)
     overridden: bool = False             # engineer picked a non-recommended variant
     hardware: HardwareSetup = Field(default_factory=HardwareSetup)
     custom: Optional[CustomEcu] = None

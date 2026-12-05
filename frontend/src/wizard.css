@@ -1189,3 +1189,12 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .pset__steps { flex: 1 1 100%; margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
 .pset__steps a { text-decoration: underline; }
 .pset__picked { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ksa__device { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 12px; }
+.ksa__device > p { grid-column: 1 / -1; margin: 0; }
+.pset__steps--allow { padding-left: 0; }
+.pset__steps--allow p { margin: 0; }
+.ksdev { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; }
+@media (max-width: 1100px) { .ksdev { grid-template-columns: 1fr 1fr; } }
+.ksa__device { display: block; }
+.ksa__device > p { margin: 0 0 8px; }
+.pset__kdev { grid-column: 1 / -1; display: grid; gap: 8px; }

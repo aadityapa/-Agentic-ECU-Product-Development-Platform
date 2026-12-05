@@ -134,3 +134,49 @@ def delete_project(project_id: str, svc: ProjectService = Depends(get_service)):
         svc.delete(project_id)
     except ProjectNotFound:
         raise HTTPException(status_code=404, detail="Project not found")
+
+
+# ---- the set-up wizard as it was left: "Open existing project" goes back to the same step ----
+_DRAFT = "wizard_draft.json"
+_DRAFT_MAX = 8_000_000
+
+
+def _draft_file(svc: ProjectService, project_id: str):
+    try:
+        svc.get(project_id)
+    except ProjectNotFound:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return svc.store.data_dir / project_id / _DRAFT
+
+
+@router.get("/{project_id}/wizard-draft")
+def get_wizard_draft(project_id: str, svc: ProjectService = Depends(get_service)):
+    import json
+
+    f = _draft_file(svc, project_id)
+    try:
+        return {"draft": json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None}
+    except ValueError:
+        return {"draft": None}
+
+
+@router.put("/{project_id}/wizard-draft")
+def put_wizard_draft(project_id: str, body: dict, svc: ProjectService = Depends(get_service)):
+    import json
+
+    f = _draft_file(svc, project_id)
+    draft = body.get("draft")
+    if not isinstance(draft, dict):
+        raise HTTPException(status_code=400, detail="No set-up to keep.")
+    text = json.dumps(draft)
+    if len(text) > _DRAFT_MAX:                       # without what the analysis read: it can be run again
+        text = json.dumps({**draft, "scan": None, "analysis": None, "reqPhase": "add", "runs": [], "issues": []})
+    f.write_text(text, encoding="utf-8")
+    return {"kept": True}
+
+
+@router.delete("/{project_id}/wizard-draft", status_code=204)
+def delete_wizard_draft(project_id: str, svc: ProjectService = Depends(get_service)):
+    f = _draft_file(svc, project_id)
+    if f.is_file():
+        f.unlink()

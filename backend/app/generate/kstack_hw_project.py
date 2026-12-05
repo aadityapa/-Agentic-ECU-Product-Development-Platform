@@ -416,6 +416,8 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
     dev = dict(DEVICES.get(sel.variantId) or device_info(sel.mcu))
     if getattr(sel, "mcuOverride", False):          # the engineer's target device, not the board's own
         dev.update({k: v for k, v in device_info(sel.mcu).items() if v})
+    if getattr(sel, "mcuPackage", ""):              # the package chosen from K-Stack's own device data
+        dev["package"] = sel.mcuPackage
 
     # CAN channels: the wizard's channels, each optionally fed by one DBC
     hw_can = sel.hardware.canChannels or []

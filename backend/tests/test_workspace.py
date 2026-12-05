@@ -943,6 +943,8 @@ def test_target_device_becomes_the_projects_mcu_everywhere(wired, tmp_path):
     assert projects.get(p.id).setup.microcontroller == "Infineon AURIX TC397XP"
     kpa = json.loads(Path(out.kpaPath).read_text(encoding="utf-8"))
     assert kpa["DevicePartNumber"] == "TC397XP"
+    out = ws.create(p.id, CreateWorkspaceRequest(location=str(tmp_path / "store"), targetDevice="Infineon AURIX TC397XP", devicePackage="BGA292"))
+    assert json.loads(Path(out.kpaPath).read_text(encoding="utf-8"))["DevicePackage"] == "BGA292" and out.device["package"] == "BGA292"
     # saving the hardware again keeps it; the board's own device (or none) undoes it
     sel.confirm(p.id, _abs(sel), None, now.variantId, HardwareSetup())
     assert sel.get(p.id).mcu == "Infineon AURIX TC397XP"

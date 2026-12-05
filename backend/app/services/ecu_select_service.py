@@ -238,7 +238,7 @@ class EcuSelectService:
             return None
         return EcuSelection.model_validate(json.loads(p.read_text(encoding="utf-8")))
 
-    def set_mcu(self, project_id: str, target: str) -> EcuSelection | None:
+    def set_mcu(self, project_id: str, target: str, package: str = "") -> EcuSelection | None:
         """The engineer's target device: it replaces the board's MCU wherever the project names it
         (hardware, K-Stack device, workspace project). Empty, or the board's own, undoes it."""
         sel = self.get(project_id)
@@ -246,9 +246,10 @@ class EcuSelectService:
             return None
         board = (variant_by_id(sel.variantId) or {}).get("mcu", sel.mcu)
         target = (target or "").strip() or board
-        if sel.mcu == target and sel.mcuOverride == (target != board):
+        package = (package or "").strip()
+        if sel.mcu == target and sel.mcuOverride == (target != board) and sel.mcuPackage == package:
             return sel
-        sel.mcu, sel.mcuOverride = target, target != board
+        sel.mcu, sel.mcuOverride, sel.mcuPackage = target, target != board, package
         self._path(project_id).write_text(sel.model_dump_json(indent=2), encoding="utf-8")
         project = self.projects.get(project_id)
         project.setup.microcontroller = target
@@ -279,6 +280,7 @@ class EcuSelectService:
             matches=result.matches, recommendedVariantId=result.recommendedVariantId,
             variantId=variant["id"], variantName=variant["name"],
             mcu=keep.mcu if keep else variant["mcu"], mcuOverride=bool(keep),
+            mcuPackage=prev.mcuPackage if prev and prev.variantId == variant["id"] else "",
             overridden=chosen_id != result.recommendedVariantId,
             hardware=hardware or HardwareSetup(domain=result.ecu.category),
             custom=custom if result.ecu.no == 0 else None)

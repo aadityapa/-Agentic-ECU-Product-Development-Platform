@@ -29,7 +29,7 @@ import {
 import { ErrorBoundary } from "../ErrorBoundary";
 import { CreatedSummary } from "./CreatedSummary";
 import { scanFor, withScan } from "../../api/pcTools";
-import { clearDraft, loadDraft, loadFiles, saveDraft, saveFiles, setWizardOpen } from "./wizardDraft";
+import { clearDraft, loadDraft, loadFiles, saveDraft, saveFiles, setWizardOpen, type WizardDraft } from "./wizardDraft";
 import { BusFile, DbcPicker, type DbcChoice } from "./DbcPicker";
 import { FunctionEditor } from "./FunctionEditor";
 import { applyEdit, sourcesOf, type Draft, type EditReview, type FunctionEdit } from "./functionEdits";
@@ -103,6 +103,10 @@ interface Props {
   onCancel: () => void;
   /** Leaves the wizard after the project was created. Defaults to onCancel. */
   onDone?: () => void;
+  /** A project whose set-up was not finished: the wizard opens where it was left. */
+  resume?: { projectId: string; name: string; draft: WizardDraft | null };
+  /** Keeps the set-up with its project (made on the first call) and returns the project's id. */
+  onKeep?: (draft: WizardDraft, projectId: string | null, name: string) => Promise<string | null>;
 }
 
 type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "review";
@@ -149,10 +153,11 @@ const diagFiles = (files: DbcChoice[], canCount: number) =>
 
 const vendorOf = (mcu: string | undefined) => (mcu ?? "").split(" ")[0];
 
-export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
+export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKeep }: Props) {
   const editing = !!existing;
   // a new project's set-up is kept for this browser tab: a refresh comes back to the same step
-  const snap = useRef(editing ? null : loadDraft()).current;
+  // opened from "Open existing project": what was kept with the project; else what this tab kept
+  const snap = useRef<WizardDraft | null>(editing ? null : resume ? (resume.draft ?? { name: resume.name, step: 1 }) : loadDraft()).current;
   const init = <T,>(key: string, fallback: T): T => {
     if (!snap || !(key in snap)) return fallback;
     if (key === "reqPhase") return (snap[key] === "issues" ? "issues" : "add") as T;   // a running analysis does not survive a refresh
@@ -254,12 +259,13 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const [customName, setCustomName] = useState(init("customName", ""));
   const [customFn, setCustomFn] = useState(init("customFn", ""));
   const [outcome, setOutcome] = useState<WizardOutcome | null>(null);
-  const [createdId, setCreatedId] = useState<string | null>(null);   // the project exists already: creating again updates it
+  // the project exists already (kept while setting up, or created): creating again updates it
+  const [createdId, setCreatedId] = useState<string | null>(resume?.projectId ?? init<string | null>("createdId", null));
   const [filesBack, setFilesBack] = useState(editing || !snap);       // the chosen files were read back after a refresh
   useEffect(() => {
     if (filesBack) return;
     let alive = true;
-    void loadFiles<{ reqDocs?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] }>().then((f) => {
+    void loadFiles<{ reqDocs?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] }>(createdId).then((f) => {
       if (!alive) return;
       if (f) {
         setReqDocs(f.reqDocs ?? []); setDbc(f.dbc ?? []); setLdf(f.ldf ?? []); setCdd(f.cdd ?? []); setOtherFiles(f.otherFiles ?? []);
@@ -270,17 +276,38 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   }, [filesBack]);
   useEffect(() => {
     if (editing || !filesBack || outcome) return;
-    void saveFiles({ reqDocs, dbc, ldf, cdd, otherFiles });
-  }, [editing, filesBack, outcome, reqDocs, dbc, ldf, cdd, otherFiles]);
+    void saveFiles({ reqDocs, dbc, ldf, cdd, otherFiles }, createdId);
+  }, [editing, filesBack, outcome, reqDocs, dbc, ldf, cdd, otherFiles, createdId]);
+  const draftNow = (): WizardDraft => ({
+    step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
+    netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard,
+    platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId,
+  });
   useEffect(() => {
     if (editing || outcome) return;
-    const t = setTimeout(() => saveDraft({
-      step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
-      netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard,
-      platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn,
-    }), 250);
+    const t = setTimeout(() => saveDraft(draftNow()), 250);
     return () => clearTimeout(t);
   });
+  // ...and with its project on the server, so closing the browser or the wizard loses nothing
+  const keptText = useRef("");
+  const keeping = useRef(false);
+  const keepNow = async (): Promise<void> => {
+    if (!onKeep || editing || outcome || keeping.current || !name.trim() || (step === 0 && !createdId)) return;
+    const d = draftNow();
+    const text = JSON.stringify(d);
+    if (text === keptText.current) return;
+    keeping.current = true;
+    try {
+      const id = await onKeep(d, createdId, name.trim());
+      keptText.current = text;
+      if (id && id !== createdId) setCreatedId(id);
+    } catch { /* kept again at the next change */ } finally { keeping.current = false; }
+  };
+  useEffect(() => {
+    const t = setTimeout(() => void keepNow(), 1500);
+    return () => clearTimeout(t);
+  });
+  const close = () => { void keepNow().finally(onCancel); };
   const sentDocs = useRef(new Set<string>());
   const docKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
   const matchSeq = useRef(0);
@@ -966,6 +993,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
         setOutcome(out); setSaving(false);
       }
     } catch (e) {
+      // the project itself may exist already: the next try updates it instead of making a second one
+      const made = (e as { projectId?: string })?.projectId;
+      if (made) setCreatedId(made);
       setError(errText(e));
       setSaving(false);
     }
@@ -1928,7 +1958,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
             </li>
           ))}
         </ol>
-        <button className="btn btn--sm" onClick={outcome ? onDone ?? onCancel : onCancel}>{outcome ? "Close" : "Cancel"}</button>
+        <button className="btn btn--sm" title={!outcome && onKeep && !editing ? "The set-up is kept with the project: open it again from Open existing project" : undefined}
+          onClick={outcome ? onDone ?? onCancel : editing ? onCancel : close}>{outcome ? "Close" : onKeep && !editing && (step > 0 || createdId) ? "Save and close" : "Cancel"}</button>
       </header>
 
       <ErrorBoundary what="The setup screen" onClose={onCancel}>

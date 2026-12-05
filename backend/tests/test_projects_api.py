@@ -88,3 +88,14 @@ def test_close_records_history(client):
 def test_create_rejects_empty_name(client):
     r = client.post("/api/projects", json={"name": ""})
     assert r.status_code == 422  # pydantic validation
+
+
+def test_setup_wizard_is_kept_with_the_project_until_it_is_finished(client):
+    pid = client.post("/api/projects", json={"name": "Pro VCU"}).json()["id"]
+    assert client.get(f"/api/projects/{pid}/wizard-draft").json() == {"draft": None}
+    assert client.put(f"/api/projects/{pid}/wizard-draft", json={"draft": {"step": 5, "name": "Pro VCU", "ecuNo": 12}}).status_code == 200
+    assert client.get(f"/api/projects/{pid}/wizard-draft").json()["draft"] == {"step": 5, "name": "Pro VCU", "ecuNo": 12}
+    assert client.put(f"/api/projects/{pid}/wizard-draft", json={"draft": "x"}).status_code == 400
+    assert client.delete(f"/api/projects/{pid}/wizard-draft").status_code == 204
+    assert client.get(f"/api/projects/{pid}/wizard-draft").json() == {"draft": None}
+    assert client.get("/api/projects/nope/wizard-draft").status_code == 404
