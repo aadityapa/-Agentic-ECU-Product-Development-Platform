@@ -137,6 +137,29 @@ def add_user(username: str, password: str, name: str = "", role: str = "engineer
     return _public(user)
 
 
+_signups: dict[str, list[float]] = {}       # new accounts per address
+
+
+def signup_open() -> bool:
+    """Engineers may register themselves unless ECU_SIGNUP=0 (then only the administrator adds accounts)."""
+    return enabled() and os.environ.get("ECU_SIGNUP", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def sign_up(username: str, password: str, name: str, email: str, address: str = "") -> dict:
+    """A new engineer account made by its owner. It sees only its own projects."""
+    if not signup_open():
+        raise AuthError("Sign-up is turned off. Ask the administrator for an account.")
+    if setup_needed():
+        raise AuthError("Create the administrator account first.")
+    now = time.time()
+    with _lock:
+        recent = [t for t in _signups.get(address, []) if now - t < 3600]
+        if len(recent) >= 5:
+            raise AuthError("Too many new accounts from this address. Try again in an hour.")
+        _signups[address] = [*recent, now]
+    return add_user(username, password, name, "engineer", email)
+
+
 def create_admin(username: str, password: str, name: str = "", email: str = "") -> dict:
     """The first account of a fresh installation."""
     if _read("users.json", []):

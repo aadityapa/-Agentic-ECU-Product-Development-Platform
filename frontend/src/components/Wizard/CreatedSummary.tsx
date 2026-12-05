@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
+import { KStackAgentPanel } from "./KStackAgentPanel";
 
 // What was created for the project, with the buttons that hand it over to
 // K-Stack and the IDE. Shown at the end of the wizard and on the Dashboard.
@@ -118,6 +119,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
         <button className="btn" disabled={busy !== ""} onClick={() => void open("folder")}>Open project folder</button>
       </div>
       {status && <p className={status.ok ? "made__ok" : "wiz__error"} role="status">{status.text}</p>}
+      <KStackAgentPanel workspace={ws} />
       {(ws.lastGenerate?.steps ?? []).length > 0 && (
         <ol className="made__steps" aria-label="What was done in K-Stack">
           {(ws.lastGenerate?.steps ?? []).map((s, i) => (

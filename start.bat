@@ -131,6 +131,29 @@ echo [4/4] Starting servers...
 start "ECU Backend  (port %BACKEND_PORT%)" /D "%BACKEND%" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %BACKEND_PORT% --reload --reload-dir app"
 start "ECU Frontend (port %FRONTEND_PORT%)" /D "%FRONTEND%" cmd /k "npm run dev -- --host %FE_HOST% --port %FRONTEND_PORT% --strictPort"
 
+rem ---------------- K-Stack Local Agent ----------------
+rem "K-Stack on this PC" in the app talks to the agent of the K-Stack installation. It is started
+rem with the app when it is installed here, and the local addresses of the app are added to the
+rem addresses the agent answers. Set KSTACK_AGENT to KStack.Agent.exe if it is somewhere else.
+set "KAGENT="
+if defined KSTACK_AGENT if exist "%KSTACK_AGENT%" set "KAGENT=%KSTACK_AGENT%"
+if not defined KAGENT if exist "C:\KStack-Install\agent\KStack.Agent.exe" set "KAGENT=C:\KStack-Install\agent\KStack.Agent.exe"
+if not defined KAGENT if exist "%ProgramFiles%\KSTACK Configurator\agent\KStack.Agent.exe" set "KAGENT=%ProgramFiles%\KSTACK Configurator\agent\KStack.Agent.exe"
+if not defined KAGENT if exist "%LOCALAPPDATA%\Programs\KSTACK Configurator\agent\KStack.Agent.exe" set "KAGENT=%LOCALAPPDATA%\Programs\KSTACK Configurator\agent\KStack.Agent.exe"
+if not defined KAGENT goto no_agent
+if exist "%ROOT%tools\allow-this-studio.bat" call "%ROOT%tools\allow-this-studio.bat" /quiet >nul 2>&1
+tasklist /FI "IMAGENAME eq KStack.Agent.exe" 2>nul | find /I "KStack.Agent.exe" >nul 2>&1
+if not errorlevel 1 goto agent_running
+start "" "%KAGENT%"
+echo        K-Stack Local Agent ....... started
+goto agent_done
+:agent_running
+echo        K-Stack Local Agent ....... already running
+goto agent_done
+:no_agent
+echo        K-Stack Local Agent ....... not installed on this PC ("K-Stack on this PC" will not answer)
+:agent_done
+
 rem Wait (up to ~60 s) for the backend health check, then open the browser.
 set /a TRIES=0
 :wait_backend

@@ -166,6 +166,12 @@ def _spec(ecu_name: str, fn: FunctionIo, number: int) -> bytes:
             for c, k in zip(t.add_row().cells, ("id", "source", "target", "condition", "action")):
                 c.text = str(tr.get(k, ""))
         hn += 1
+    if fn.requirements:
+        d.add_heading(f"{hn} Additional requirements and preconditions", level=1)
+        d.add_paragraph("Added by the reviewer in KARNEX AI Studio; not part of the original requirement documents.")
+        for i, line in enumerate(fn.requirements, start=1):
+            d.add_paragraph(f"ADD-{i:02d}: {line}", style="List Bullet")
+        hn += 1
     if fn.edited:
         d.add_heading(f"{hn} Change record", level=1)
         for line in fn.log or ["Reviewed without a recorded change."]:
@@ -253,10 +259,30 @@ def _workbook(name: str, data: bytes, new: list[tuple[FunctionSignal, str, str]]
     return buf.getvalue(), placed, rest
 
 
-def updated_documents(ecu_name: str, files: list[tuple[str, bytes]], additions: list[FunctionIo]) -> list[tuple[str, str, str, bytes]]:
+def _general(ecu_name: str, lines: list[str]) -> bytes:
+    import docx
+
+    d = docx.Document()
+    d.add_paragraph(f"{ecu_name}: additional requirements")
+    d.add_paragraph("Requirements and preconditions for the whole ECU, entered by the reviewer in KARNEX AI Studio. "
+                    "They are not part of the original requirement documents.")
+    d.add_heading("1 Additional requirements and preconditions", level=1)
+    for i, line in enumerate(lines, start=1):
+        d.add_paragraph(f"ECU-ADD-{i:02d}: {line}", style="List Bullet")
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
+def updated_documents(ecu_name: str, files: list[tuple[str, bytes]], additions: list[FunctionIo],
+                      general: list[str] | None = None) -> list[tuple[str, str, str, bytes]]:
     """(name, based on, note, content) of the documents to add next to the originals."""
     out: list[tuple[str, str, str, bytes]] = []
-    additions = [a for a in additions if a.inputs or a.outputs or a.edited]
+    general = [g.strip()[:2000] for g in (general or []) if g.strip()][:200]
+    if general:
+        out.append((f"{_safe(ecu_name)}_Additional_Requirements.docx", "",
+                    f"{len(general)} requirement{'s' if len(general) != 1 else ''} for the whole ECU, added by the reviewer.", _general(ecu_name, general)))
+    additions = [a for a in additions if a.inputs or a.outputs or a.edited or a.requirements]
     add_no = rev_no = 0
     for fn in additions:
         new = sum(1 for s in [*fn.inputs, *fn.outputs] if s.source in ("ai", "reviewer"))

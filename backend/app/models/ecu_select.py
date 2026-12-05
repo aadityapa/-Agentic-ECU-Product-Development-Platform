@@ -370,6 +370,7 @@ class FunctionIo(BaseModel):
     edited: bool = False
     removed: list[FunctionSignal] = Field(default_factory=list)
     log: list[str] = Field(default_factory=list)          # what was changed, in the reviewer's words
+    requirements: list[str] = Field(default_factory=list)  # requirements and preconditions the reviewer added
     document: str = ""                                    # the requirement document it comes from
     states: list[dict] = Field(default_factory=list)      # {name, description}
     transitions: list[dict] = Field(default_factory=list)  # {id, source, target, condition, action}

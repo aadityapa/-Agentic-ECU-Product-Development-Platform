@@ -18,6 +18,24 @@ const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 export const BUS_TEXT: Record<string, string> = { hw: "Hardwired", can: "CAN", lin: "LIN", internal: "Internal", net: "Network" };
 const bus = (s: AppSignal) => BUS_TEXT[s.via ?? "hw"] ?? "Hardwired";
 const what = (s: AppSignal) => (s.info ?? "").split(" | ")[0];
+
+/** The details a document gives a signal besides its description: "Start bit: 8", "Data type: uint8" … */
+export interface Fact { key: string; value: string }
+export const DETAIL_NAMES = ["Data type", "Start bit", "Length (bits)", "Byte order", "Range", "Resolution", "Unit", "Cycle time", "Initial value", "Message / ID", "Pin"];
+export function factsOf(info: string | undefined): { text: string; facts: Fact[] } {
+  const parts = (info ?? "").split(" | ").map((p) => p.trim()).filter(Boolean);
+  const facts: Fact[] = [];
+  let text = "";
+  parts.forEach((p, i) => {
+    const m = /^([^:]{1,40}):\s*(.*)$/.exec(p);
+    if (m && !(i === 0 && !/^[A-Z][\w /().-]{1,38}$/.test(m[1]))) facts.push({ key: m[1].trim(), value: m[2].trim() });
+    else if (!text) text = p;
+    else facts.push({ key: "Note", value: p });
+  });
+  return { text, facts };
+}
+export const infoOf = (text: string, facts: Fact[]) => [text.trim(), ...facts.filter((f) => f.key.trim() || f.value.trim()).map((f) => `${f.key.trim() || "Note"}: ${f.value.trim()}`)].filter(Boolean).join(" | ");
+const num = (v: string) => (/^\s*-?(0x[0-9a-f]+|\d+(\.\d+)?)\s*[a-z%°/]*\s*$/i.test(v) ? Number.parseFloat(v.trim().startsWith("0x") ? String(Number.parseInt(v, 16)) : v) : NaN);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** `uid` ties a row of the draft to the signal it started as, so a rename is seen as a rename. */
@@ -57,6 +75,28 @@ export function reviewEdit(before: Application, after: Application, others: Appl
           if ((s.via ?? "hw") === "hw") wired += 1;
         }
         if (what(old) !== what(s)) r.changes.push(`${word} ${s.name}: description changed.`);
+        // the details: bit position, length, data type, range …
+        const was2 = factsOf(old.info).facts, now2 = factsOf(s.info).facts;
+        for (const f of now2) {
+          const o = was2.find((x) => key(x.key) === key(f.key));
+          if (!o) r.changes.push(`${word} ${s.name}: ${f.key} set to ${f.value || "(empty)"}.`);
+          else if (o.value !== f.value) r.changes.push(`${word} ${s.name}: ${f.key} changed from ${o.value || "(empty)"} to ${f.value || "(empty)"}.`);
+        }
+        for (const o of was2) if (!now2.some((x) => key(x.key) === key(o.key))) r.changes.push(`${word} ${s.name}: ${o.key} removed.`);
+      }
+      {
+        const facts = factsOf(s.info).facts;
+        const get = (re: RegExp) => facts.find((f) => re.test(f.key));
+        const start = get(/start\s*bit/i), len = get(/^(length|size|bit\s*length)/i), range = get(/^range/i);
+        const touched = !old || old.info !== s.info;
+        if (touched && start && Number.isNaN(num(start.value))) r.warnings.push(`${s.name}: the start bit "${start.value}" is not a number.`);
+        if (touched && len && (Number.isNaN(num(len.value)) || num(len.value) < 1 || num(len.value) > 64)) r.warnings.push(`${s.name}: the length "${len.value}" should be 1 to 64 bits.`);
+        if (touched && start && len && !Number.isNaN(num(start.value)) && !Number.isNaN(num(len.value)) && num(start.value) + num(len.value) > 64)
+          r.warnings.push(`${s.name}: start bit ${start.value} with length ${len.value} does not fit in an 8-byte message (only a CAN FD message is longer).`);
+        const m = range && /(-?[\d.]+)\s*(?:\.\.|to|–|-)\s*(-?[\d.]+)/.exec(range.value);
+        if (touched && m && Number(m[1]) > Number(m[2])) r.warnings.push(`${s.name}: the range ${range!.value} has its minimum above its maximum.`);
+        if (touched && (len || start) && rest.some((a) => [...a.inputs, ...a.outputs].some((x) => key(x.name) === key(s.name))) && old && old.info !== s.info && !r.impact.some((i) => i.startsWith(`${s.name} is also`)))
+          r.impact.push(`${s.name} is also used by ${[...new Set([...users(s.name, "inputs"), ...users(s.name, "outputs")])].join(", ")}: the same signal keeps its old details there.`);
       }
       const via = s.via ?? "hw";
       const changed = !old || old.name !== s.name || (old.via ?? "hw") !== via;
@@ -78,6 +118,11 @@ export function reviewEdit(before: Application, after: Application, others: Appl
     }
   }
   if (wired) r.impact.push(`${plural(Math.abs(wired), "hardwired signal")} ${wired > 0 ? "more" : "fewer"} for this function: check the counts on the Inputs and outputs step, because the board is chosen from them.`);
+
+  // requirements and preconditions the reviewer wrote
+  const xWas = before.extra ?? [], xNow = (after.extra ?? []).map((x) => x.trim()).filter(Boolean);
+  for (const x of xNow) if (!xWas.includes(x)) r.changes.push(`Requirement added: ${x}`);
+  for (const x of xWas) if (!xNow.includes(x)) r.changes.push(`Requirement removed: ${x}`);
 
   // the state machine
   const states = after.states ?? [], was = before.states ?? [];
@@ -148,7 +193,7 @@ export function applyEdit(prev: FunctionEdit | undefined, base: Application, aft
 export function sourcesOf(e: FunctionEdit): { inputs: { s: AppSignal; source: string }[]; outputs: { s: AppSignal; source: string }[]; removed: AppSignal[] } {
   const side = (k: "inputs" | "outputs", pre: string) => e.app[k].map((s) => {
     const old = e.base[k].find((o) => o.name === e.origin[pre + s.name]);
-    const same = old && old.name === s.name && (old.via ?? "hw") === (s.via ?? "hw") && what(old) === what(s);
+    const same = old && old.name === s.name && (old.via ?? "hw") === (s.via ?? "hw") && (old.info ?? "") === (s.info ?? "");
     return { s, source: !old ? "reviewer" : same ? (old.origin === "ai" ? "ai" : "document") : "changed" };
   });
   const removed = ([["inputs", "in:"], ["outputs", "out:"]] as const).flatMap(([k, pre]) =>

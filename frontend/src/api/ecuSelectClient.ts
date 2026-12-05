@@ -248,7 +248,7 @@ export interface FunctionSignal { name: string; via: string; info: string; sourc
 export interface FunctionIo {
   function: string; inputs: FunctionSignal[]; outputs: FunctionSignal[]; provider: string; model?: string | null;
   /** a function of the documents that the reviewer corrected: written as a reviewed specification */
-  edited?: boolean; removed?: FunctionSignal[]; log?: string[]; document?: string;
+  edited?: boolean; removed?: FunctionSignal[]; log?: string[]; document?: string; requirements?: string[];
   states?: { name: string; description: string }[];
   transitions?: { id: string; source: string; target: string; condition: string; action: string }[];
 }
@@ -368,12 +368,19 @@ export const ecuSelectClient = {
   functionIo(ecuNo: number, fn: string, known: KnownSignal[], custom?: CustomEcu | null): Promise<FunctionIo> {
     return post(`${BASE}/ecu-catalog/${ecuNo}/function-io`, { function: fn, known, custom: custom ?? null }).then((r) => json<FunctionIo>(r));
   },
+  /** The network and diagnostic databases among the documents, also those inside archives. */
+  networkFiles(files: File[]): Promise<{ name: string; kind: "dbc" | "ldf" | "cdd"; kbit: string; content: string }[]> {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    return fetch(`${BASE}/ecu-catalog/network-files`, { method: "POST", body: fd }).then((r) => json(r));
+  },
   /** New documents that record the added functions and signals; the originals are not changed. */
-  updatedDocuments(files: File[], ecuName: string, additions: FunctionIo[]): Promise<UpdatedDocument[]> {
+  updatedDocuments(files: File[], ecuName: string, additions: FunctionIo[], general: string[] = []): Promise<UpdatedDocument[]> {
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f));
     fd.append("ecuName", ecuName);
     fd.append("additions", JSON.stringify(additions));
+    fd.append("general", JSON.stringify(general));
     return fetch(`${BASE}/ecu-catalog/updated-documents`, { method: "POST", body: fd }).then((r) => json<UpdatedDocument[]>(r));
   },
   /** Read requirement documents and return the I/O and network counts they state. */

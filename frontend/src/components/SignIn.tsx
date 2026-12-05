@@ -4,8 +4,10 @@ import { authClient, type User } from "../api/authClient";
 const MIN = 8;
 const isEmail = (v: string) => /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(v.trim());
 
-/** Sign in, or on a fresh installation create the administrator account. */
-export function SignIn({ setup, onDone, onBack }: { setup: boolean; onDone: (u: User) => void; onBack: () => void }) {
+/** Sign in, sign up, or on a fresh installation create the administrator account. */
+export function SignIn({ setup: first, signup = false, onDone, onBack }: { setup: boolean; signup?: boolean; onDone: (u: User) => void; onBack: () => void }) {
+  const [joining, setJoining] = useState(false);
+  const setup = first || joining;          // the same fields: a new account is being made
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -27,7 +29,8 @@ export function SignIn({ setup, onDone, onBack }: { setup: boolean; onDone: (u: 
     setBusy(true);
     setError("");
     try {
-      onDone(setup ? await authClient.setup(username, password, name, email) : await authClient.login(username, password));
+      onDone(first ? await authClient.setup(username, password, name, email)
+        : joining ? await authClient.signup(username, password, name, email) : await authClient.login(username, password));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in did not work.");
     } finally {
@@ -39,11 +42,12 @@ export function SignIn({ setup, onDone, onBack }: { setup: boolean; onDone: (u: 
     <div className="home home--start" data-testid="sign-in">
       <form className="signin" onSubmit={(e) => void submit(e)} aria-labelledby="signin-h">
         <button type="button" className="home__back" onClick={onBack}>‹ Home</button>
-        <h2 id="signin-h" className="home__starth">{setup ? "Create the administrator account" : "Sign in"}</h2>
+        <h2 id="signin-h" className="home__starth">{first ? "Create the administrator account" : joining ? "Create your account" : "Sign in"}</h2>
         <p className="home__lead">
-          {setup
+          {first
             ? "This installation has no accounts yet. The first account is the administrator, who registers the other engineers."
-            : "Use the account your administrator gave you. You see your own projects."}
+            : joining ? "Your account is yours alone: the projects you create with it, their documents and their generated files are kept under it, and other engineers do not see them."
+            : signup ? "Use your account. You see your own projects." : "Use the account your administrator gave you. You see your own projects."}
         </p>
         {setup && (
           <label className="signin__f">
@@ -79,6 +83,14 @@ export function SignIn({ setup, onDone, onBack }: { setup: boolean; onDone: (u: 
         <button className="btn btn--primary home__go" type="submit" disabled={busy}>
           {busy ? "One moment…" : setup ? "Create account" : "Sign in"}
         </button>
+        {signup && !first && (
+          <p className="signin__switch">
+            {joining ? "Already have an account?" : "New here?"}{" "}
+            <button type="button" className="acct__link" onClick={() => { setJoining(!joining); setError(""); setPassword(""); setAgain(""); }}>
+              {joining ? "Sign in" : "Create an account"}
+            </button>
+          </p>
+        )}
       </form>
     </div>
   );

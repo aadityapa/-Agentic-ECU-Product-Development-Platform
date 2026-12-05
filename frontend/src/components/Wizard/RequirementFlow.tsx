@@ -449,12 +449,16 @@ function Sync({ files, extras, onSynced }: Props) {
     const t = setTimeout(() => setN((cur) => (cur < 0 ? 0 : cur)), SYNC_START_MS);
     return () => clearTimeout(t);
   }, []);
+  // the latest onSynced is called, but a new one (every render of the wizard makes one) must not restart
+  // or cancel the end of the sync: that left the screen waiting for ever
+  const onEnd = useRef(onSynced);
+  onEnd.current = onSynced;
   useEffect(() => {
     if (n < 0 || ended.current) return;
-    if (n >= items.length) { ended.current = true; const t = setTimeout(onSynced, SYNC_END_MS); return () => clearTimeout(t); }
+    if (n >= items.length) { ended.current = true; setTimeout(() => onEnd.current(), SYNC_END_MS); return; }
     const t = setTimeout(() => setN(n + 1), SYNC_STEP_MS);
     return () => clearTimeout(t);
-  }, [n, items.length, onSynced]);
+  }, [n, items.length]);
 
   const total = items.length;
   const inCount = n < 0 ? 0 : Math.min(n, total);

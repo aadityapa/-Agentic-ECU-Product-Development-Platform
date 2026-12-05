@@ -118,3 +118,38 @@ def test_a_function_corrected_by_the_reviewer_gets_a_revised_specification_that_
     assert len(apps) == 1                                                  # the review replaces the original's interface
     assert {(s.name, s.via) for s in apps[0].inputs} == {("HW_Ignition_In", "hw"), ("BMS_State", "can")}
     assert [s.name for s in apps[0].states] == ["SLEEP", "RUN"] and apps[0].transitions[0].condition == "KL15 on"
+
+
+def test_network_files_are_found_also_inside_an_archive():
+    import base64
+    import zipfile
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("02_Com/VCU_Body_CAN.dbc", 'VERSION ""\nBA_ "Baudrate" 500000;\nBO_ 256 M: 8 VCU\n')
+        z.writestr("02_Com/VCU_LIN1.ldf", "LIN_description_file;")
+        z.writestr("03_Diag/VCU.kdd", "<kdd/>")
+        z.writestr("01/FS.docx", "x")
+    r = TestClient(app).post("/api/ecu-catalog/network-files", files=[("files", ("pkg.zip", buf.getvalue(), "application/zip")),
+                                                                         ("files", ("Diag_CAN.dbc", b'VERSION ""\n', "text/plain"))])
+    assert r.status_code == 200
+    got = {(d["name"], d["kind"], d["kbit"]) for d in r.json()}
+    assert got == {("VCU_Body_CAN.dbc", "dbc", "500"), ("VCU_LIN1.ldf", "ldf", ""), ("VCU.kdd", "cdd", ""), ("Diag_CAN.dbc", "dbc", "")}
+    assert base64.b64decode(next(d for d in r.json() if d["name"] == "VCU.kdd")["content"]) == b"<kdd/>"
+
+
+def test_added_requirements_are_written_for_a_function_and_for_the_whole_ecu():
+    import docx
+
+    fn = FunctionIo(function="Power Mode", edited=True, document="FS_01.docx", inputs=[FunctionSignal(name="HW_KL15_In", via="hw", source="document")],
+                    outputs=[], log=["Requirement added: Only with ignition on"], requirements=["Only with ignition on"])
+    docs = fa.updated_documents("VCU", [], [fn], ["Supply 9 to 16 V"])
+    assert [d[0] for d in docs] == ["VCU_Additional_Requirements.docx", "VCU_FS_REV_01_Power_Mode.docx"]
+    text = lambda data: "\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)  # noqa: E731
+    assert "ECU-ADD-01: Supply 9 to 16 V" in text(docs[0][3])
+    assert "ADD-01: Only with ignition on" in text(docs[1][3]) and "Additional requirements and preconditions" in text(docs[1][3])
+    assert feature_spec.read(docs[1][0], docs[1][3]).name == "Power Mode"       # still read as the feature

@@ -875,3 +875,27 @@ def test_an_aurix_project_is_copied_from_the_studios_own_project(tmp_path, monke
     # without such a project the application's own AURIX files are written, and K-Stack generates into src/bsw
     monkeypatch.delenv("AURIX_TEMPLATE_DIR")
     assert iw.gen_folder(root, "X", "aurix", sel.mcu) == root / "X" / "src" / "bsw"
+
+
+def test_a_network_file_is_served_for_the_kstack_agent_with_unique_message_names(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from app.api import workspace as api
+    from app.main import app
+
+    a, b = tmp_path / "A.dbc", tmp_path / "B.dbc"
+    a.write_text("BO_ 2000 Diag_Req: 8 VCU\n")
+    b.write_text("BO_ 2000 Diag_Req: 8 TESTER\nBO_ 5 Only: 8 VCU\n")
+    files = [SimpleNamespace(name="A.dbc", kind="dbc", channel="CAN0", path=str(a)), SimpleNamespace(name="B.dbc", kind="dbc", channel="CAN1", path=str(b))]
+    fake = SimpleNamespace(get=lambda pid: SimpleNamespace(dbcFiles=files))
+    app.dependency_overrides[api.get_service] = lambda: fake
+    monkeypatch.setenv("ECU_AUTH", "0")
+    try:
+        c = TestClient(app)
+        assert c.get("/api/projects/p/workspace/dbc/A.dbc/content").text == "BO_ 2000 Diag_Req: 8 VCU\n"
+        assert c.get("/api/projects/p/workspace/dbc/B.dbc/content").text == "BO_ 2000 Diag_Req_CAN1: 8 TESTER\nBO_ 5 Only: 8 VCU\n"
+        assert c.get("/api/projects/p/workspace/dbc/none.dbc/content").status_code == 404
+    finally:
+        app.dependency_overrides.pop(api.get_service, None)

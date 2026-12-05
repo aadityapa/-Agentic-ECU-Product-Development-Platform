@@ -239,6 +239,8 @@ export interface Application {
   /** The state machine the document defines for the feature, when it has one. */
   states?: AppState[];
   transitions?: AppTransition[];
+  /** Requirements and preconditions the reviewer added in the wizard. */
+  extra?: string[];
 }
 export interface ApplicationSet {
   applications: Application[];

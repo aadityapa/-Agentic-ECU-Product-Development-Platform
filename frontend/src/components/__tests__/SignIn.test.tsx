@@ -64,6 +64,33 @@ describe("sign-in after Get started", () => {
     expect(add).toHaveBeenCalledWith("asha", "first-pass-1", "Asha", "asha@karnex.in");
   });
 
+  it("lets a new engineer create their own account from the sign-in page", async () => {
+    vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, signupOpen: true, user: null });
+    const signup = vi.spyOn(authClient, "signup").mockResolvedValue(asha);
+    home();
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create an account" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Email"), "asha@example.com");
+    await userEvent.type(screen.getByLabelText("User name"), "asha");
+    await userEvent.type(screen.getByLabelText("First name"), "Asha");
+    await userEvent.type(screen.getByLabelText("Password"), "long-enough-1");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The two passwords are not the same.");
+    await userEvent.type(screen.getByLabelText("Password again"), "long-enough-1");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("Create New Project")).toBeInTheDocument();
+    expect(signup).toHaveBeenCalledWith("asha", "long-enough-1", "Asha", "asha@example.com");
+  });
+
+  it("offers no sign-up when the administrator has turned it off", async () => {
+    vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, signupOpen: false, user: null });
+    home();
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create an account" })).not.toBeInTheDocument();
+  });
+
   it("goes straight on when already signed in", async () => {
     vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
     home();

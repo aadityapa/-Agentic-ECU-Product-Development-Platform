@@ -11,7 +11,7 @@ from app.services import auth_service as auth
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-OPEN = ("/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/logout")
+OPEN = ("/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/logout", "/api/auth/signup")
 
 
 class Credentials(BaseModel):
@@ -53,8 +53,9 @@ def _admin(request: Request) -> dict:
 @router.get("/status")
 def status(request: Request):
     if not auth.enabled():
-        return {"enabled": False, "setupNeeded": False, "user": None}
-    return {"enabled": True, "setupNeeded": auth.setup_needed(), "user": auth.user_of(request.cookies.get(auth.COOKIE))}
+        return {"enabled": False, "setupNeeded": False, "signupOpen": False, "user": None}
+    return {"enabled": True, "setupNeeded": auth.setup_needed(), "signupOpen": auth.signup_open(),
+            "user": auth.user_of(request.cookies.get(auth.COOKIE))}
 
 
 @router.post("/setup")
@@ -62,6 +63,17 @@ def setup(body: Credentials, request: Request, response: Response):
     """Create the administrator account of a fresh installation."""
     try:
         user = auth.create_admin(body.username, body.password, body.name, body.email)
+    except auth.AuthError as e:
+        raise HTTPException(400, str(e)) from e
+    _cookie(response, request, auth.make_token(user["username"]))
+    return user
+
+
+@router.post("/signup")
+def signup(body: Credentials, request: Request, response: Response):
+    """An engineer registers: the account is theirs, and so are the projects they make with it."""
+    try:
+        user = auth.sign_up(body.username, body.password, body.name, body.email, request.client.host if request.client else "")
     except auth.AuthError as e:
         raise HTTPException(400, str(e)) from e
     _cookie(response, request, auth.make_token(user["username"]))

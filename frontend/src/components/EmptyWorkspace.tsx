@@ -41,7 +41,7 @@ export function EmptyWorkspace({
 
   if (screen === "signin" && needsSignIn) {
     return (
-      <SignIn setup={!!auth?.setupNeeded} onBack={() => setScreen("home")}
+      <SignIn setup={!!auth?.setupNeeded} signup={!!auth?.signupOpen} onBack={() => setScreen("home")}
         onDone={(u) => { setAuth({ enabled: true, setupNeeded: false, user: u }); setScreen("start"); }} />
     );
   }

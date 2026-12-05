@@ -505,8 +505,21 @@ describe("SetupWizard", () => {
     expect(design.mock.calls[0][0]).toMatchObject({ name: "X board", gaps: ["Wheel-speed sensor inputs: needs 4, board has 0"] });
     expect(await within(card).findByRole("status")).toHaveTextContent("X board was created (64 connector pins) and added to the list.");
     expect(within(card).getByRole("link", { name: "Download X_board_HSIS.docx" })).toBeInTheDocument();
-    // the engineer can still take a board straight away
+    // the engineer can still take a board straight away: a warning says what is missing, and does not stop them
     await userEvent.click(within(boards).getByRole("radio", { name: /Low variant/ }));
+    const warn = screen.getByRole("alertdialog", { name: "Board does not match the recommendation" });
+    expect(warn).toHaveTextContent("This board does not cover your requirements");
+    expect(within(warn).getByRole("region", { name: "What is missing" })).toHaveTextContent("Wheel-speed sensor inputs: needs 4, board has 0");
+    await userEvent.click(within(warn).getByRole("button", { name: /^Use .*Low variant anyway$/ }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const low = within(boards).getByRole("radio", { name: /Low variant/ });
+    expect(low).toBeChecked();
+    expect(low.closest("label")).toHaveClass("is-gap");                    // shown in red
+    await cont();
+    // going back without changing anything keeps that board
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await cont();
     expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
     expect(screen.getAllByText(/on this board/).length).toBeGreaterThan(0);
@@ -919,9 +932,161 @@ describe("network nodes", () => {
     expect(sent.log).toHaveLength(3);
     expect(await within(card).findByRole("link", { name: "BCM_FS_REV_01_Power_window.docx" })).toBeInTheDocument();
     expect(within(card).getByRole("status")).toHaveTextContent("The AI Studio documents below include them.");
+    // the details of a signal (bit position, length …) are editable too, and a wrong one is warned about
+    await userEvent.click(within(screen.getByLabelText("Port diagram of Power window")).getByRole("button", { name: "Edit BCM_LockReq" }));
+    const det = screen.getByRole("dialog", { name: "Edit Power window" });
+    const box = within(det).getByRole("group", { name: "Details of Input 1" });          // opened on the clicked signal
+    await userEvent.click(within(box).getByRole("button", { name: "Start bit" }));
+    await userEvent.type(within(box).getByLabelText("Input 1 Start bit"), "60");
+    await userEvent.click(within(box).getByRole("button", { name: "Length (bits)" }));
+    await userEvent.type(within(box).getByLabelText("Input 1 Length (bits)"), "8");
+    await userEvent.click(within(det).getByRole("button", { name: "Add requirement" }));
+    await userEvent.type(within(det).getByLabelText("Requirement 1"), "Only with ignition on");
+    await userEvent.click(within(det).getByRole("button", { name: "Check and save…" }));
+    const changes = within(det).getByRole("region", { name: "What changes" });
+    expect(changes).toHaveTextContent("Input BCM_LockReq: Start bit set to 60.");
+    expect(changes).toHaveTextContent("Input BCM_LockReq: Length (bits) set to 8.");
+    expect(changes).toHaveTextContent("Requirement added: Only with ignition on");
+    expect(within(det).getByRole("alert", { name: "Warnings" })).toHaveTextContent("start bit 60 with length 8 does not fit in an 8-byte message");
+    await userEvent.click(within(det).getByLabelText(/I have checked this/));
+    await userEvent.click(within(det).getByRole("button", { name: "Confirm and save" }));
+    // a requirement can also be typed straight on the page, for a function or for the whole ECU
+    const extra = screen.getByRole("region", { name: "Additional requirements" });
+    expect(within(extra).getByRole("list", { name: "Requirements you added" })).toHaveTextContent("Power window: Only with ignition on");
+    await userEvent.type(within(extra).getByLabelText("Requirement text"), "Supply 9 to 16 V");
+    await userEvent.click(within(extra).getByRole("button", { name: "Add requirement" }));
+    expect(within(extra).getByRole("list", { name: "Requirements you added" })).toHaveTextContent("Whole ECU: Supply 9 to 16 V");
+    await userEvent.click(within(screen.getByRole("region", { name: "Reviewer changes" })).getByRole("button", { name: /Update the AI Studio documents/ }));
+    const last = docs.mock.calls[docs.mock.calls.length - 1];
+    expect(last[3]).toEqual(["Supply 9 to 16 V"]);
+    expect(last[2][0].requirements).toEqual(["Only with ignition on"]);
+    expect(last[2][0].inputs[0].info).toContain("Start bit: 60 | Length (bits): 8");
     // undo gives the function back as the analysis found it
-    await userEvent.click(within(card).getByRole("button", { name: "Undo these corrections" }));
+    await userEvent.click(within(screen.getByRole("region", { name: "Reviewer changes" })).getByRole("button", { name: "Undo these corrections" }));
     expect(within(screen.getByLabelText("Port diagram of Power window")).getByText("BCM_Lock")).toBeInTheDocument();
+  });
+
+  it("attaches the network files of the requirement documents to the buses and asks only for a confirmation", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "VCU_Body_CAN.dbc", ok: true, chars: 400, error: "" }], requirement: { can: 2, lin: 1 }, evidence: [], provider: "keyword search",
+      functions: [], applications: [],
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "VCU_Body_CAN.dbc"), new File(["b"], "VCU_Diagnostic_CAN.dbc"), new File(["c"], "VCU_LIN1.ldf"), new File(["d"], "VCU_UDS.kdd")]);
+    await cont();                       // functions
+    await cont();                       // board
+    await cont();                       // inputs and outputs
+    await cont();                       // networks
+    expect(await screen.findByText("Which networks does it connect to?")).toBeInTheDocument();
+    const note = screen.getByRole("group", { name: "Networks from your requirement documents" });
+    expect(note).toHaveTextContent("2 CAN databases, 1 LIN description, 1 diagnostic file");
+    // each bus is named after its file, carries the file, and the diagnostic bus is marked as such
+    const can0 = screen.getByRole("group", { name: "CAN 0" }), can1 = screen.getByRole("group", { name: "CAN 1" });
+    expect(within(can0).getByLabelText("Name")).toHaveValue("VCU Body CAN");
+    expect(can0).toHaveTextContent("VCU_Body_CAN.dbc");
+    expect(within(can1).getByLabelText("Name")).toHaveValue("VCU Diagnostic CAN");
+    expect(within(can1).getByLabelText("Used for")).toHaveValue("Diagnostics (UDS)");
+    expect(can1).toHaveTextContent("VCU_Diagnostic_CAN.dbc");
+    expect(screen.getByText("VCU_LIN1.ldf")).toBeInTheDocument();
+    expect(screen.getByText("VCU_UDS.kdd")).toBeInTheDocument();
+    // the engineer confirms before going on
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await userEvent.click(within(note).getByLabelText("I have checked the networks and their files"));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  it("lets the reviewer change a signal's details and add requirements, for a function and for the whole ECU", async () => {
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "FS.docx", ok: true, chars: 400, error: "" }], requirement: {}, evidence: [], provider: "keyword search", functions: [],
+      applications: [{ name: "Power window", inputs: ["BCM_Lock"], outputs: ["Window motor"], inputVia: ["can"], outputVia: ["hw"],
+        inputInfo: ["Lock request | Start bit: 8 | Length (bits): 2"], outputInfo: [""], note: "", document: "FS.docx" }],
+    });
+    const docs = vi.spyOn(ecuSelectClient, "updatedDocuments").mockResolvedValue([]);
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "FS.docx")]);
+    await cont(true);
+    await userEvent.click(screen.getByLabelText("Include Power window"));
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
+    await userEvent.click(within(screen.getByLabelText("Port diagram of Power window")).getByRole("button", { name: "Edit BCM_Lock" }));
+    const ed = screen.getByRole("dialog", { name: "Edit Power window" });
+    // the details of the signal: its bit position and length can be changed, and new ones added
+    // the clicked signal is opened with its details
+    expect(within(ed).getByRole("button", { name: "Details of input BCM_Lock" })).toHaveAttribute("aria-expanded", "true");
+    const details = within(ed).getByRole("group", { name: "Details of Input 1" });
+    const bit = within(details).getByLabelText("Input 1 Start bit");
+    expect(bit).toHaveValue("8");
+    await userEvent.clear(bit);
+    await userEvent.type(bit, "16");
+    await userEvent.click(within(details).getByRole("button", { name: "Byte order" }));
+    await userEvent.type(within(details).getByLabelText("Input 1 Byte order"), "Intel");
+    await userEvent.click(within(ed).getByRole("button", { name: "Check and save…" }));
+    expect(within(ed).getByRole("region", { name: "What changes" })).toHaveTextContent(/Input BCM_Lock: Start bit changed from 8 to 16/);
+    expect(within(ed).getByRole("region", { name: "What changes" })).toHaveTextContent(/Byte order/);
+    await userEvent.click(within(ed).getByRole("button", { name: "Confirm and save" }));
+    // an additional requirement for the function and one for the whole ECU, entered on the Functions step
+    const add = screen.getByRole("region", { name: "Additional requirements" });
+    await userEvent.type(within(add).getByLabelText("Requirement text"), "Only when the ignition is on");
+    await userEvent.selectOptions(within(add).getByLabelText("Requirement is for"), "Power window");
+    await userEvent.click(within(add).getByRole("button", { name: "Add requirement" }));
+    await userEvent.type(within(add).getByLabelText("Requirement text"), "Sleep current below 1 mA");
+    await userEvent.selectOptions(within(add).getByLabelText("Requirement is for"), "Whole ECU");
+    await userEvent.click(within(add).getByRole("button", { name: "Add requirement" }));
+    const mine = within(add).getByRole("list", { name: "Requirements you added" });
+    expect(mine).toHaveTextContent("Whole ECU: Sleep current below 1 mA");
+    expect(mine).toHaveTextContent("Power window: Only when the ignition is on");
+    // all of it goes into the AI Studio documents
+    await userEvent.click(within(screen.getByRole("region", { name: "Reviewer changes" })).getByRole("button", { name: "Update the AI Studio documents now" }));
+    const [, , items, general] = docs.mock.calls[0];
+    expect(items[0]).toMatchObject({ function: "Power window", edited: true, requirements: ["Only when the ignition is on"] });
+    expect(items[0].inputs[0]).toMatchObject({ name: "BCM_Lock", source: "changed" });
+    expect(items[0].inputs[0].info).toContain("Start bit: 16");
+    expect(general).toEqual(["Sleep current below 1 mA"]);
+  });
+
+  it("warns with the gaps when a board that does not fit is chosen, lets it be used, and keeps the choice", async () => {
+    const low = { ...board, id: "tiny", name: "Small board" };
+    vi.spyOn(ecuSelectClient, "variants").mockResolvedValue([board, low]);
+    vi.spyOn(ecuSelectClient, "match").mockResolvedValue({
+      ecuNo: 1, recommendedVariantId: board.id, summary: "",
+      matches: [
+        { variantId: board.id, variantName: board.name, status: "full", recommended: true, reason: "Covers everything.", gaps: [], costRank: 2 },
+        { variantId: "tiny", variantName: low.name, status: "partial", recommended: false, reason: "", gaps: ["CAN channels: needs 3, board has 2"], costRank: 1 },
+      ],
+    } as never);
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await cont();                       // requirements: none
+    await cont();                       // functions
+    const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
+    await userEvent.click(within(boards).getByRole("radio", { name: /Small board/ }));
+    // a warning with what is missing; it does not stop the engineer
+    const warn = screen.getByRole("alertdialog", { name: "Board does not match the recommendation" });
+    expect(warn).toHaveTextContent("CAN channels: needs 3, board has 2");
+    await userEvent.click(within(warn).getByRole("button", { name: "Use Small board anyway" }));
+    const picked = within(boards).getByRole("radio", { name: /Small board/ });
+    expect(picked).toBeChecked();
+    expect(picked.closest("label")).toHaveClass("is-gap");               // shown in red
+    // on to the next step and back: the same board is still chosen
+    await cont();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Small board/ })).toBeChecked();
   });
 
   it("gives an added function inputs and outputs, reuses document signals, and writes updated documents", async () => {

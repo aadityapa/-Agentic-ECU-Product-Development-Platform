@@ -151,9 +151,37 @@ def deep_analysis_get(job_id: str):
     return job
 
 
+@router.post("/ecu-catalog/network-files")
+async def network_files(files: list[UploadFile] = File(default=[])):
+    """The network and diagnostic databases among the given documents, also those inside archives:
+    .dbc / .kdbc, .ldf / .kldf, .cdd / .kdd. The Networks step attaches them to the buses."""
+    import base64
+    import re
+    from pathlib import Path
+
+    from app.services import requirement_scan
+
+    data, _ = requirement_scan.expand_archives([(f.filename or "document", await f.read()) for f in files])
+    kinds = {".dbc": "dbc", ".kdbc": "dbc", ".ldf": "ldf", ".kldf": "ldf", ".cdd": "cdd", ".kdd": "cdd"}
+    out, seen, total = [], set(), 0
+    for name, content in data:
+        short = re.split(r"\s›\s|[\\/]", name)[-1]
+        kind = kinds.get(Path(short).suffix.lower())
+        if not kind or short.lower() in seen or total + len(content) > 40_000_000:
+            continue
+        seen.add(short.lower())
+        total += len(content)
+        rate = ""
+        if kind == "dbc":
+            m = re.search(rb'BA_\s+"Baudrate"\s+(\d+)\s*;', content)
+            rate = str(int(m.group(1)) // 1000 if m and int(m.group(1)) >= 10000 else (m.group(1).decode() if m else ""))
+        out.append({"name": short, "kind": kind, "kbit": rate, "content": base64.b64encode(content).decode()})
+    return out
+
+
 @router.post("/ecu-catalog/updated-documents")
 async def updated_documents(files: list[UploadFile] = File(default=[]), ecuName: str = Form(default=""),
-                            additions: str = Form(default="[]")):
+                            additions: str = Form(default="[]"), general: str = Form(default="[]")):
     """The documents that record the functions and signals added in the wizard. The originals are
     not changed: workbooks come back as "<name>_updated" copies, added functions as new specifications."""
     import base64
@@ -164,10 +192,11 @@ async def updated_documents(files: list[UploadFile] = File(default=[]), ecuName:
 
     try:
         adds = [FunctionIo(**a) for a in json.loads(additions)][:60]
+        notes = [str(g) for g in json.loads(general)]
     except Exception:  # noqa: BLE001
         raise HTTPException(422, "The added functions could not be read.")
     data, _ = requirement_scan.expand_archives([(f.filename or "document", await f.read()) for f in files])
-    docs = function_additions.updated_documents(ecuName[:120] or "ECU", data, adds)
+    docs = function_additions.updated_documents(ecuName[:120] or "ECU", data, adds, notes)
     return [UpdatedDocument(name=n, basedOn=b, note=note, content=base64.b64encode(c).decode()) for n, b, note, c in docs]
 
 

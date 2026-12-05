@@ -218,6 +218,56 @@ async def add_dbc(project_id: str, file: UploadFile = File(...), channel: str = 
     return _run(lambda: svc.add_dbc(project_id, file.filename or "network.dbc", data, channel or None))
 
 
+@router.get("/projects/{project_id}/workspace/agent-ops")
+def agent_ops(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """The pins and peripheral settings of the project as operations for the KStack Local Agent, and
+    the node address of the first LIN slave (K-Stack's LIN transport needs it)."""
+    import re
+    from pathlib import Path
+
+    from app.generate import kstack_agent_ops
+
+    ws = svc.get(project_id)
+    if not ws or not ws.kstack:
+        raise HTTPException(404, "The project has no K-Stack setup yet.")
+    out = kstack_agent_ops.ops_from_config(Path(ws.kstack) / "Config", list(ws.modules))
+    nad = ""
+    for d in ws.dbcFiles:
+        if d.kind == "ldf":
+            try:
+                m = re.search(r"configured_NAD\s*=\s*(0x[0-9A-Fa-f]+|\d+)", Path(d.path).read_text(encoding="latin-1"))
+                nad = str(int(m.group(1), 0)) if m else nad
+            except OSError:
+                pass
+    return {**out, "linNad": nad}
+
+
+@router.get("/projects/{project_id}/workspace/dbc/{name}/content")
+def dbc_content(project_id: str, name: str, svc: WorkspaceService = Depends(get_service)):
+    """One network or diagnostic file of the project, as K-Stack shall read it: the page hands it to the
+    K-Stack agent on the engineer's PC. A CAN database that repeats message names of an earlier channel
+    comes with those names made unique (K-Stack cannot take the same name twice)."""
+    from pathlib import Path
+
+    from fastapi.responses import Response
+
+    from app.generate import kstack_inputs_fix
+
+    ws = svc.get(project_id)
+    hit = next((d for d in (ws.dbcFiles if ws else []) if d.name == name), None)
+    if not hit:
+        raise HTTPException(404, "There is no such file in the project.")
+    try:
+        data = Path(hit.path).read_bytes()
+        if hit.kind == "dbc":
+            dbcs = sorted((d for d in ws.dbcFiles if d.kind == "dbc"), key=lambda d: (d.channel, d.name))
+            texts, _ = kstack_inputs_fix.unique_messages([(d.channel, Path(d.path).read_bytes().decode("latin-1")) for d in dbcs])
+            data = texts[[d.name for d in dbcs].index(name)].encode("latin-1")
+    except OSError as e:
+        raise HTTPException(404, f"The file could not be read: {e}") from e
+    return Response(content=data, media_type="application/octet-stream")
+
+
 @router.patch("/projects/{project_id}/workspace/dbc/{name}", response_model=ProjectWorkspace)
 def update_dbc(project_id: str, name: str, channel: str | None = None, node: str | None = None,
                svc: WorkspaceService = Depends(get_service)):

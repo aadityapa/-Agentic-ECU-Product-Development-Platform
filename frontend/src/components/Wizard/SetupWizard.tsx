@@ -168,9 +168,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const [fnIo, setFnIo] = useState<Record<string, FunctionIo | "loading" | "failed">>({});
   const [newDocs, setNewDocs] = useState<{ file: File; note: string; basedOn: string }[] | null>(null);
   const [docsBusy, setDocsBusy] = useState(false);
+  /** how many network files came from the requirement documents, and whether the engineer confirmed them */
+  const [netFrom, setNetFrom] = useState<{ can: number; lin: number; diag: number } | null>(null);
+  const [netOk, setNetOk] = useState(false);
   const [fnEdits, setFnEdits] = useState<Record<string, FunctionEdit>>({});
   const [fnEditing, setFnEditing] = useState<{ id: string; focus?: string } | null>(null);
   const [editMsg, setEditMsg] = useState("");
+  const [boardWarn, setBoardWarn] = useState<string | null>(null);   // the board just picked against the recommendation
+  const [ecuNotes, setEcuNotes] = useState<string[]>([]);          // requirements for the whole ECU, typed on the Functions step
+  const [reqDraft, setReqDraft] = useState({ target: "", text: "" });
   const [designed, setDesigned] = useState<{ id: string; name: string; pins: number; file: File } | null>(null);
   const [designBusy, setDesignBusy] = useState(false);
   const [scan, setScan] = useState<RequirementScan | null>(null);
@@ -394,7 +400,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     );
   };
   /** Write the AI Studio documents (never the originals) and list them. */
-  const docsBlock = (wait: boolean, reviewer = false) => (reviewer || !Object.keys(fnEdits).length) && (<>
+  const docsBlock = (wait: boolean, reviewer = false) => (reviewer || (!Object.keys(fnEdits).length && !ecuNotes.length)) && (<>
     <button className="btn btn--sm" disabled={docsBusy || wait}
       onClick={() => { setDocsBusy(true); setError(null); makeDocs().then(() => setEditMsg("")).catch((e) => setError(errText(e))).finally(() => setDocsBusy(false)); }}>
       {docsBusy ? "Writing…" : reviewer ? (newDocs ? "Update the AI Studio documents again" : "Update the AI Studio documents now")
@@ -580,7 +586,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     return [...out.values()];
   }, [scan]);
   const asked = useRef(new Set<string>());
-  useEffect(() => { asked.current.clear(); setFnIo({}); setNewDocs(null); setFnEdits({}); setEditMsg(""); }, [scan, ecu?.no]);
+  useEffect(() => { asked.current.clear(); setFnIo({}); setNewDocs(null); setFnEdits({}); setEditMsg(""); setEcuNotes([]); }, [scan, ecu?.no]);
   useEffect(() => {
     if (!ecu || editing) return;
     for (const f of fns) {
@@ -609,6 +615,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     const isDoc = (scan?.applications ?? []).some((d) => sameFn(d.name, a.name));
     return [{ function: a.name, provider: "reviewer", inputs: src.inputs.map(one), outputs: src.outputs.map(one), edited: isDoc,
       removed: src.removed.map((s) => ({ name: s.name, via: s.via ?? "hw", info: "", source: "document" as const })), log: e.log, document: e.base.document,
+      requirements: e.app.extra ?? [],
       states: e.app.states ?? [], transitions: e.app.transitions ?? [] }];
   }), [baseApps, fnEdits, scan]);
   /** Everything the updated documents record: added functions as suggested, and every function the reviewer corrected. */
@@ -623,9 +630,25 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setEditMsg(`Saved ${review.changes.length} change${review.changes.length === 1 ? "" : "s"} to ${base.name}. The diagrams are updated. ` +
       "When all your changes are done, update the AI Studio documents (your original documents are not changed).");
   };
+  /** A requirement or precondition typed on the Functions step: for one function, or for the whole ECU. */
+  const addRequirement = (target: string, text: string) => {
+    const line = text.trim();
+    if (!line) return;
+    if (!target) setEcuNotes((cur) => (cur.includes(line) ? cur : [...cur, line]));
+    else {
+      const cur = fnApps.find((a) => a.id === target), base = baseApps.find((a) => a.id === target);
+      if (!cur || !base) return;
+      const k = slugName(base.name);
+      const same = { inputs: cur.inputs.map((s) => ({ ...s, uid: s.name })), outputs: cur.outputs.map((s) => ({ ...s, uid: s.name })) };
+      setFnEdits((all) => ({ ...all, [k]: applyEdit(all[k], base, { ...cur, extra: [...(cur.extra ?? []), line] }, same, [`Requirement added: ${line}`]) }));
+    }
+    setNewDocs(null);
+    setEditMsg(`Requirement added to ${target ? fnApps.find((a) => a.id === target)?.name : "the whole ECU"}. ` +
+      "When all your changes are done, update the AI Studio documents (your original documents are not changed).");
+  };
   const makeDocs = async (): Promise<File[]> => {
-    if (!docItems.length) return [];
-    const docs = await ecuSelectClient.updatedDocuments(reqDocs, ecu?.name ?? "ECU", docItems);
+    if (!docItems.length && !ecuNotes.length) return [];
+    const docs = await ecuSelectClient.updatedDocuments(reqDocs, ecu?.name ?? "ECU", docItems, ecuNotes);
     const files = docs.map((d) => {
       const bin = atob(d.content), bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -650,6 +673,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setScan(null);
     setIssues([]);
     setNetChoices([]);
+    if (netFrom) { setDbc([]); setLdf([]); setCdd([]); setNetFrom(null); setNetOk(false); }   // they came from the documents
     setFns((cur) => cur.filter((f) => f.src !== "doc"));
   };
 
@@ -741,10 +765,44 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setReqPhase("result");
   };
 
+  /** The network and diagnostic databases among the requirement documents are attached to the buses of the
+   *  Networks step, where the engineer only confirms them. Nothing the engineer already chose is replaced. */
+  const takeNetworkFiles = async () => {
+    const kindOf = (n: string) => (/\.k?dbc$/i.test(n) ? "dbc" : /\.k?ldf$/i.test(n) ? "ldf" : /\.(cdd|kdd)$/i.test(n) ? "cdd" : "");
+    let found: { file: File; kind: string; kbit: string }[] = reqDocs.filter((f) => kindOf(f.name)).map((f) => ({ file: f, kind: kindOf(f.name), kbit: "" }));
+    if (reqDocs.some((f) => /\.(zip|tar|tgz|gz|7z)$/i.test(f.name))) {
+      try {
+        const got = await ecuSelectClient.networkFiles(reqDocs);
+        found = got.map((d) => {
+          const bin = atob(d.content), bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return { file: reqDocs.find((f) => f.name === d.name) ?? new File([bytes], d.name), kind: d.kind, kbit: d.kbit };
+        });
+      } catch { /* the files given directly are still used */ }
+    }
+    const of = (k: string) => found.filter((f) => f.kind === k);
+    const dbcs = of("dbc"), ldfs = of("ldf"), diags = of("cdd");
+    if (!found.length || dbc.length || ldf.length || cdd.length) return;
+    const label = (n: string) => n.replace(/\.[a-z]+$/i, "").replace(/[_-]+/g, " ").trim();
+    const isDiag = (n: string) => /diag|uds|obd/i.test(n);
+    setReq((r) => (r ? { ...r, can: Math.max(r.can, dbcs.length), lin: Math.max(r.lin, ldfs.length) } : r));
+    setCan((list) => resize(list, Math.max(list.length, dbcs.length), newCan).map((c, i) => (dbcs[i] ? {
+      ...c, name: label(dbcs[i].file.name), protocol: isDiag(dbcs[i].file.name) ? "Diagnostics (UDS)" : "Application",
+      bitrate: CAN_BITRATES.find((b) => b.startsWith(`${dbcs[i].kbit} `)) ?? c.bitrate } : c)));
+    setLin((list) => resize(list, Math.max(list.length, ldfs.length), newLin).map((l, i) => (ldfs[i] ? { ...l, name: label(ldfs[i].file.name) } : l)));
+    setDbc(dbcs.map((d, i) => ({ file: d.file, channel: `CAN${i}` })));
+    setLdf(ldfs.map((d, i) => ({ file: d.file, channel: `LIN${i}` })));
+    const diagBus = Math.max(0, dbcs.findIndex((d) => isDiag(d.file.name)));
+    setCdd(diags.map((d) => ({ file: d.file, channel: dbcs.length ? `CAN${diagBus}` : "" })));
+    setNetFrom({ can: dbcs.length, lin: ldfs.length, diag: diags.length });
+    setNetOk(false);
+  };
+
   /** Sync: what the analysis found goes into the setup, and its issues are listed. */
   const applyAnalysis = () => {
     const s = analysis;
     if (!s) return;
+    void takeNetworkFiles();
     const typical = ecu && ecu.no !== 0 ? completeRequirement(ecu.requirement) : null;
     setScan(s);
     const base = typical ?? req;
@@ -823,7 +881,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     setError(null);
     try {
       let extra: File[] = [];
-      if (!editing && docItems.length) {
+      if (!editing && (docItems.length || ecuNotes.length)) {
         try { extra = newDocs ? newDocs.map((d) => d.file) : await makeDocs(); } catch { extra = []; }
       }
       const out = await onFinish({
@@ -860,7 +918,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     reqs: !!ecu && (reqDocs.length === 0 || reqPhase === "issues"),
     board: !!ecu,
     io: !!req && !!variant,
-    net: !!req,
+    net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
     tools: !!variant,
     review: !!variant && !!ecu,
@@ -1199,14 +1257,47 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                     </section>
                   );
                 })()}
-                {!editing && Object.keys(fnEdits).length > 0 && (() => {
+                {!editing && (
+                  <section className="wiz__section wiz__fncard" aria-label="Additional requirements">
+                    <h3 className="wiz__h3">Additional requirements</h3>
+                    <p className="wiz__hint">
+                      A precondition, a limit, a timing or anything else the documents do not say. Choose the function it belongs to, or the whole ECU.
+                    </p>
+                    <div className="wiz__addreq">
+                      <select className="wiz__input" aria-label="Requirement is for" value={fnApps.some((a) => a.id === reqDraft.target) ? reqDraft.target : ""}
+                        onChange={(e) => setReqDraft({ ...reqDraft, target: e.target.value })}>
+                        <option value="">Whole ECU</option>
+                        {fnApps.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                      </select>
+                      <textarea className="wiz__input" aria-label="Requirement text" rows={2} value={reqDraft.text} onChange={(e) => setReqDraft({ ...reqDraft, text: e.target.value })}
+                        placeholder="For example: torque is only requested when the brake is released and the side stand is up." />
+                      <button type="button" className="btn btn--sm" disabled={!reqDraft.text.trim()}
+                        onClick={() => { addRequirement(fnApps.some((a) => a.id === reqDraft.target) ? reqDraft.target : "", reqDraft.text); setReqDraft({ ...reqDraft, text: "" }); }}>
+                        Add requirement
+                      </button>
+                    </div>
+                    {(ecuNotes.length > 0 || fnApps.some((a) => a.extra?.length)) && (
+                      <ul className="wiz__reqlist" aria-label="Requirements you added">
+                        {ecuNotes.map((x, i) => (
+                          <li key={`e${i}`}><span><strong>Whole ECU:</strong> {x}</span>
+                            <button type="button" className="wiz__linkbtn" aria-label={`Remove requirement: ${x}`} onClick={() => { setEcuNotes(ecuNotes.filter((_, j) => j !== i)); setNewDocs(null); }}>Remove</button></li>
+                        ))}
+                        {fnApps.flatMap((a) => (a.extra ?? []).map((x, i) => (
+                          <li key={`${a.id}-${i}`}><span><strong>{a.name}:</strong> {x}</span>
+                            <button type="button" className="wiz__linkbtn" onClick={() => setFnEditing({ id: a.id })}>Edit</button></li>
+                        )))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+                {!editing && (Object.keys(fnEdits).length > 0 || ecuNotes.length > 0) && (() => {
                   const list = Object.values(fnEdits);
-                  const n = list.reduce((sum, e) => sum + e.log.length, 0);
+                  const n = list.reduce((sum, e) => sum + e.log.length, 0) + ecuNotes.length;
                   return (
                     <section className="wiz__section wiz__fncard" aria-label="Reviewer changes">
                       <h3 className="wiz__h3">Your corrections</h3>
                       <p className="wiz__source" role="status">
-                        {n} change{n === 1 ? "" : "s"} saved in {list.length} function{list.length === 1 ? "" : "s"}. The diagrams, the flow charts and the project data use them.
+                        {n} change{n === 1 ? "" : "s"} saved{list.length ? ` in ${list.length} function${list.length === 1 ? "" : "s"}` : ""}. The diagrams, the flow charts and the project data use them.
                         {newDocs ? " The AI Studio documents below include them." : " The AI Studio documents do not include them yet."}
                       </p>
                       <ul className="wiz__edits">
@@ -1255,13 +1346,18 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               </p>
               <div className="wiz__boards" role="radiogroup" aria-label="Karnex board">
                 {(result?.matches ?? []).map((m) => (
-                  <label key={m.variantId} className={`wiz__boardopt ${!later && variantId === m.variantId ? "is-on" : ""} ${m.status === "not_applicable" ? "is-na" : ""}`}>
+                  <label key={m.variantId} className={`wiz__boardopt ${!later && variantId === m.variantId ? "is-on" : ""} ${m.status === "not_applicable" ? "is-na" : ""}${!later && variantId === m.variantId && m.status === "partial" ? " is-gap" : ""}`}>
                     <input
                       type="radio"
                       name="board"
                       disabled={m.status === "not_applicable"}
                       checked={!later && variantId === m.variantId}
-                      onChange={() => { setLaterPick(false); setChoice(m.variantId === result?.recommendedVariantId ? null : m.variantId); }}
+                      onChange={() => {
+                        // the engineer's pick is kept as it is: it does not follow a later recommendation
+                        setLaterPick(false); setChoice(m.variantId);
+                        const best = result?.matches.find((x) => x.recommended);
+                        if (m.status === "partial" || (best && best.variantId !== m.variantId && best.status === "full")) setBoardWarn(m.variantId);
+                      }}
                     />
                     <span className="wiz__boardopt-name">
                       {m.variantName}{m.recommended ? (m.status === "full" ? " (recommended)" : " (closest, does not cover your requirements)") : ""}
@@ -1356,7 +1452,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
               </div>
             )}
-            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice} />}
+            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
           </>
         );
 
@@ -1366,6 +1462,20 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
             <h2 className="wiz__q">Which networks does it connect to?</h2>
             <p className="wiz__help">Set how many buses are wired and how each one runs.</p>
 
+            {netFrom && !editing && (
+              <div className={`wiz__fit ${netOk ? "wiz__fit--full" : "wiz__fit--partial"} wiz__netfrom`} role="group" aria-label="Networks from your requirement documents">
+                <p>
+                  Taken from your requirement documents: {[netFrom.can && `${netFrom.can} CAN database${netFrom.can === 1 ? "" : "s"}`,
+                    netFrom.lin && `${netFrom.lin} LIN description${netFrom.lin === 1 ? "" : "s"}`,
+                    netFrom.diag && `${netFrom.diag} diagnostic file${netFrom.diag === 1 ? "" : "s"}`].filter(Boolean).join(", ")}.
+                  Each one is attached to a bus below, with the bus named after its file. Check the bus, the bit rate and what it is used for.
+                </p>
+                <label className="wiz__check">
+                  <input type="checkbox" checked={netOk} onChange={(e) => setNetOk(e.target.checked)} />
+                  I have checked the networks and their files
+                </label>
+              </div>
+            )}
             <div className="wiz__section">
               <Counter kind="can" help="CAN buses wired to this ECU" value={req.can} cap={cap("can")} onChange={(n) => setCount("can", n)} />
               {can.map((c, i) => (
@@ -1450,7 +1560,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 </label>
               ))}
             </div>
-            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice} />}
+            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
           </>
         );
 
@@ -1635,7 +1745,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               </dd>
               <dt>Board</dt>
               <dd>
-                {variant.name}{choice ? " (chosen manually)" : ""}
+                {variant.name}{choice && choice !== result?.recommendedVariantId ? " (chosen manually)" : ""}
                 <span className="wiz__hint"> {variant.mcu}{variant.mcuAssumed ? ", part number to be confirmed" : ""}</span>
               </dd>
               <dt>Pins in use</dt><dd>{pins.filter((p) => p.used).length} of {pins.filter((p) => p.kind !== "nc").length}</dd>
@@ -1829,17 +1939,51 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
           onFocus={setFnFocus}
           onEditFn={editing ? undefined : (id, focus) => setFnEditing({ id, focus })}
         />
+      </div>
+      </ErrorBoundary>
+      {/* outside the boundary of the 3D view: these must show even when the view cannot draw */}
         {editMsg && (
           <p className="wiz__editmsg" role="status">
             {editMsg} <button type="button" className="wiz__linkbtn" onClick={() => setEditMsg("")}>Dismiss</button>
           </p>
         )}
+        {boardWarn && (() => {
+          const m = result?.matches.find((x) => x.variantId === boardWarn);
+          const best = result?.matches.find((x) => x.recommended && x.status === "full" && x.variantId !== boardWarn);
+          if (!m) return null;
+          return createPortal(
+            <div className="fned__veil" role="presentation">
+              <div className="fned fned--small" role="alertdialog" aria-modal="true" aria-label="Board does not match the recommendation">
+                <header><h2>{m.status === "partial" ? "This board does not cover your requirements" : "This is not the recommended board"}</h2></header>
+                <div className="fned__body fned__review">
+                  {m.status === "partial" ? (
+                    <section className="fned__block" aria-label="What is missing">
+                      <h3>What {m.variantName} is short on</h3>
+                      <ul>{m.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+                    </section>
+                  ) : (
+                    <section><p>{m.variantName} covers your requirements. {m.reason}</p></section>
+                  )}
+                  <section>
+                    <p>
+                      {m.status === "partial" ? "You can still use it: what is missing has to be added off-board or reduced in the next steps. " : ""}
+                      {best ? `The recommended board is ${best.variantName}: it covers everything.` : m.status === "partial" ? "No board in the list covers everything." : ""}
+                    </p>
+                  </section>
+                </div>
+                <footer>
+                  {best ? <button type="button" className="btn" onClick={() => { setChoice(best.variantId); setBoardWarn(null); }}>Use {best.variantName} instead</button> : <span />}
+                  <button type="button" className="btn btn--primary" onClick={() => setBoardWarn(null)}>Use {m.variantName} anyway</button>
+                </footer>
+              </div>
+            </div>,
+            document.body,
+          );
+        })()}
         {fnEditing && fnApps.some((a) => a.id === fnEditing.id) && (
           <FunctionEditor key={fnEditing.id} app={fnApps.find((a) => a.id === fnEditing.id)!} apps={fnApps} network={networkNames}
             focus={fnEditing.focus} onSave={saveFnEdit} onClose={() => setFnEditing(null)} />
         )}
-      </div>
-      </ErrorBoundary>
     </div>,
     document.body,
   );

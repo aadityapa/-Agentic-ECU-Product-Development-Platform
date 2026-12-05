@@ -2,7 +2,7 @@
 const BASE = "/api/auth";
 
 export interface User { username: string; name: string; email?: string; role: "admin" | "engineer" }
-export interface AuthStatus { enabled: boolean; setupNeeded: boolean; user: User | null }
+export interface AuthStatus { enabled: boolean; setupNeeded: boolean; signupOpen?: boolean; user: User | null }
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
@@ -21,6 +21,8 @@ export const authClient = {
   login: (username: string, password: string): Promise<User> => post("/login", { username, password }).then((r) => json<User>(r)),
   setup: (username: string, password: string, name: string, email: string): Promise<User> =>
     post("/setup", { username, password, name, email }).then((r) => json<User>(r)),
+  signup: (username: string, password: string, name: string, email: string): Promise<User> =>
+    post("/signup", { username, password, name, email }).then((r) => json<User>(r)),
   logout: (): Promise<void> => post("/logout").then((r) => json<void>(r)),
   users: (): Promise<User[]> => fetch(`${BASE}/users`).then((r) => json<User[]>(r)),
   addUser: (username: string, password: string, name: string, email: string): Promise<User> =>

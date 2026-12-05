@@ -29,7 +29,7 @@ def _client() -> TestClient:
 
 def test_first_visitor_creates_the_administrator_then_sign_in_is_needed(site):
     c = _client()
-    assert c.get("/api/auth/status").json() == {"enabled": True, "setupNeeded": True, "user": None}
+    assert c.get("/api/auth/status").json() == {"enabled": True, "setupNeeded": True, "signupOpen": True, "user": None}
     assert c.get("/api/projects").status_code == 401                       # nothing without signing in
     assert c.get("/api/health").status_code == 200
     assert c.post("/api/auth/setup", json={"username": "Pavan", "password": "short", "name": "Pavan", "email": "pavan@karnex.in"}).status_code == 400
@@ -113,3 +113,31 @@ def test_sign_in_can_be_switched_off(site, monkeypatch):
     c = _client()
     assert c.get("/api/auth/status").json()["enabled"] is False
     assert c.get("/api/projects").status_code == 200
+
+
+def test_an_engineer_signs_up_and_sees_only_their_own_projects(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    from app.main import app
+    from app.services import auth_service as auth
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setenv("ECU_AUTH", "1")
+    monkeypatch.setattr(auth, "_signups", {})
+    c = TestClient(app)
+    # nothing before the administrator exists
+    r = c.post("/api/auth/signup", json={"username": "asha", "password": "long-enough-1", "name": "Asha", "email": "asha@example.com"})
+    assert r.status_code == 400 and "administrator" in r.json()["detail"]
+    auth.create_admin("boss", "long-enough-0", "Boss", "boss@example.com")
+    assert c.get("/api/auth/status").json()["signupOpen"] is True
+    r = c.post("/api/auth/signup", json={"username": "asha", "password": "long-enough-1", "name": "Asha", "email": "asha@example.com"})
+    assert r.status_code == 200 and r.json()["role"] == "engineer"          # never an administrator
+    assert c.get("/api/auth/status").json()["user"]["username"] == "asha"   # signed in at once
+    # the same user name or email again is refused, and so is a weak password
+    assert c.post("/api/auth/signup", json={"username": "asha", "password": "long-enough-2", "name": "A", "email": "a2@example.com"}).status_code == 400
+    assert c.post("/api/auth/signup", json={"username": "ravi", "password": "short", "name": "Ravi", "email": "ravi@example.com"}).status_code == 400
+    # turned off: only the administrator adds accounts
+    monkeypatch.setenv("ECU_SIGNUP", "0")
+    r = c.post("/api/auth/signup", json={"username": "ravi", "password": "long-enough-3", "name": "Ravi", "email": "ravi@example.com"})
+    assert r.status_code == 400 and c.get("/api/auth/status").json()["signupOpen"] is False
