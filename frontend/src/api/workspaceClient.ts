@@ -97,6 +97,8 @@ export interface ProjectWorkspace {
   /** Hosted site: `root` is the server's copy, `clientRoot` the folder on the engineer's PC. */
   hosted?: boolean;
   clientRoot?: string;
+  /** Hosted site: K-Stack on the engineer's PC keeps its project in the project folder's 02_KStack. */
+  kstackOnPc?: boolean;
   userData: string;
   kstack: string;
   workspace: string;
@@ -275,7 +277,36 @@ async function json<T>(r: Response): Promise<T> {
 const post = (url: string, body: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+/** Where K-Stack on this PC keeps the project inside the project's own folder: full paths for
+ *  K-Stack, and the same places relative to the project folder (`rel`) for the browser. */
+export interface KStackPlaceAnswer {
+  possible: boolean;
+  /** Why not: "local" (AI Studio runs on this computer), "path" (the full path is not known), "setup". */
+  reason?: string;
+  message?: string;
+  /** With reason "path": the name of the folder chosen with Browse. */
+  folder?: string;
+  clientRoot?: string;
+  kpa?: string; workspace?: string; input?: string; config?: string; gen?: string;
+  rel?: { kpa: string; workspace: string; input: string; config: string; gen: string };
+}
+
 export const workspaceClient = {
+  /** The place of the K-Stack project in the project's folder on this PC. `root`: the full path of
+   *  the folder chosen with Browse, when the browser told only its name. */
+  kstackPlace(projectId: string, root = ""): Promise<KStackPlaceAnswer> {
+    return fetch(`${BASE}/projects/${projectId}/workspace/kstack-place`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }),
+    }).then((r) => json<KStackPlaceAnswer>(r));
+  },
+  /** K-Stack on this PC works in the project folder now (or not): a save then leaves 02_KStack to it.
+   *  `root`: the full path K-Stack found the project by; it is kept as the folder's place. */
+  setKStackOnPc(projectId: string, owned: boolean, root = ""): Promise<ProjectWorkspace> {
+    return fetch(`${BASE}/projects/${projectId}/workspace/kstack-on-pc`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owned, root }),
+    }).then((r) => json<ProjectWorkspace>(r));
+  },
+
   applications(projectId: string): Promise<ApplicationSet> {
     return fetch(`${BASE}/projects/${projectId}/applications`).then((r) => json<ApplicationSet>(r));
   },

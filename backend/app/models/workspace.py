@@ -191,6 +191,7 @@ class ProjectWorkspace(BaseModel):
     root: str = ""                       # <location>/<project name>
     hosted: bool = False                 # root is the server's copy; the engineer's folder is clientRoot
     clientRoot: str = ""                 # the project folder on the engineer's PC (hosted only)
+    kstackOnPc: bool = False             # K-Stack on the engineer's PC works in that folder's 02_KStack (hosted only)
     userData: str = ""
     kstack: str = ""
     workspace: str = ""

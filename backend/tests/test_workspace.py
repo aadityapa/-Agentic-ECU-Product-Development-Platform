@@ -223,6 +223,8 @@ def test_workspace_api(tmp_path, monkeypatch):
         r = c.post(f"/api/projects/{p.id}/workspace/dbc", files={"file": ("a.dbc", DBC, "text/plain")})
         assert r.status_code == 200 and r.json()["dbcFiles"][0]["channel"] == "CAN0"
         assert len(c.get(f"/api/projects/{p.id}/workspace/pinmap").json()) > 40
+        exp = c.get(f"/api/projects/{p.id}/workspace/agent-expect").json()["networks"]      # what the page checks K-Stack against
+        assert [(n["kind"], n["channel"], n["file"], n["fd"]) for n in exp] == [("can", "CAN0", "a.dbc", False)] and "messages" in exp[0]
         assert c.post(f"/api/projects/{p.id}/workspace", json={"location": "nope"}).status_code == 400
         d = c.post("/api/ecu-catalog/suggest-domain", json={"name": "BMS 48V"}).json()
         assert d["suggestions"][0]["domain"] == "EV and hybrid systems"
@@ -950,3 +952,76 @@ def test_target_device_becomes_the_projects_mcu_everywhere(wired, tmp_path):
     assert sel.get(p.id).mcu == "Infineon AURIX TC397XP"
     ws.create(p.id, CreateWorkspaceRequest(location=str(tmp_path / "store"), targetDevice=board))
     assert sel.get(p.id).mcu == board and not sel.get(p.id).mcuOverride
+
+
+def _hosted_project(wired, location, name="Proj VCU"):
+    projects, sel, ws = wired
+    p = projects.create(name)
+    no = _abs(sel)
+    ecu = next(e for e in sel.catalog() if e.no == no)
+    sel.confirm(p.id, no, ecu.requirement, sel.match(no, ecu.requirement).recommendedVariantId, HardwareSetup())
+    return p, ws.create(p.id, CreateWorkspaceRequest(location=location))
+
+
+def test_kstack_on_the_pc_works_in_the_projects_own_folder(wired, monkeypatch):
+    """Hosted site: K-Stack on the engineer's PC gets the project's own 02_KStack as its place, by
+    full path, and a later save to the PC leaves that folder to K-Stack."""
+    monkeypatch.setenv("ECU_HOSTED", "1")
+    _, _, ws = wired
+    p, made = _hosted_project(wired, "D:\\00_AI_Studio\\Project\\VCU")
+    root = "D:\\00_AI_Studio\\Project\\VCU\\" + folder_name("Proj VCU")
+    place = ws.kstack_place(p.id)
+    assert place["possible"] and place["clientRoot"] == root
+    assert place["workspace"] == root + "\\02_KStack"
+    assert place["kpa"] == root + "\\02_KStack\\" + Path(made.kpaPath).name
+    assert place["input"] == root + "\\02_KStack\\Input" and place["config"] == root + "\\02_KStack\\Config"
+    assert place["gen"].startswith(root + "\\03_Workspace\\")                 # the IDE project builds the code from there
+    assert place["rel"]["kpa"] == "02_KStack/" + Path(made.kpaPath).name     # for the browser, inside the project folder
+    assert (Path(made.root) / place["rel"]["kpa"]).is_file()
+
+    # until K-Stack works there, everything is saved; afterwards 02_KStack is K-Stack's
+    listing = ws.files(p.id)
+    assert listing["skip"] == [] and any(f["path"].startswith("02_KStack/") for f in listing["files"])
+    assert ws.set_kstack_on_pc(p.id, True).kstackOnPc
+    assert ws.files(p.id)["skip"] == ["02_KStack/"]
+    assert not ws.set_kstack_on_pc(p.id, False).kstackOnPc and ws.files(p.id)["skip"] == []
+
+
+def test_kstack_place_needs_the_full_path_of_a_folder_chosen_with_browse(wired, monkeypatch):
+    monkeypatch.setenv("ECU_HOSTED", "1")
+    _, _, ws = wired
+    p, made = _hosted_project(wired, "browser:VCU")
+    assert made.clientRoot == "VCU\\" + folder_name("Proj VCU")
+    ask = ws.kstack_place(p.id)
+    assert not ask["possible"] and ask["reason"] == "path" and ask["folder"] == "VCU"
+    with pytest.raises(WorkspaceError):                      # not a full path
+        ws.kstack_place(p.id, "Project\\VCU")
+    with pytest.raises(WorkspaceError):                      # a full path, but to another folder than the one chosen
+        ws.kstack_place(p.id, "D:\\00_AI_Studio\\Other")
+    place = ws.kstack_place(p.id, "D:\\00_AI_Studio\\Project\\VCU\\")
+    root = "D:\\00_AI_Studio\\Project\\VCU\\" + folder_name("Proj VCU")
+    assert place["possible"] and place["clientRoot"] == root and place["workspace"] == root + "\\02_KStack"
+    # the project folder's own path is taken as it is
+    assert ws.kstack_place(p.id, root)["clientRoot"] == root
+    # nothing is kept before K-Stack has found the project there: a wrong path can be corrected
+    assert ws.get(p.id).clientRoot == made.clientRoot and not ws.kstack_place(p.id)["possible"]
+    assert ws.kstack_place(p.id, "E:\\Typo\\VCU")["clientRoot"] == "E:\\Typo\\VCU\\" + folder_name("Proj VCU")
+    after = ws.set_kstack_on_pc(p.id, True, "D:\\00_AI_Studio\\Project\\VCU")
+    assert after.kstackOnPc and after.clientRoot == root                      # kept now: asked once
+    assert ws.kstack_place(p.id)["possible"]
+    # the saved K-Stack set-up names the real folder too
+    kpa = json.loads(ws.file_bytes(p.id, place["rel"]["kpa"]))
+    assert kpa["WorkspacePath"] == root + "\\02_KStack"
+    # and if the folder was moved, the new path replaces it
+    assert ws.kstack_place(p.id, "F:\\Moved\\VCU")["clientRoot"] == "F:\\Moved\\VCU\\" + folder_name("Proj VCU")
+    assert ws.set_kstack_on_pc(p.id, False, "F:\\Moved\\VCU").clientRoot == root      # only a place K-Stack works in is kept
+
+
+def test_kstack_place_is_for_the_hosted_site(wired, tmp_path):
+    projects, sel, ws = wired
+    p = projects.create("Local")
+    sel.confirm(p.id, _abs(sel), None, None, HardwareSetup())
+    ws.create(p.id, CreateWorkspaceRequest(location=str(tmp_path / "store")))
+    out = ws.kstack_place(p.id)
+    assert not out["possible"] and out["reason"] == "local"
+    assert ws.files(p.id)["skip"] == []

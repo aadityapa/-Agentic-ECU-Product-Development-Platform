@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { KStackVerifyReport } from "./KStackVerifyReport";
 import { createPortal } from "react-dom";
 import { KStackDevicePicker, OTHER_PACKAGE, pickPart, type DevicePick } from "./KStackDevicePicker";
-import { type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor } from "../../api/kstackAgent";
-import type { ProjectWorkspace } from "../../api/workspaceClient";
+import {
+  type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, type KStackPlace, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor,
+} from "../../api/kstackAgent";
+import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
+import { canSaveToFolder, forgetProjectFolder, makeProjectFolder, projectFileFromServer, projectFolderOnPc, writeProjectFile } from "../../api/saveToPc";
 
 // K-Stack on the PC the engineer sits at, through the KStack Local Agent. Unlike "Open in K-Stack",
 // which starts K-Stack on the computer AI Studio runs on, this always uses the K-Stack (and the
@@ -10,7 +14,16 @@ import type { ProjectWorkspace } from "../../api/workspaceClient";
 
 type State = "idle" | "looking" | "missing" | "found" | "pairing" | "running" | "done";
 
-export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectWorkspace; agent?: KStackAgent }) {
+/** A full Windows path (K-Stack runs on Windows): D:\folder or \\server\share. */
+const fullPath = (p: string) => /^(?:[A-Za-z]:[\\/]\S|\\\\[^\\/]+[\\/][^\\/]+)/.test(p.trim());
+const parts = (p: string) => p.split(/[\\/]+/).filter(Boolean);
+
+export function KStackAgentPanel({ workspace: ws, agent, onWorkspace }: {
+  workspace: ProjectWorkspace;
+  agent?: KStackAgent;
+  /** Called when the project's record changed (K-Stack now works in the project folder). */
+  onWorkspace?: (w: ProjectWorkspace) => void;
+}) {
   const k = useRef(agent ?? new KStackAgent()).current;
   const [state, setState] = useState<State>("idle");
   const [hello, setHello] = useState<AgentHello | null>(null);
@@ -57,10 +70,62 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
     return () => clearInterval(t);
   }, [state, started]);
   const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  // Where K-Stack keeps the project. On the hosted site the project's own folder is on this PC and the
+  // browser may write into it, so K-Stack can work right there; K-Stack needs the folder's full path,
+  // which the browser does not tell a web page when the folder was chosen with Browse.
+  const canPlace = !!ws.hosted && canSaveToFolder();
+  const [where, setWhere] = useState<"project" | "kstack">(canPlace ? "project" : "kstack");
+  const [root, setRoot] = useState("");
+  const [elsewhere, setElsewhere] = useState(false);                // the path AI Studio has is not where the folder is
+  const [refolder, setRefolder] = useState(false);                  // the folder window is shown again at the next start
+  const clientRoot = ws.clientRoot ?? "";
+  const known = fullPath(clientRoot);                               // typed in full on the first step, or found by K-Stack before
+  const askRoot = !known || elsewhere;
+  const folder = parts(clientRoot).pop() ?? "";                     // the project folder's name
+  const chosenName = !known && clientRoot && !clientRoot.startsWith("/") ? parts(clientRoot)[0] ?? "" : "";
+  const rootGiven = root.trim().replace(/[\\/]+$/, "");
+  const projectPath = !askRoot ? clientRoot
+    : fullPath(root) ? (parts(rootGiven).pop()?.toLowerCase() === folder.toLowerCase() ? rootGiven : `${rootGiven}\\${folder}`) : "";
+  const inProject = canPlace && where === "project";
+  /** The project folder as K-Stack's place: null when the engineer closed the folder window. */
+  const placeFor = async (): Promise<KStackPlace | null | undefined> => {
+    if (!inProject) return undefined;
+    const base = await projectFolderOnPc(ws.projectId, clientRoot);          // first: the browser's windows need the click
+    if (!base) return null;
+    setRefolder(false);
+    const given = askRoot ? root.trim() : "";
+    const t = await workspaceClient.kstackPlace(ws.projectId, given);
+    const rel = t.rel;
+    if (!t.possible || !rel || !t.kpa || !t.workspace || !t.input || !t.config || !t.gen)
+      throw new Error(t.reason === "path" ? "Give the full path of the folder on this PC, so K-Stack can work in it." : t.message || "K-Stack cannot work in the project folder.");
+    return {
+      kpa: t.kpa, workspace: t.workspace, input: t.input, config: t.config, gen: t.gen,
+      write: async (text) => {
+        await makeProjectFolder(base, rel.input);
+        await makeProjectFolder(base, rel.config);
+        await makeProjectFolder(base, rel.gen);
+        await writeProjectFile(base, rel.kpa, text);
+      },
+      settled: async (ok) => {
+        // K-Stack found the project by this path: it is where the folder is, and is kept
+        onWorkspace?.(await workspaceClient.setKStackOnPc(ws.projectId, ok, ok ? given : ""));
+        if (ok) { setElsewhere(false); setRoot(""); }
+        // not K-Stack's after all: AI Studio's own set-up file goes back into the folder
+        if (!ok) await writeProjectFile(base, rel.kpa, await projectFileFromServer(ws.projectId, rel.kpa)).catch(() => undefined);
+      },
+    };
+  };
   const build = async (device?: DeviceChoice) => {
+    setError("");
+    let place: KStackPlace | undefined;
+    try {
+      const p = await placeFor();
+      if (p === null) return;                                         // the folder window was closed: nothing started
+      place = p;
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); return; }
     setStarted(Date.now()); setElapsed(0);
-    setState("running"); setError(""); setRun(null);
-    try { setRun(await buildInKStack(k, ws, setRun, true, device)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    setState("running"); setRun(null);
+    try { setRun(await buildInKStack(k, ws, setRun, true, device, place)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setState("done");
   };
   const picked = devices?.find((d) => d.part === part) ?? null;
@@ -145,8 +210,41 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
           )}
         </div>
       )}
+      {ready && (state === "found" || state === "done") && (canPlace ? (
+        <fieldset className="ksa__where">
+          <legend>Where K-Stack keeps the project</legend>
+          <label className="wiz__check">
+            <input type="radio" name="ksa-where" checked={where === "project"} onChange={() => setWhere("project")} />
+            <span>In this project's folder on this PC{projectPath ? <>: <code>{projectPath}\02_KStack</code></> : ""}. The generated code goes into the workspace project of the same folder.</span>
+          </label>
+          {where === "project" && askRoot && (
+            <label className="wiz__f ksa__root">
+              <span>Full path of the folder {chosenName ? <code>{chosenName}</code> : "the project is stored in"} on this PC</span>
+              <input className="wiz__input" aria-label="Full path of the folder on this PC" spellCheck={false}
+                placeholder={`D:\\…\\${chosenName || "ECU Projects"}`} value={root} onChange={(e) => setRoot(e.target.value)} />
+              <span className="wiz__hint">K-Stack needs the full path, and a browser tells a web page only the folder's name. Open the folder in
+                Explorer, click its address bar, copy the path and paste it here. It is kept once K-Stack has found the project there.</span>
+            </label>
+          )}
+          {where === "project" && (
+            <p className="wiz__hint ksa__root">
+              {known && !elsewhere && <><button type="button" className="wiz__linkbtn" onClick={() => setElsewhere(true)}>The folder is somewhere else on this PC</button>{" · "}</>}
+              <button type="button" className="wiz__linkbtn" title="The browser shows its folder window at the next start"
+                onClick={() => { forgetProjectFolder(ws.projectId); setRefolder(true); }}>Choose the folder again</button>
+              {refolder && " The browser asks for the folder when you start."}
+            </p>
+          )}
+          <label className="wiz__check">
+            <input type="radio" name="ksa-where" checked={where === "kstack"} onChange={() => setWhere("kstack")} />
+            <span>In K-Stack's own projects folder (Documents\KStack Projects)</span>
+          </label>
+        </fieldset>
+      ) : (
+        <p className="wiz__hint">K-Stack on this PC keeps this project in its own projects folder (Documents\KStack Projects).
+          {ws.hosted ? "" : " To work in the project folder itself, use Open in K-Stack above."}</p>
+      ))}
       {ready && (state === "found" || state === "done") && (
-        <button type="button" className="btn btn--primary" disabled={!!devices && !pkg} onClick={start}>
+        <button type="button" className="btn btn--primary" disabled={(!!devices && !pkg) || (inProject && !projectPath)} onClick={start}>
           {run ? "Configure and generate again" : "Create, configure and generate in K-Stack"}
         </button>
       )}
@@ -224,6 +322,7 @@ export function KStackAgentPanel({ workspace: ws, agent }: { workspace: ProjectW
           {run.steps.map((s, i) => <li key={i} className={s.ok ? "" : "is-bad"}><strong>{s.name}</strong> {s.detail}</li>)}
         </ol>
       )}
+      {run?.verification && <KStackVerifyReport result={run.verification} finished={state === "done"} />}
       {errors.length > 0 && (
         <details className="ksa__findings" open>
           <summary>{errors.length} error{errors.length === 1 ? "" : "s"} K-Stack reports: check these in the configuration</summary>

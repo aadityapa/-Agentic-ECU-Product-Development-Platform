@@ -1221,3 +1221,21 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .is-done > .ksa__mark { background: #2f9e8f; color: #06211d; }
 .is-failed > .ksa__mark { background: #c9505f; color: #fff; }
 .is-now > .ksa__mark { background: #4fd1c5; color: #06211d; }
+.ksa__where { border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 10px 12px; margin: 10px 0 12px; display: grid; gap: 8px; }
+.ksa__where legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+.ksa__where code { overflow-wrap: anywhere; }
+.ksa__root { margin-left: 26px; }
+
+/* K-Stack against the requirements */
+.ksv { margin-top: 14px; }
+.ksv h4 { margin: 0 0 4px; font-size: 14px; }
+.ksv__sum { margin: 0 0 8px; }
+.ksv__scroll { max-height: 320px; overflow: auto; margin-top: 6px; }
+.ksv__table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ksv__table th, .ksv__table td { text-align: left; vertical-align: top; padding: 4px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); }
+.ksv__table th { position: sticky; top: 0; background: #101826; }
+.ksv__table tr.is-error td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
+.ksv__table tr.is-warning td:first-child { box-shadow: inset 3px 0 0 #d68910; }
+.ksv__table tr.is-fixed td:first-child { box-shadow: inset 3px 0 0 #2e8b57; }
+.ksv__dialog { width: min(1180px, 100%); }
+.ksv__dialog .ksv__scroll { max-height: 38vh; }

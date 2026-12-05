@@ -258,6 +258,9 @@ PICKED = "browser:"        # location prefix of a folder chosen in the browser's
 _PC_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+|/)")
 
 
+_WIN_ABS = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)")     # K-Stack runs on Windows: D:\..., \\server\share
+
+
 def _pc_join(base: str, name: str) -> str:
     """A path on the engineer's PC (never touched by the server): joined in its own style."""
     sep = "/" if base.startswith("/") else "\\"
@@ -1202,6 +1205,70 @@ class WorkspaceService:
         except Exception as e:  # noqa: BLE001
             return OpenToolResult(ok=False, message=f"Could not start it: {e}")
 
+    # --------------- K-Stack on the engineer's PC, in the project's own folder ---------------
+    def _pc_root(self, ws: ProjectWorkspace, root: str) -> str:
+        """The project folder on the engineer's PC, from the full path they gave for the folder chosen
+        with Browse (or for the project folder itself). "" when no path was given."""
+        root = (root or "").strip().strip('"').rstrip("\\/")
+        if not root:
+            return ""
+        if not _WIN_ABS.match(root + "\\"):
+            raise WorkspaceError("Give the full path as Windows shows it, for example D:\\ECU Projects.")
+        folder = Path(ws.root).name
+        parts = [p for p in re.split(r"[\\/]+", root) if p]
+        new = root if parts[-1].lower() == folder.lower() else _pc_join(root, folder)
+        if ws.clientRoot and not _WIN_ABS.match(ws.clientRoot) and not ws.clientRoot.startswith("/"):
+            # chosen with Browse: its name is known, so the path has to lead to that folder
+            chosen = [p for p in re.split(r"[\\/]+", ws.clientRoot) if p][0]
+            parent = [p for p in re.split(r"[\\/]+", new) if p][-2]
+            if chosen.lower() != parent.lower():
+                raise WorkspaceError(f"The path has to end with \\{chosen}, the folder you chose with Browse.")
+        return new
+
+    def kstack_place(self, project_id: str, root: str = "") -> dict:
+        """Where K-Stack on the engineer's PC keeps this project when it works in the project's own
+        folder: full Windows paths for K-Stack, and the same places relative to the project folder for
+        the browser that writes into it. `root` is the full path of the folder chosen with Browse (the
+        browser tells a web page only its name), or of the project folder itself; it is kept once
+        K-Stack has found the project there (set_kstack_on_pc)."""
+        ws = self._require(project_id)
+        if not ws.hosted:
+            return {"possible": False, "reason": "local",
+                    "message": "AI Studio runs on this computer: K-Stack on this PC keeps the project in its own projects folder."}
+        if not ws.kpaPath or not ws.kstack:
+            return {"possible": False, "reason": "setup", "message": "The K-Stack project is not set up yet."}
+        base = self._pc_root(ws, root) or ws.clientRoot or ""
+        if not _WIN_ABS.match(base):
+            picked = [p for p in re.split(r"[\\/]+", base) if p]
+            return {"possible": False, "reason": "path",
+                    "folder": picked[0] if picked and not base.startswith("/") else "",
+                    "message": "K-Stack needs the full path of the folder on this PC."}
+
+        def rel(p: str, fallback: str) -> str:
+            try:
+                return Path(p).relative_to(ws.root).as_posix() if p else fallback
+            except ValueError:
+                return fallback
+
+        k = rel(ws.kstack, "02_KStack")
+        places = {"workspace": k, "kpa": rel(ws.kpaPath, f"{k}/{Path(ws.kpaPath).name}"),
+                  "input": f"{k}/Input", "config": f"{k}/Config", "gen": rel(ws.genFolder, f"{k}/gen")}
+        return {"possible": True, "clientRoot": base, "rel": places,
+                **{name: base + "\\" + r.replace("/", "\\") for name, r in places.items()}}
+
+    def set_kstack_on_pc(self, project_id: str, owned: bool, root: str = "") -> ProjectWorkspace:
+        """K-Stack on the engineer's PC now works in the project folder's 02_KStack (or no longer):
+        from then on saving the project to the PC leaves that folder to K-Stack. K-Stack found the
+        project by `root`, so that is where the folder is: it is kept, and the paths shown follow it."""
+        ws = self._require(project_id)
+        new = self._pc_root(ws, root) if owned else ""
+        if ws.kstackOnPc != bool(owned) or (new and new != ws.clientRoot):
+            ws.kstackOnPc = bool(owned)
+            if new:
+                ws.clientRoot = new
+            self._save(ws)
+        return ws
+
     # ------------------------- the project's files -------------------------
     def files(self, project_id: str) -> dict:
         """Every file of the project folder, for the browser to save on the engineer's PC."""
@@ -1213,7 +1280,15 @@ class WorkspaceService:
         for f in sorted(root.rglob("*")):
             if f.is_file() and not f.is_symlink():
                 out.append({"path": f.relative_to(root).as_posix(), "size": f.stat().st_size})
-        return {"folder": root.name, "clientRoot": ws.clientRoot, "files": out}
+        # K-Stack on the PC keeps its project in 02_KStack there: a save must not put AI Studio's own
+        # set-up files over what K-Stack configured
+        skip = []
+        if ws.hosted and ws.kstackOnPc and ws.kstack:
+            try:
+                skip = [Path(ws.kstack).relative_to(root).as_posix() + "/"]
+            except ValueError:
+                skip = []
+        return {"folder": root.name, "clientRoot": ws.clientRoot, "files": out, "skip": skip}
 
     def file_bytes(self, project_id: str, rel: str) -> bytes:
         """A project file as it is saved on the engineer's PC: paths that point into the server's

@@ -57,8 +57,9 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
   const savePc = async () => {
     setBusy("save"); setSaved(null); setProgress("");
     try {
-      const r = await saveProjectToPc(ws.projectId, (d, t) => setProgress(`${d} of ${t} files`));
-      if (r) setSaved({ ok: true, text: `${r.written} files were saved in ${r.into} on this PC.` });
+      const r = await saveProjectToPc(ws.projectId, pcRoot, (d, t) => setProgress(`${d} of ${t} files`));
+      if (r) setSaved({ ok: true, text: `${r.written} files were saved in ${pcRoot || r.into} on this PC.`
+        + (r.left.length ? ` ${r.left.join(", ")} was left as K-Stack keeps it.` : "") });
     } catch (e) {
       setSaved({ ok: false, text: errText(e) });
     } finally {
@@ -130,7 +131,8 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
         <div className="wiz__note" role="group" aria-label="Save the project on this PC">
           <strong>Save the project on this PC</strong>
           <p className="wiz__hint">The project was prepared on the server. Save it into <code>{pcRoot}</code>: the browser asks for the
-            folder once (choose the folder you typed on the first step) and writes the project into it. Save again after changes.</p>
+            folder once (choose the folder you typed on the first step) and writes the project into it. Save again after changes.
+            {ws.kstackOnPc && <> K-Stack on this PC keeps its project in <code>02_KStack</code> there: a save leaves that folder as K-Stack has it.</>}</p>
           <div className="made__actions">
             {canSaveToFolder() && (
               <button className="btn btn--primary" disabled={busy !== ""} onClick={() => void savePc()}>
@@ -160,7 +162,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
       </div>
       )}
       {status && <p className={status.ok ? "made__ok" : "wiz__error"} role="status">{status.text}</p>}
-      <KStackAgentPanel workspace={ws} />
+      <KStackAgentPanel workspace={ws} onWorkspace={update} />
       {(ws.lastGenerate?.steps ?? []).length > 0 && (
         <ol className="made__steps" aria-label="What was done in K-Stack">
           {(ws.lastGenerate?.steps ?? []).map((s, i) => (

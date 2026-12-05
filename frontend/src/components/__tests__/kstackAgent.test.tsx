@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KStackAgent, buildInKStack } from "../../api/kstackAgent";
+import { KStackAgent, buildInKStack, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
 import type { ProjectWorkspace } from "../../api/workspaceClient";
 import { KStackAgentPanel } from "../Wizard/KStackAgentPanel";
 
@@ -14,13 +14,19 @@ const ws = {
 } as unknown as ProjectWorkspace;
 
 let plan: { modules: string[]; operations: object[]; truncated: boolean; linNad: string } = { modules: [], operations: [], truncated: false, linNad: "" };
+let expected: { networks: object[] } = { networks: [] };
 type Call = { url: string; method: string; body?: any; auth?: string; space?: string };
 const calls: Call[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/** What AI Studio's own server answers in a test (the K-Stack place, the flag); undefined = the default answers. */
+let studio: ((url: string, init: RequestInit) => Response | undefined) | null = null;
 function fakeFetch(agent: (c: Call) => Response | Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit & { targetAddressSpace?: string } = {}) => {
-    if (url.endsWith("/agent-ops")) return json(plan);                                                    // the pin and peripheral setup from AI Studio
+    const own = url.startsWith("/api/") ? studio?.(url, init) : undefined;
+    if (own) return own;
+    if (url.endsWith("/agent-ops")) return json(plan);
+    if (url.endsWith("/agent-expect")) return json(expected);                                             // what the requirement files state                                                    // the pin and peripheral setup from AI Studio
     if (url.startsWith("/api/projects/")) return new Response(new Uint8Array([66, 79]), { status: 200 });   // the file from AI Studio
     const c: Call = { url: url.replace("http://127.0.0.1:5085", ""), method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined,
       auth: (init.headers as Record<string, string>)?.Authorization, space: init.targetAddressSpace };
@@ -29,7 +35,45 @@ function fakeFetch(agent: (c: Call) => Response | Promise<Response>) {
   }));
 }
 
-beforeEach(() => { plan = { modules: [], operations: [], truncated: false, linNad: "" }; calls.length = 0; window.localStorage.clear(); vi.unstubAllGlobals(); });
+beforeEach(() => { plan = { modules: [], operations: [], truncated: false, linNad: "" }; calls.length = 0; studio = null; expected = { networks: [] }; window.localStorage.clear(); vi.unstubAllGlobals(); });
+
+// ---- K-Stack in the project's own folder (not in Documents\KStack Projects) ----
+const DOCS = "C:\\Users\\N\\Documents\\KStack Projects\\VCU";
+const HERE = "D:\\00_AI_Studio\\Project\\VCU\\Proj";
+/** The project file as K-Stack writes it for a new project in its own folder. */
+const freshKpa = () => ({
+  Name: "VCU", Variant: "PostBuild", Target: "TC4D7", SchemaVersion: "AUTOSAR_00046", Description: "Created from Karnex AI Studio",
+  GenFolder: `${DOCS}\\gen`, WorkspacePath: DOCS, InputFolder: `${DOCS}\\Input`, ConfigFolder: `${DOCS}\\Config`,
+  EcuNodeName: "VCU", DeviceVendor: "Infineon", DeviceFamily: "AURIX TC4x", DevicePartNumber: "TC4D7", DevicePackage: "BGA292",
+  NetworkChannels: {}, InputFiles: [], ModuleRefs: [{ ShortName: "Mcu", File: "Config/Mcu.xml" }, { ShortName: "Can", File: "Config/Can.xml" }],
+  Modules: [], Composition: { Name: "VCU_Composition", Components: [] },
+});
+const docsProject = { id: "VCU", name: "VCU", part: "TC4D7", package: "BGA292", modules: ["Mcu", "Can", "CanIf"], networks: [], workspace: DOCS, file: `${DOCS}\\VCU.kpa`, genFolder: `${DOCS}\\gen` };
+function placeHere() {
+  const written: string[] = [], settled: boolean[] = [];
+  const place: KStackPlace = {
+    kpa: `${HERE}\\02_KStack\\Proj.kpa`, workspace: `${HERE}\\02_KStack`, input: `${HERE}\\02_KStack\\Input`, config: `${HERE}\\02_KStack\\Config`,
+    gen: `${HERE}\\03_Workspace\\Proj\\src\\bsw`,
+    write: async (text) => { written.push(text); }, settled: async (ok) => { settled.push(ok); },
+  };
+  return { place, written, settled };
+}
+/** K-Stack's agent for the move into the project folder: it opens the file where the page wrote it and adds the modules there. */
+function agentThatMoves(o: { open?: () => Response; modules?: () => Response } = {}) {
+  let mods: string[] = [];
+  const here = () => ({ ...docsProject, id: "VCU_2", modules: mods, workspace: `${HERE}\\02_KStack`, file: `${HERE}\\02_KStack\\Proj.kpa`, genFolder: `${HERE}\\03_Workspace\\Proj\\src\\bsw` });
+  return (c: Call): Response => {
+    if (c.url === "/api/projects" && c.method === "POST") return json({ project: docsProject, log: [] }, 201);
+    if (c.url === "/api/projects/VCU/download") return json(freshKpa());
+    if (c.url === "/api/projects/open") return o.open ? o.open() : json(here());
+    if (c.url === "/api/projects/VCU_2/modules") { if (o.modules) return o.modules(); mods = c.body.add; return json({ log: [], modules: mods }); }
+    if (c.url === "/api/projects/VCU_2" && c.method === "GET") return json(here());
+    if (c.method === "DELETE") return json({ message: "ok" });
+    if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+    if (c.url.endsWith("/generate")) return json({ success: true, output: "x", modules: [], log: [] });
+    return json({ log: [] });
+  };
+}
 
 describe("K-Stack on this PC", () => {
   it("says so when K-Stack does not answer, and never throws", async () => {
@@ -65,9 +109,191 @@ describe("K-Stack on this PC", () => {
     expect(calls[0].body).toMatchObject({ name: "VCU", part: "TC4D7XP", modules: ["Mcu", "Can", "CanIf"], ecuNode: "VCU" });
     expect(calls[1].body).toMatchObject({ name: "Body", channel: "CAN0", node: "VCU", database: { fileName: "Body.dbc", contentBase64: btoa("BO") } });
     expect(calls.every((c) => c.auth === "Bearer tok-1")).toBe(true);
-    expect(run.steps.map((s) => [s.name, s.ok])).toEqual([["Project", true], ["Pins and peripherals", true], ["Network CAN0", true], ["Diagnostics", true], ["Validate", false], ["Generate", false]]);
-    expect(run.steps[5].detail).toContain("1 module(s) generated, 1 not: LinTp");
+    expect(run.steps.map((s) => [s.name, s.ok])).toEqual([["Project", true], ["Pins and peripherals", true], ["Network CAN0", true], ["Diagnostics", true], ["Classic CAN", true], ["Verify", true], ["Validate", false], ["Generate", false]]);
+    expect(run.steps[7].detail).toContain("1 module(s) generated, 1 not: LinTp");
     expect(window.localStorage.getItem("kstack.agent.project.p1")).toBe("k9");      // the same K-Stack project next time
+  });
+
+  it("moves a project file K-Stack made in its own folder to another place", () => {
+    const to = { workspace: `${HERE}\\02_KStack`, input: `${HERE}\\02_KStack\\Input`, config: `${HERE}\\02_KStack\\Config`, gen: `${HERE}\\03_Workspace\\Proj\\src\\bsw` };
+    const kpa = { ...freshKpa(), InputFiles: [{ Path: `${DOCS.toUpperCase()}\\Input\\Body.dbc`, Kind: "Comm" }], Extra: { Deep: [`${DOCS}/notes.txt`, `${DOCS}Other\\x`] } };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const out = relocateKpa(kpa, `${DOCS}\\`, to) as any;
+    expect([out.WorkspacePath, out.InputFolder, out.ConfigFolder, out.GenFolder]).toEqual([to.workspace, to.input, to.config, to.gen]);
+    expect(out.InputFiles[0].Path).toBe(`${to.workspace}\\Input\\Body.dbc`);                 // any path into the old folder, however it is spelled
+    expect(out.Extra.Deep).toEqual([`${to.workspace}/notes.txt`, `${DOCS}Other\\x`]);         // another folder that only starts alike stays
+    expect(out.ModuleRefs).toEqual([]);                                                      // their files are not handed out: K-Stack adds the modules again
+    expect([out.Name, out.DevicePartNumber, out.DevicePackage, out.Composition.Name]).toEqual(["VCU", "TC4D7", "BGA292", "VCU_Composition"]);
+    expect(kpa.WorkspacePath).toBe(DOCS);                                                    // the original is not changed
+    expect(samePath("D:/A/b\\", "d:\\a\\B")).toBe(true);
+    expect(samePath("", "")).toBe(false);
+  });
+
+  it("creates the K-Stack project in the project's own folder: K-Stack opens the file there and adds the modules", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const { place, written, settled } = placeHere();
+    fakeFetch(agentThatMoves());
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
+    const seq = calls.map((c) => `${c.method} ${c.url}`);
+    expect(seq.slice(0, 6)).toEqual(["POST /api/projects", "GET /api/projects/VCU/download", "POST /api/projects/open", "POST /api/projects/VCU_2/modules",
+      "GET /api/projects/VCU_2", "DELETE /api/projects/VCU?deleteFiles=true"]);          // the copy in K-Stack's own folder was only the way there
+    const file = JSON.parse(written[0]);
+    expect(file).toMatchObject({ Name: "VCU", WorkspacePath: place.workspace, InputFolder: place.input, ConfigFolder: place.config, GenFolder: place.gen, ModuleRefs: [], DevicePackage: "BGA292" });
+    expect(calls[2].body).toEqual({ path: place.kpa });
+    expect(calls[3].body).toEqual({ add: ["Mcu", "Can", "CanIf"] });
+    expect(settled).toEqual([true]);
+    expect(run.project).toMatchObject({ id: "VCU_2", workspace: place.workspace });
+    expect(window.localStorage.getItem("kstack.agent.project.p1")).toBe("VCU_2");
+    expect(run.steps[0]).toMatchObject({ name: "Project", ok: true });
+    expect(run.steps[0].detail).toContain(`in ${place.workspace}. Generated code goes to ${place.gen}.`);
+    // everything after it happens in that project
+    expect(seq.filter((x) => x.includes("/networks") || x.includes("/generate"))).toEqual(["POST /api/projects/VCU_2/networks", "POST /api/projects/VCU_2/generate"]);
+
+    // the next time it is found there and used as it is
+    calls.length = 0;
+    const again = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
+    expect(calls.some((c) => c.url === "/api/projects" && c.method === "POST")).toBe(false);
+    expect(again.steps[0].detail).toBe(`Using VCU in ${place.workspace}.`);
+  });
+
+  it("asks K-Stack for the project folder when creating; an agent that makes the project right there needs no move", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const { place, written, settled } = placeHere();
+    const move = agentThatMoves();
+    fakeFetch((c) => c.url === "/api/projects" && c.method === "POST"
+      ? json({ project: { ...docsProject, id: "VCU", workspace: c.body.workspace, genFolder: c.body.genFolder, file: `${c.body.workspace}\\VCU.kpa` } }, 201) : move(c));
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false, undefined, place);
+    expect(calls[0].body).toMatchObject({ name: "VCU", workspace: place.workspace, genFolder: place.gen });
+    expect(run.project).toMatchObject({ id: "VCU", workspace: place.workspace });
+    expect(written).toEqual([]);
+    expect(settled).toEqual([true]);
+    expect(calls.some((c) => c.url === "/api/projects/open" || c.method === "DELETE" && c.url.includes("deleteFiles"))).toBe(false);
+    expect(run.steps[0].detail).toContain(`in ${place.workspace}. Generated code goes to ${place.gen}.`);
+  });
+
+  it("leaves an earlier K-Stack project in K-Stack's own folder alone and makes the new one in the project folder", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    window.localStorage.setItem("kstack.agent.project.p1", "Old");
+    const { place } = placeHere();
+    const move = agentThatMoves();
+    fakeFetch((c) => c.url === "/api/projects/Old" ? json({ ...docsProject, id: "Old", workspace: "C:\\Users\\N\\Documents\\KStack Projects\\Old" }) : move(c));
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false, undefined, place);
+    expect(run.project?.id).toBe("VCU_2");
+    expect(run.steps[0].detail).toContain("The earlier K-Stack project in C:\\Users\\N\\Documents\\KStack Projects\\Old was left as it is.");
+    expect(calls.some((c) => c.method === "DELETE" && c.url.includes("/Old"))).toBe(false);
+  });
+
+  it("stops when the path K-Stack was given does not lead to the folder the page wrote into", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const { place, settled } = placeHere();
+    fakeFetch(agentThatMoves({ open: () => json({ error: `No project file at ${place.kpa}.` }, 400) }));
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
+    expect(run.project).toBeNull();
+    expect(run.steps).toHaveLength(1);
+    expect(run.steps[0]).toMatchObject({ name: "Project", ok: false });
+    expect(run.steps[0].detail).toContain(`K-Stack did not find the project file at ${place.kpa}.`);
+    expect(settled).toEqual([false]);
+    expect(calls.some((c) => c.method === "DELETE" && c.url === "/api/projects/VCU?deleteFiles=true")).toBe(true);   // nothing is left in K-Stack's own folder
+    expect(calls.some((c) => c.url.includes("/networks"))).toBe(false);
+    expect(window.localStorage.getItem("kstack.agent.project.p1")).toBeNull();
+  });
+
+  it("falls back to K-Stack's own folder, and says so, when K-Stack cannot take the project in the project folder", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const { place, settled } = placeHere();
+    fakeFetch(agentThatMoves({ modules: () => json({ error: "Unknown module 'Flux'." }, 400) }));
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false, undefined, place);
+    expect(run.project?.id).toBe("VCU");                                       // the one in Documents\KStack Projects is used
+    expect(run.steps[0]).toMatchObject({ name: "Project", ok: false });
+    expect(run.steps[0].detail).toContain(`in ${DOCS}, K-Stack's own projects folder: it could not be put into ${place.workspace} (Unknown module 'Flux')`);
+    expect(settled).toEqual([false]);
+    expect(calls.some((c) => c.method === "DELETE" && c.url === "/api/projects/VCU_2")).toBe(true);       // off K-Stack's list, no file deleted
+    expect(calls.some((c) => c.method === "DELETE" && c.url.includes("deleteFiles"))).toBe(false);
+    expect(calls.some((c) => c.url === "/api/projects/VCU/networks")).toBe(true);
+  });
+
+  it("sets CAN FD back to classic CAN when the set-up has no FD channel (K-Stack turns FD on from the chip's ability)", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    const fakeAgent = (c: Call) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: ["Can"], networks: [], workspace: "W", file: "", genFolder: "" } }, 201);
+      if (c.url.includes("/tree?path=Can&")) return json({ path: "Can", shortName: "Can", type: "module", children: [{ path: "Can/CanConfigSet", shortName: "CanConfigSet", type: "CanConfigSet", children: [
+        { path: "Can/CanConfigSet/CanController_0", shortName: "CanController_0", type: "CanController", children: [] },
+        { path: "Can/CanConfigSet/Hoh_Tx0", shortName: "Hoh_Tx0", type: "CanHardwareObject", children: [] },
+        { path: "Can/CanConfigSet/Hoh_Rx0", shortName: "Hoh_Rx0", type: "CanHardwareObject", children: [] }] }] });
+      if (c.url.includes("/container?path=")) return json({ parameters: c.url.includes("CanController_0")
+        ? [{ name: "FDBaudRateSupported", value: "True" }, { name: "CanControllerBaudRate", value: "500" }]
+        : c.url.includes("Hoh_Tx0") ? [{ name: "IsFD", value: true }, { name: "IsBRS", value: "true", readOnly: "follows IsFD" }] : [{ name: "IsFD", value: "False" }] });
+      if (c.url.endsWith("/parameter")) return json({ ok: true });
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [] });
+    };
+    plan = { ...plan, canFd: [] } as typeof plan;
+    fakeFetch(fakeAgent);
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(calls.filter((c) => c.url.endsWith("/parameter")).map((c) => c.body)).toEqual([
+      { path: "Can/CanConfigSet/CanController_0", name: "FDBaudRateSupported", value: false },
+      { path: "Can/CanConfigSet/Hoh_Tx0", name: "IsFD", value: false }]);              // only what was on, and not what K-Stack locks
+    expect(run.steps.find((s) => s.name === "Classic CAN")!.detail).toContain("2 CAN FD setting(s) K-Stack had switched on were set to classic CAN (FDBaudRateSupported, IsFD)");
+
+    // a set-up that does have a CAN FD channel is left as K-Stack made it
+    calls.length = 0; window.localStorage.removeItem("kstack.agent.project.p1");
+    plan = { ...plan, canFd: ["CAN1"] } as typeof plan;
+    const fd = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(calls.some((c) => c.url.endsWith("/parameter"))).toBe(false);
+    expect(fd.steps.find((s) => s.name === "Classic CAN")!.detail).toContain("the set-up has CAN1 as CAN FD");
+  });
+
+  it("reads every parameter back and compares it with the requirements: corrects what K-Stack takes, lists the rest", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    plan = { modules: ["Port"], operations: [{ op: "set", path: "Port/P1", name: "PortPinDirection", value: "PORT_PIN_OUT" }, { op: "set", path: "Port/P2", name: "Nope", value: "1" }], truncated: false, linNad: "" };
+    expected = { networks: [{ kind: "can", channel: "CAN0", file: "Body.dbc", node: "VCU", fd: false, bitrate: 500000, notes: [], messages: [
+      { id: 0x300, extended: false, name: "VCU_Clu1", dlc: 8, tx: true, cycleMs: 100, sendType: "Cyclic", signals: [{ name: "Spd", start: 0, size: 8, little: true, signed: false }, { name: "Gone", start: 8, size: 4, little: true, signed: false }] },
+      { id: 0x400, extended: false, name: "CLU_Req", dlc: 8, tx: false, cycleMs: null, sendType: "", signals: [] },
+      { id: 0x555, extended: false, name: "Missing", dlc: 8, tx: false, cycleMs: null, sendType: "", signals: [] }] }] };
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const values: Record<string, Record<string, string>> = {
+      "Can/S/CanController_CAN0": { FDBaudRateSupported: "False" },
+      "Can/S/CanController_CAN0/B": { CanControllerBaudRate: "250" },                                     // differs: corrected
+      "CanIf/I/CanIfTxPduCfg_VCU_Clu1_0x300": { CanIfTxPduCanId: "0x300", CanIfTxPduCanIdType: "STANDARD_CAN", CanIfTxPduDataLength: "8" },
+      "CanIf/I/CanIfRxPduCfg_CLU_Req_0x400": { CanIfRxPduCanId: "0x400", CanIfRxPduCanIdType: "STANDARD_CAN", CanIfRxPduDataLength: "4" },   // differs: K-Stack refuses
+      "Com/C/ComSignal_CAN0_VCU_Clu1_Spd_0x300": { ComBitPosition: "0", ComBitSize: "8", ComSignalEndianness: "LITTLE_ENDIAN", ComSignalType: "uint8" },
+      "Com/C/ComIPdu_CAN0_VCU_Clu1_0x300/T/ComTxModeTrue": { ComTxModeTimePeriod: "0.01" },               // differs: corrected
+      "Port/P1": { PortPinDirection: "PORT_PIN_IN" },                                                     // sent as OUT, K-Stack has IN
+    };
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.endsWith("/batch")) return json({ results: [{ index: 0, ok: true }, { index: 1, ok: false, message: "no parameter Nope" }] });
+      if (c.url.includes("/tree?path=CanIf&")) return json(node("CanIf", "module", [node("CanIf/I/CanIfTxPduCfg_VCU_Clu1_0x300", "CanIfTxPduCfg"), node("CanIf/I/CanIfRxPduCfg_CLU_Req_0x400", "CanIfRxPduCfg")]));
+      if (c.url.includes("/tree?path=Can&")) return json(node("Can", "module", [node("Can/S/CanController_CAN0", "CanController", [node("Can/S/CanController_CAN0/B", "CanControllerBaudrateConfig")])]));
+      if (c.url.includes("/tree?path=Com&")) return json(node("Com", "module", [node("Com/C/ComSignal_CAN0_VCU_Clu1_Spd_0x300", "ComSignal"),
+        node("Com/C/ComIPdu_CAN0_VCU_Clu1_0x300", "ComIPdu", [node("Com/C/ComIPdu_CAN0_VCU_Clu1_0x300/T/ComTxModeTrue", "ComTxModeTrue")])]));
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.includes("/container?path=")) {
+        const path = decodeURIComponent(c.url.split("path=")[1]);
+        return json({ parameters: Object.entries(values[path] ?? {}).map(([name, value]) => ({ name, value })) });
+      }
+      if (c.url.endsWith("/parameter")) {
+        if (c.body.name === "CanIfRxPduDataLength") return json({ ok: false, message: "read-only here" });
+        values[c.body.path][c.body.name] = String(c.body.value);
+        return json({ ok: true });
+      }
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    const f = run.verification!.findings.map((x) => `${x.severity} ${x.module} ${x.item} ${x.parameter} ${x.expected}<-${x.actual}`);
+    expect(f).toEqual([
+      "error CanIf CAN0 CLU_Req (0x400) CanIfRxPduDataLength 8<-4",                          // K-Stack refused the correction
+      "error CanIf CAN0 Missing (0x555) receive PDU received by VCU, 8 bytes<-not configured",
+      "error Com CAN0 VCU_Clu1.Gone signal bit 8, 4 bit<-not configured",
+      "error Port P2 Nope 1<-not set",
+      "warning Port P1 PortPinDirection PORT_PIN_OUT<-PORT_PIN_IN",
+      "fixed Can CAN0 (B) CanControllerBaudRate 500<-250",
+      "fixed Com CAN0 VCU_Clu1 (0x300) ComTxModeTimePeriod 0.1<-0.01",
+    ]);
+    expect(values["Can/S/CanController_CAN0/B"].CanControllerBaudRate).toBe("500");
+    expect(run.steps.find((s) => s.name === "Verify")).toMatchObject({ ok: false });
+    expect(run.steps.find((s) => s.name === "Verify")!.detail).toContain("2 corrected, 4 could not be corrected, 1 to check");
   });
 
   it("tells the page every stage: what is done, what runs right now and what is still to come", async () => {
@@ -83,8 +309,8 @@ describe("K-Stack on this PC", () => {
     const seen: { current: string; percent: number; note: string }[] = [];
     const run = await buildInKStack(new KStackAgent(), ws, (r) => { if (r.progress) seen.push({ current: r.progress.current, percent: r.progress.percent, note: r.progress.note }); });
     expect(run.progress!.stages.map((s) => [s.name, s.state])).toEqual([["Project", "done"], ["Pins and peripherals", "done"], ["Network CAN0", "done"],
-      ["Diagnostics", "done"], ["Validate", "done"], ["Generate", "done"]]);
-    expect([...new Set(seen.map((s) => s.current).filter(Boolean))]).toEqual(["Project", "Pins and peripherals", "Network CAN0", "Diagnostics", "Validate", "Generate"]);
+      ["Diagnostics", "done"], ["Classic CAN", "done"], ["Verify", "done"], ["Validate", "done"], ["Generate", "done"]]);
+    expect([...new Set(seen.map((s) => s.current).filter(Boolean))]).toEqual(["Project", "Pins and peripherals", "Network CAN0", "Diagnostics", "Verify", "Validate", "Generate"]);
     expect(seen.some((s) => /Sending settings 1 to 1 of 1 \(Port\)/.test(s.note))).toBe(true);
     expect(seen.some((s) => /K-Stack imports Body\.dbc for node VCU/.test(s.note))).toBe(true);
     const pct = seen.map((s) => s.percent);
@@ -198,6 +424,80 @@ describe("K-Stack on this PC", () => {
     expect(made.modules).toEqual(["Can", "CanIf"]);
     expect(done).toHaveTextContent("Not configured by K-Stack: it has no data for package LFBGA292. Left out: Mcu, Port.");
     expect(calls.some((c) => c.url.endsWith("/batch"))).toBe(false);
+  });
+
+  it("on the hosted site, works in the project folder on this PC and asks once for the full path of a folder chosen with Browse", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    // the folder chosen with Browse: the browser tells only its name, and lets the page write into it
+    const files: Record<string, string> = {};
+    const dir = (path: string): unknown => ({
+      name: path.split("/").pop(), queryPermission: async () => "granted",
+      getDirectoryHandle: async (n: string) => dir(`${path}/${n}`),
+      getFileHandle: async (n: string) => ({ createWritable: async () => ({ write: async (d: Blob | string) => { files[`${path}/${n}`] = typeof d === "string" ? d : await d.text(); }, close: async () => undefined }) }),
+    });
+    let asked = 0;
+    vi.stubGlobal("showDirectoryPicker", vi.fn(async () => { asked += 1; return dir("VCU"); }));
+    const hosted = { ...ws, hosted: true, clientRoot: "VCU\\Proj", modules: ["Mcu", "Can", "CanIf"] } as unknown as ProjectWorkspace;
+    const roots: string[] = [], flags: boolean[] = [], kept: string[] = [];
+    studio = (url, init) => {
+      if (url.endsWith("/workspace/kstack-place")) {
+        const root = JSON.parse(String(init.body)).root as string;
+        roots.push(root);
+        if (!root) return json({ possible: false, reason: "path", folder: "VCU" });
+        return json({ possible: true, clientRoot: HERE, kpa: `${HERE}\\02_KStack\\Proj.kpa`, workspace: `${HERE}\\02_KStack`, input: `${HERE}\\02_KStack\\Input`,
+          config: `${HERE}\\02_KStack\\Config`, gen: `${HERE}\\03_Workspace\\Proj\\src\\bsw`,
+          rel: { kpa: "02_KStack/Proj.kpa", workspace: "02_KStack", input: "02_KStack/Input", config: "02_KStack/Config", gen: "03_Workspace/Proj/src/bsw" } });
+      }
+      if (url.endsWith("/workspace/kstack-on-pc")) {
+        const b = JSON.parse(String(init.body)) as { owned: boolean; root: string };
+        flags.push(b.owned); kept.push(b.root);
+        return json({ ...hosted, clientRoot: HERE, kstackOnPc: b.owned });
+      }
+      return undefined;
+    };
+    const move = agentThatMoves();
+    fakeFetch((c) => c.url === "/api/hello" ? json({ product: "KStack", version: "2.0.50.0", api: 1, paired: true, licensed: true })
+      : c.url === "/api/devices" ? json({ error: "not in this agent" }, 404) : move(c));
+    const changed: ProjectWorkspace[] = [];
+    render(<KStackAgentPanel workspace={hosted} onWorkspace={(w) => changed.push(w)} />);
+    const panel = screen.getByRole("region", { name: "K-Stack on this PC" });
+    await userEvent.click(within(panel).getByRole("button", { name: "Connect to K-Stack on this PC" }));
+    const where = await within(panel).findByRole("group", { name: "Where K-Stack keeps the project" });
+    expect(within(where).getByRole("radio", { name: /In this project's folder on this PC/ })).toBeChecked();
+    const go = within(panel).getByRole("button", { name: "Create, configure and generate in K-Stack" });
+    expect(go).toBeDisabled();                                                 // K-Stack needs the full path first
+    await userEvent.type(within(where).getByLabelText("Full path of the folder on this PC"), "D:\\00_AI_Studio\\Project\\VCU");
+    expect(within(where).getByText(`${HERE}\\02_KStack`)).toBeInTheDocument();
+    await userEvent.click(go);
+    const done = await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
+    expect(asked).toBe(1);                                                      // the folder window, once
+    expect(roots).toEqual(["D:\\00_AI_Studio\\Project\\VCU"]);
+    expect(JSON.parse(files["VCU/Proj/02_KStack/Proj.kpa"])).toMatchObject({ WorkspacePath: `${HERE}\\02_KStack`, ModuleRefs: [] });
+    expect(calls.find((c) => c.url === "/api/projects/open")!.body).toEqual({ path: `${HERE}\\02_KStack\\Proj.kpa` });
+    expect(flags).toEqual([true]);
+    expect(kept).toEqual(["D:\\00_AI_Studio\\Project\\VCU"]);                       // K-Stack found the project by this path: it is kept
+    expect(changed[0]).toMatchObject({ kstackOnPc: true, clientRoot: HERE });
+    expect(done).toHaveTextContent(`in ${HERE}\\02_KStack. Generated code goes to ${HERE}\\03_Workspace\\Proj\\src\\bsw.`);
+  });
+
+  it("can still keep the project in K-Stack's own projects folder on the hosted site", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    vi.stubGlobal("showDirectoryPicker", vi.fn(async () => { throw new Error("not asked"); }));
+    const hosted = { ...ws, hosted: true, clientRoot: "D:\\ECU\\Proj" } as unknown as ProjectWorkspace;
+    const move = agentThatMoves();
+    fakeFetch((c) => c.url === "/api/hello" ? json({ product: "KStack", version: "2.0", api: 1, paired: true, licensed: true })
+      : c.url === "/api/devices" ? json({ error: "no" }, 404) : move(c));
+    render(<KStackAgentPanel workspace={hosted} />);
+    const panel = screen.getByRole("region", { name: "K-Stack on this PC" });
+    await userEvent.click(within(panel).getByRole("button", { name: "Connect to K-Stack on this PC" }));
+    const where = await within(panel).findByRole("group", { name: "Where K-Stack keeps the project" });
+    expect(within(where).getByText("D:\\ECU\\Proj\\02_KStack")).toBeInTheDocument();           // typed in full on the first step: nothing to ask
+    expect(within(where).queryByLabelText("Full path of the folder on this PC")).toBeNull();
+    await userEvent.click(within(where).getByRole("radio", { name: /In K-Stack's own projects folder/ }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Create, configure and generate in K-Stack" }));
+    const done = await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
+    expect(done).toHaveTextContent(`in ${DOCS}.`);
+    expect(calls.some((c) => c.url === "/api/projects/open")).toBe(false);
   });
 
   it("explains what to check when K-Stack is not found", async () => {

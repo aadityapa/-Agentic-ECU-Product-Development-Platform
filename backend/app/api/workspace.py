@@ -264,7 +264,43 @@ def agent_ops(project_id: str, svc: WorkspaceService = Depends(get_service)):
                 nad = str(int(m.group(1), 0)) if m else nad
             except OSError:
                 pass
-    return {**out, "linNad": nad}
+    # which CAN channels the hardware set-up has as CAN FD: K-Stack turns FD on from the device's ability,
+    # so the page sets the others back to classic CAN
+    sel = svc.selections.get(project_id)
+    fd = [f"CAN{i}" for i, c in enumerate(sel.hardware.canChannels if sel else []) if c.canFd]
+    return {**out, "linNad": nad, "canFd": fd}
+
+
+@router.get("/projects/{project_id}/workspace/agent-expect")
+def agent_expect(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """What the project's network files ask of the K-Stack configuration (bit rates, messages, signals,
+    LIN frames), for the page to check K-Stack's configuration against after the import."""
+    from pathlib import Path
+
+    from app.generate import kstack_expect, kstack_inputs_fix
+
+    ws = svc.get(project_id)
+    if not ws:
+        raise HTTPException(404, "The project has no K-Stack setup yet.")
+    sel = svc.selections.get(project_id)
+    fd = {f"CAN{i}": bool(c.canFd) for i, c in enumerate(sel.hardware.canChannels if sel else [])}
+    dbcs = sorted((d for d in ws.dbcFiles if d.kind == "dbc"), key=lambda d: (d.channel, d.name))
+    networks = []
+    try:                                   # as K-Stack read them: message names made unique across channels
+        texts, _ = kstack_inputs_fix.unique_messages([(d.channel, Path(d.path).read_bytes().decode("latin-1")) for d in dbcs])
+    except OSError:
+        texts = []
+    for d, text in zip(dbcs, texts):
+        networks.append({"kind": "can", "channel": d.channel, "file": d.name, "node": d.node, "fd": fd.get(d.channel, False),
+                         **kstack_expect.dbc(text, d.node)})
+    for d in ws.dbcFiles:
+        if d.kind == "ldf":
+            try:
+                networks.append({"kind": "lin", "channel": d.channel, "file": d.name, "node": d.node,
+                                 **kstack_expect.ldf(Path(d.path).read_text(encoding="latin-1"), d.node)})
+            except OSError:
+                pass
+    return {"networks": networks}
 
 
 @router.get("/projects/{project_id}/workspace/dbc/{name}/content")
@@ -311,6 +347,27 @@ def open_tool(project_id: str, body: OpenToolRequest, request: Request,
     if is_remote(request) and out.ok:
         out.message = (out.message + " It opened on the computer that runs the app, not on this one.").strip()
     return out
+
+
+class KStackPlaceBody(BaseModel):
+    root: str = ""
+
+
+class KStackOnPcBody(BaseModel):
+    owned: bool = True
+    root: str = ""                       # the full path K-Stack found the project by
+
+
+@router.post("/projects/{project_id}/workspace/kstack-place")
+def kstack_place(project_id: str, body: KStackPlaceBody, svc: WorkspaceService = Depends(get_service)):
+    """Where K-Stack on the engineer's PC keeps the project inside the project's own folder."""
+    return _run(lambda: svc.kstack_place(project_id, body.root))
+
+
+@router.post("/projects/{project_id}/workspace/kstack-on-pc", response_model=ProjectWorkspace)
+def kstack_on_pc(project_id: str, body: KStackOnPcBody, svc: WorkspaceService = Depends(get_service)):
+    """K-Stack on the engineer's PC works in the project folder (or not any more)."""
+    return _run(lambda: svc.set_kstack_on_pc(project_id, body.owned, body.root))
 
 
 @router.get("/projects/{project_id}/workspace/files")

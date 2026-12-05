@@ -5,6 +5,7 @@
 // shows too. It runs K-Stack's own engine without the K-Stack window, with this PC's licence.
 // So the same page works from the team server and from a local installation, and K-Stack is
 // always the one of the PC in front of the engineer.
+import { verifyAgainstRequirements, type SentValue, type Verification } from "./kstackVerify";
 import type { DbcFile, ProjectWorkspace } from "./workspaceClient";
 
 const TOKEN = "kstack.agent.token";
@@ -19,6 +20,76 @@ export interface AgentDevice { vendor: string; family: string; part: string; pac
 export interface DeviceChoice { vendor?: string; family?: string; part: string; package: string; noMcal?: boolean }
 /** Modules that need K-Stack's data of the device and package (pins, clocks, peripherals). */
 export const MCAL_HARDWARE = ["Mcu", "Port", "Dio", "Adc", "Pwm", "Icu", "Ocu", "Gpt", "Spi", "I2c", "Uart", "Wdg", "Fls", "Fee", "Eep", "Dma", "Hsm"];
+
+/**
+ * The project's own folder on this PC as the place of the K-Stack project. K-Stack's agent makes a
+ * new project only in its own projects folder (Documents\KStack Projects); it does open a project
+ * file that lies anywhere. So the page puts the new project's file into the project folder and
+ * K-Stack opens it there: from then on K-Stack keeps everything in that folder.
+ */
+export interface KStackPlace {
+  /** Full Windows paths, as K-Stack needs them. */
+  kpa: string; workspace: string; input: string; config: string; gen: string;
+  /** Writes the project file to `kpa` and makes the Input and Config folders. */
+  write(kpaText: string): Promise<void>;
+  /** K-Stack works there now (true); or it did not work out and the folder is given back (false). */
+  settled(ok: boolean): Promise<void>;
+}
+
+/** The same folder or file, however Windows spells it. */
+export const samePath = (a: string, b: string): boolean => {
+  const n = (s: string) => (s ?? "").replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  return !!a && n(a) === n(b);
+};
+
+/**
+ * A project file K-Stack made in its own folder, for another place: every path into the old
+ * folder points into the new one, and the generated code goes to `gen`. The modules' configuration
+ * lies in files next to the project file, which the agent does not hand out; so the project starts
+ * without them and K-Stack adds them again (with the device applied) once it has opened it.
+ */
+export function relocateKpa(kpa: unknown, from: string, to: Pick<KStackPlace, "workspace" | "input" | "config" | "gen">): Record<string, unknown> {
+  const old = (from ?? "").replace(/[\\/]+$/, "");
+  const low = old.toLowerCase();
+  const move = (v: unknown): unknown => {
+    if (typeof v === "string")
+      return low && v.toLowerCase().startsWith(low) && (v.length === old.length || v[old.length] === "\\" || v[old.length] === "/")
+        ? to.workspace + v.slice(old.length) : v;
+    if (Array.isArray(v)) return v.map(move);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as object).map(([key, x]) => [key, move(x)]));
+    return v;
+  };
+  const out = move(kpa) as Record<string, unknown>;
+  const set = (key: string, value: string) => { if (key in out) out[key] = value; };
+  set("WorkspacePath", to.workspace); set("InputFolder", to.input); set("ConfigFolder", to.config); set("GenFolder", to.gen);
+  if (Array.isArray(out.ModuleRefs)) out.ModuleRefs = [];
+  return out;
+}
+
+/** The new project K-Stack made in its own folder, put into the project's folder: K-Stack opens it there and adds its modules. */
+async function moveInto(k: KStackAgent, made: AgentProject, place: KStackPlace, say: (note: string, fraction: number) => void): Promise<AgentProject> {
+  say("Reading the new project's file from K-Stack.", 0.45);
+  let file = await k.get<unknown>(`/api/projects/${made.id}/download`);
+  if (file instanceof Blob) { try { file = JSON.parse((await file.text()).replace(/^\uFEFF/, "")); } catch { file = null; } }
+  if (!file || typeof file !== "object") throw new Error("K-Stack did not hand out the project file.");
+  say(`Writing the project file to ${place.kpa}.`, 0.55);
+  await place.write(JSON.stringify(relocateKpa(file, made.workspace, place), null, 2));
+  say(`K-Stack opens the project in ${place.workspace}.`, 0.65);
+  let here = await k.post<AgentProject>("/api/projects/open", { path: place.kpa });
+  try {
+    if (!samePath(here.workspace, place.workspace)) throw new Error(`K-Stack opened the project file but keeps the project in ${here.workspace}`);
+    const missing = made.modules.filter((m) => !(here.modules ?? []).some((x) => x.toLowerCase() === m.toLowerCase()));
+    if (missing.length) {
+      say(`K-Stack adds the ${missing.length} modules there and applies the device.`, 0.75);
+      await k.post(`/api/projects/${here.id}/modules`, { add: missing });
+      here = await k.get<AgentProject>(`/api/projects/${here.id}`);
+    }
+  } catch (e) {
+    await k.del(`/api/projects/${here.id}`).catch(() => undefined);      // off K-Stack's list again; no file is deleted
+    throw e;
+  }
+  return here;
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** The parts of K-Stack's device packs that are this device: the same part number, or the one it starts with. */
@@ -101,7 +172,7 @@ export interface AgentStep { name: string; ok: boolean; detail: string }
 /** One stage of the work in K-Stack, for the progress display: what it is, where it stands, what is happening right now. */
 export interface AgentStage { name: string; what: string; state: "wait" | "now" | "done" | "failed"; note: string }
 export interface AgentProgress { stages: AgentStage[]; percent: number; current: string; note: string }
-export interface AgentRun { project: AgentProject | null; steps: AgentStep[]; validation: AgentValidation | null; generated: AgentGenerate | null; progress?: AgentProgress }
+export interface AgentRun { project: AgentProject | null; steps: AgentStep[]; validation: AgentValidation | null; generated: AgentGenerate | null; progress?: AgentProgress; verification?: Verification | null }
 
 /** The file of the project as K-Stack shall read it, from AI Studio. */
 async function fileOf(projectId: string, d: DbcFile): Promise<{ fileName: string; contentBase64: string }> {
@@ -117,12 +188,40 @@ interface TreeNode { path: string; shortName: string; type?: string; children?: 
 const BATCH = 150;
 
 /** The pins and peripheral settings AI Studio worked out, replayed in K-Stack: K-Stack checks every value itself. */
+interface ParamView { name: string; value?: unknown; readOnly?: unknown }
+/**
+ * Classic CAN where the set-up asks for classic CAN. K-Stack's Apply Device turns CAN FD on when the
+ * chip can do it (TC4x MCAN can), whatever the databases say. Every CAN controller and hardware
+ * object that K-Stack has as FD is set back; K-Stack checks each value as its own field does.
+ */
+async function classicCan(k: KStackAgent, id: string, onPart?: (note: string) => void): Promise<{ changed: string[]; refused: string[] }> {
+  const changed: string[] = [], refused: string[] = [];
+  const tree = await k.get<TreeNode[] | TreeNode>(`/api/projects/${id}/tree?path=Can&depth=0`);
+  const nodes: TreeNode[] = [];
+  const walk = (n: TreeNode) => { if (/^Can(Controller|HardwareObject)$/i.test(n.type ?? "")) nodes.push(n); (n.children ?? []).forEach(walk); };
+  (Array.isArray(tree) ? tree : [tree]).forEach(walk);
+  const isOn = (v: unknown) => String(v).toLowerCase() === "true";
+  for (const [i, n] of nodes.slice(0, 400).entries()) {
+    if (i % 20 === 0) onPart?.(`Checking ${i + 1} of ${nodes.length} CAN controllers and hardware objects for CAN FD.`);
+    let params: ParamView[] = [];
+    try { params = (await k.get<{ parameters?: ParamView[] }>(`/api/projects/${id}/container?path=${encodeURIComponent(n.path)}`)).parameters ?? []; } catch { continue; }
+    for (const p of params.filter((x) => /^(FDBaudRateSupported|IsFD|IsBRS|CanControllerTxBitRateSwitch)$/i.test(x.name) && isOn(x.value) && !x.readOnly)) {
+      try {
+        const out = await k.put<{ ok: boolean; message?: string }>(`/api/projects/${id}/parameter`, { path: n.path, name: p.name, value: false });
+        if (out.ok === false) refused.push(`${n.path} / ${p.name}: ${out.message ?? "refused"}`); else changed.push(`${n.shortName}.${p.name}`);
+      } catch (e) { refused.push(`${n.path} / ${p.name}: ${e instanceof Error ? e.message : String(e)}`); }
+    }
+  }
+  return { changed, refused };
+}
+
 async function sendHardware(k: KStackAgent, id: string, projectId: string,
-  onPart?: (fraction: number, note: string) => void): Promise<{ detail: string; ok: boolean; linNad: string }> {
+  onPart?: (fraction: number, note: string) => void): Promise<{ detail: string; ok: boolean; linNad: string; canFd: string[] | null; sent: SentValue[] }> {
   const r = await fetch(`/api/projects/${projectId}/workspace/agent-ops`);
   if (!r.ok) throw new Error(`The pin and peripheral setup could not be read from the project (${r.status}).`);
-  const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string };
+  const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string; canFd?: string[] };
   let set = 0, refused: string[] = [];
+  const sent: SentValue[] = [];
   onPart?.(0.05, `${plan.operations.length} settings for ${plan.modules.join(", ") || "no module"} read from AI Studio.`);
   for (let i = 0; i < plan.operations.length; i += BATCH) {
     const part = plan.operations.slice(i, i + BATCH);
@@ -133,13 +232,14 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
     for (const res of out.results ?? []) {
       const op = part[res.index];
       if (!op || op.op === "insert") continue;            // K-Stack refuses an insert of what its own project already has
+      if (op.op === "set" && op.path && op.name) sent.push({ path: op.path, name: op.name, value: String(op.value ?? ""), refused: res.ok ? undefined : (res.message ?? "refused") });
       if (res.ok) set += 1;
       else if (refused.length < 200) refused.push(`${op.path} / ${op.name}: ${res.message ?? "refused"}`);
     }
   }
   const detail = plan.operations.length === 0 ? "Nothing to send: the project has no pin or peripheral setup yet."
     : `${plan.modules.join(", ")}: ${set} value(s) set${refused.length ? `, ${refused.length} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.`;
-  return { detail, ok: refused.length === 0, linNad: plan.linNad };
+  return { detail, ok: refused.length === 0, linNad: plan.linNad, canFd: plan.canFd ?? null, sent };
 }
 
 /** What K-Stack's import leaves open and can be completed without a choice: names that repeat, an address the
@@ -190,16 +290,20 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
  * network with its database and node, the diagnostic description; then validate and generate.
  * `tell` is called after every step, so the page shows the progress.
  */
-export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: (run: AgentRun) => void, generate = true, device?: DeviceChoice): Promise<AgentRun> {
+export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: (run: AgentRun) => void, generate = true, device?: DeviceChoice,
+  place?: KStackPlace): Promise<AgentRun> {
   const run: AgentRun = { project: null, steps: [], validation: null, generated: null };
   // every stage is known before the work starts, so the page can show what is done, what runs and what comes
   const netFiles = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));
   const diagFiles = ws.dbcFiles.filter((x) => x.kind === "cdd");
   const stages: AgentStage[] = [
-    { name: "Project", what: "Create the K-Stack project for the device and package, with the BSW modules", state: "wait", note: "" },
+    { name: "Project", what: place ? `Create the K-Stack project in ${place.workspace}, for the device and package, with the BSW modules`
+      : "Create the K-Stack project for the device and package, with the BSW modules, in K-Stack's own projects folder", state: "wait", note: "" },
     { name: "Pins and peripherals", what: device?.noMcal ? "Left out: no device data for this package" : "Send the pin and peripheral settings; K-Stack checks every value", state: "wait", note: "" },
     ...netFiles.map((d) => ({ name: `Network ${d.channel}`, what: `Import ${d.name}${d.node ? ` as node ${d.node}` : ""}: messages, signals, PDUs`, state: "wait" as const, note: "" })),
     ...diagFiles.map((d) => ({ name: "Diagnostics", what: `Import the diagnostic description ${d.name}`, state: "wait" as const, note: "" })),
+    ...(netFiles.some((d) => d.kind === "dbc") ? [{ name: "Classic CAN", what: "Set CAN FD back to classic CAN where the set-up does not ask for FD (K-Stack turns it on when the chip can do FD)", state: "wait" as const, note: "" }] : []),
+    { name: "Verify", what: "Read every parameter back from K-Stack and compare it with the requirements (databases, LIN description, pin set-up); correct what differs", state: "wait", note: "" },
     { name: "Validate", what: "Check the whole configuration, complete what needs no decision, check again", state: "wait", note: "" },
     ...(generate ? [{ name: "Generate", what: "Generate the code of every module", state: "wait" as const, note: "" }] : []),
   ];
@@ -229,12 +333,19 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   // 1. the project: the one made before for this AI Studio project, or a new one
   const known = store()?.getItem(KEY(ws.projectId));
   doing("Project", known ? "Asking K-Stack for the project made earlier." : "Asking K-Stack to create the project.");
+  let elsewhere = "";                                       // an earlier K-Stack project of this set-up, in another folder
   if (known) {
     try {
       const old = await k.get<AgentProject>(`/api/projects/${known}`);
       // another device or package was chosen since: that needs a new K-Stack project
       const same = !device || (device.noMcal ? !old.part : norm(old.part) === norm(device.part) && (!old.package || norm(old.package) === norm(device.package)));
-      if (same) { run.project = old; step("Project", true, `Using ${old.name} in ${old.workspace}.`); }
+      // ...and so does a project that is not in the project's own folder, when that is where it shall be
+      const there = !place || samePath(old.workspace, place.workspace);
+      if (same && there) {
+        run.project = old;
+        if (place) await place.settled(true).catch(() => undefined);
+        step("Project", true, `Using ${old.name} in ${old.workspace}.`);
+      } else if (!there) elsewhere = old.workspace;
     }
     catch { store()?.removeItem(KEY(ws.projectId)); }
   }
@@ -242,26 +353,57 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     doing("Project", device?.noMcal ? "Creating the project without a device." : `Creating the project for ${device?.part ?? ws.device.part}${(device?.package ?? ws.device.package) ? `, package ${device?.package ?? ws.device.package}` : ""}: K-Stack applies the device and adds ${ws.modules.length} modules.`, 0.3);
     try {
       const ecuNode = ws.dbcFiles.find((d) => d.node)?.node || undefined;
+      // `workspace` and `genFolder` say where the project shall be. The agent of K-Stack 2.0.50 does not
+      // read them and makes the project in its own folder; one that does needs no move afterwards.
+      const at = place ? { workspace: place.workspace, genFolder: place.gen } : {};
       const made = await k.post<{ project: AgentProject }>("/api/projects", device?.noMcal ? {
         // no device applied: K-Stack has no data for this package, the MCAL is configured by hand
-        name: ws.projectName, modules: ws.modules.filter((m) => !MCAL_HARDWARE.includes(m)), ecuNode,
+        name: ws.projectName, modules: ws.modules.filter((m) => !MCAL_HARDWARE.includes(m)), ecuNode, ...at,
         description: `Created from Karnex AI Studio. Device ${device.part}, package ${device.package}: not in K-Stack's device data, MCAL to be configured by hand.`,
       } : {
         name: ws.projectName, part: device?.part ?? ws.device.part, vendor: device?.vendor ?? ws.device.vendor, family: device?.family ?? ws.device.family,
         package: (device ? device.package : ws.device.package) || undefined,
-        modules: ws.modules, ecuNode, description: "Created from Karnex AI Studio",
+        modules: ws.modules, ecuNode, description: "Created from Karnex AI Studio", ...at,
       });
-      run.project = made.project;
-      store()?.setItem(KEY(ws.projectId), made.project.id);
-      step("Project", true, device?.noMcal
-        ? `Created ${made.project.name} without a device (package ${device.package} is not in K-Stack's device data), with ${made.project.modules.length} modules, in ${made.project.workspace}.`
-        : `Created ${made.project.name} for ${made.project.part}${made.project.package ? ` (${made.project.package})` : ""} with ${made.project.modules.length} modules, in ${made.project.workspace}.`);
+      let project = made.project;
+      let notThere = "";                                    // why the project is not in the project's own folder
+      if (place && samePath(made.project.workspace, place.workspace)) {
+        await place.settled(true).catch(() => undefined);   // made right there
+      } else if (place) {
+        try {
+          project = await moveInto(k, made.project, place, (note, f) => doing("Project", note, f));
+          // the copy in K-Stack's own folder was only the way there
+          await k.del(`/api/projects/${made.project.id}?deleteFiles=true`).catch(() => undefined);
+          await place.settled(true).catch(() => undefined);
+        } catch (e) {
+          await place.settled(false).catch(() => undefined);
+          notThere = e instanceof Error ? e.message : String(e);
+          if (/^No project file at/i.test(notThere)) {
+            // the path K-Stack was given does not lead to the folder the page wrote into: the engineer corrects it
+            await k.del(`/api/projects/${made.project.id}?deleteFiles=true`).catch(() => undefined);
+            fail("Project", `K-Stack did not find the project file at ${place.kpa}. This path does not lead to the folder the project was written into. `
+              + "Correct the full path of the folder, or choose the folder again, and start again. K-Stack's own projects folder can be chosen instead.");
+            stop();
+            return run;
+          }
+        }
+      }
+      run.project = project;
+      store()?.setItem(KEY(ws.projectId), project.id);
+      const what = device?.noMcal
+        ? `${project.name} without a device (package ${device.package} is not in K-Stack's device data), with ${project.modules.length} modules`
+        : `${project.name} for ${project.part}${project.package ? ` (${project.package})` : ""} with ${project.modules.length} modules`;
+      if (notThere) step("Project", false, `Created ${what}, in ${project.workspace}, K-Stack's own projects folder: it could not be put into ${place?.workspace} (${notThere.replace(/\.$/, "")}).`);
+      else step("Project", true, `Created ${what}, in ${project.workspace}.${place && project.genFolder ? ` Generated code goes to ${project.genFolder}.` : ""}`
+        + (elsewhere && place ? ` The earlier K-Stack project in ${elsewhere} was left as it is.` : ""));
     } catch (e) { fail("Project", e); stop(); return run; }
   }
   const id = run.project.id;
 
   // 2. the pins and the peripheral settings from the hardware setup
   let linNad = "";
+  let sent: SentValue[] = [];                               // what was sent for pins and peripherals, with K-Stack's answer
+  let canFd: string[] | null = null;                        // the channels the set-up has as CAN FD; null: not known
   if (device?.noMcal) {
     const left = ws.modules.filter((m) => MCAL_HARDWARE.includes(m));
     step("Pins and peripherals", true, `Not configured by K-Stack: it has no data for package ${device.package}. Left out: ${left.join(", ") || "no MCAL module"}. Configure the MCAL with the vendor's tool.`);
@@ -270,6 +412,8 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     try {
       const hw = await sendHardware(k, id, ws.projectId, (f, note) => doing("Pins and peripherals", note, f));
       linNad = hw.linNad;
+      sent = hw.sent;
+      canFd = hw.canFd;
       step("Pins and peripherals", hw.ok, hw.detail);
     } catch (e) { fail("Pins and peripherals", e); }
   }
@@ -295,6 +439,31 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
       step("Diagnostics", true, `${d.name} imported.`);
     } catch (e) { fail("Diagnostics", e); }
   }
+  // 4b. CAN FD only where the set-up asks for it
+  if (stages.some((s) => s.name === "Classic CAN")) {
+    if (canFd === null) {
+      try { canFd = ((await (await fetch(`/api/projects/${ws.projectId}/workspace/agent-ops`)).json()) as { canFd?: string[] }).canFd ?? null; } catch { canFd = null; }
+    }
+    if (canFd === null) step("Classic CAN", true, "Left as K-Stack made it: the set-up's CAN FD choice could not be read.");
+    else if (canFd.length) step("Classic CAN", true, `Left as K-Stack made it: the set-up has ${canFd.join(", ")} as CAN FD, and K-Stack's controllers cannot be told apart from here. Check the other channels in K-Stack.`);
+    else {
+      doing("Classic CAN", "Reading K-Stack's CAN controllers and hardware objects.", 0.1);
+      try {
+        const out = await classicCan(k, id, (note) => doing("Classic CAN", note, 0.5));
+        step("Classic CAN", out.refused.length === 0, out.changed.length === 0 && out.refused.length === 0 ? "Nothing to change: K-Stack has no CAN FD setting switched on."
+          : `${out.changed.length} CAN FD setting(s) K-Stack had switched on were set to classic CAN (${[...new Set(out.changed.map((c) => c.split(".").pop()))].join(", ") || "none"}): your databases and set-up are CAN 2.0.`
+            + (out.refused.length ? ` ${out.refused.length} refused by K-Stack (first: ${out.refused[0]}).` : ""));
+      } catch (e) { fail("Classic CAN", e); }
+    }
+  }
+  // 4c. every parameter against the requirements: corrected where K-Stack takes the value, listed where not
+  doing("Verify", "Reading the requirements from the project files.", 0.02);
+  try {
+    const v = await verifyAgainstRequirements(k, id, ws.projectId, sent, (note, fraction) => doing("Verify", note, fraction));
+    run.verification = v;
+    const n = (sev: string) => v.findings.filter((f) => f.severity === sev).length;
+    step("Verify", n("error") === 0, `${v.checked} value(s) compared with the requirements: ${n("fixed")} corrected, ${n("error")} could not be corrected, ${n("warning")} to check.`);
+  } catch (e) { fail("Verify", e); }
   // 5. validate, complete what needs no decision, validate again: what is left is for the engineer
   doing("Validate", "K-Stack checks every module of the configuration.", 0.1);
   try {
