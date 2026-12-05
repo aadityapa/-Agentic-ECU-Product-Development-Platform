@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
+import { ConfigCheck } from "./ConfigCheck";
 import { KStackAgentPanel } from "./KStackAgentPanel";
 import { canSaveToFolder, saveProjectToPc, zipUrl } from "../../api/saveToPc";
 
@@ -162,6 +163,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
       </div>
       )}
       {status && <p className={status.ok ? "made__ok" : "wiz__error"} role="status">{status.text}</p>}
+      {!compact && <ConfigCheck projectId={ws.projectId} />}
       <KStackAgentPanel workspace={ws} onWorkspace={update} />
       {(ws.lastGenerate?.steps ?? []).length > 0 && (
         <ol className="made__steps" aria-label="What was done in K-Stack">

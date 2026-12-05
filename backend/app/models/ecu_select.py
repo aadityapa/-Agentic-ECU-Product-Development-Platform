@@ -141,6 +141,9 @@ class RequirementSignal(BaseModel):
     document: str = ""
     quote: str = ""                      # where it was found: sentence, or sheet and row
     source: str = ""                     # table | ai
+    # what the table states about it, by column: type (electrical type), min, max, resolution, unit,
+    # sampling (sampling / debounce), init, description. Checked against the configuration later.
+    spec: dict[str, str] = Field(default_factory=dict)
 
 
 class ScanApplication(BaseModel):
@@ -302,6 +305,13 @@ class HardwareSetup(BaseModel):
     deviations: list[PinDeviation] = Field(default_factory=list)
     # signals named in the documents that the engineer left out ("Do not consider")
     notConsidered: list[str] = Field(default_factory=list)
+    # the hardware signals as finalized in the wizard (duplicates merged, names as typed), with what
+    # the documents state about each: the configuration is checked against them
+    signals: list[RequirementSignal] = Field(default_factory=list)
+    # the main crystal on the board (Hz): from the HSIS, or entered by the engineer when the HSIS does
+    # not state it. 0: not known (the clock plan then assumes one and says so)
+    crystalHz: float = Field(default=0, ge=0, le=100e6)
+    crystalSource: str = ""              # "hsis: <document>" | "engineer"
 
 
 class FunctionSuggestion(BaseModel):

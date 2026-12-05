@@ -159,3 +159,10 @@ def test_import_endpoint_previews_then_saves(store):
     assert bad.status_code == 422 and "Word" in bad.json()["detail"]
     assert c.delete(f"/api/karnex-variants/{done['variant']['id']}").status_code == 204
     assert c.delete("/api/karnex-variants/abs").status_code == 404
+
+
+def test_the_crystal_the_hsis_states_is_read():
+    got = hi.crystal_of(["X1 | Crystal oscillator | 20 MHz | ±30 ppm", "RTC crystal 32.768 kHz"])
+    assert got["hz"] == 20e6 and "20 MHz" in got["quote"]
+    assert hi.crystal_of(["XTAL1 | Input | Crystal input pin"]) is None          # pins only, no frequency
+    assert hi.crystal_of(["RTC crystal 32.768 kHz"]) is None                    # not the main clock

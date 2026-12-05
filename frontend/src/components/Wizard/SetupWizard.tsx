@@ -38,8 +38,10 @@ import { buildIssues } from "./requirementIssues";
 import { choicesOf, defaultNodes } from "./networkNodes";
 import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
-import { SignalProposals } from "./SignalProposals";
-import { deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
+import { HwSignals } from "./HwSignals";
+import { applyMerges, isHardware, type SignalMerge } from "./hwSignals";
+import { PinMapping, type BusRow } from "./PinMapping";
+import { boardChannels, deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
 import {
   PeripheralPicker, emptyPeripherals, peripheralsFromSetup, toPeripheralSetup, type PeripheralState,
 } from "./PeripheralPicker";
@@ -230,6 +232,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [lin, setLin] = useState<LinChannel[]>(init("lin", []));
   const [edits, setEdits] = useState<Record<string, PinEdit>>(init("edits", {}));
   // named signals from the documents: the engineer's pin choices, per board
+  // the hardware signals finalized on the Inputs and outputs step: duplicates merged, names typed on the pin step
+  const [merges, setMerges] = useState<SignalMerge[]>(init("merges", []));
+  const [sigNames, setSigNames] = useState<Record<string, string>>(init("sigNames", {}));
+  const [ioTab, setIoTab] = useState<"signals" | "counts">(init("ioTab", "signals"));
+  // which CAN or LIN transceiver of the board each bus uses ("can:0" -> "can:CAN1"); unset: board order
+  const [busPick, setBusPick] = useState<Record<string, string>>(init("busPick", {}));
+  // the crystal on the board, as the engineer types it (MHz); empty: the HSIS's, or not known yet
+  const [crystalMhz, setCrystalMhz] = useState<string>(init("crystalMhz", ""));
+  const [crystalEdit, setCrystalEdit] = useState(false);
   const [sigChoices, setSigChoices] = useState<{ board: string; map: Record<string, SignalChoice> }>(init("sigChoices", { board: "", map: {} }));
   // channels a saved setup put on particular pins (editing an existing project)
   const [savedPlaced, setSavedPlaced] = useState<Record<string, Kind>>({});
@@ -289,6 +300,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
     netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard,
     platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId, syncedDocs,
+    merges, sigNames, ioTab, busPick, crystalMhz,
   });
   useEffect(() => {
     if (editing || outcome) return;
@@ -322,6 +334,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const stepId = steps[Math.min(step, steps.length - 1)];
+  // the H/W Signals tab of the Inputs and outputs step (only when the documents name signals)
+  const showHw = stepId === "io" && !editing && ioTab === "signals" && (scan?.signals ?? []).some(isHardware);
   const ecu = useMemo<CatalogEcu | null>(() => {
     if (ecuNo === 0 && custom)
       return {
@@ -528,12 +542,53 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const later = !editing && choice === null && (laterPick ?? (result ? !sure : false));
   /** The board is still open: steps 4 and 5 show every board's fit, the pin step asks first. */
   const pending = later && !confirmed;
+  // the H/W Signals tab and the pin mapping need the whole width: the 3D view steps aside
+  const wide = showHw || (stepId === "pins" && !pending && !!variant);
+  // ---- the crystal on the board: the HSIS states it, or the engineer is asked ----
+  const hsisCrystal = boardVariant?.crystal ?? null;
+  const typedHz = Number(crystalMhz.replace(",", ".")) * 1e6;
+  const crystalOk = !crystalMhz || (Number.isFinite(typedHz) && typedHz >= 1e6 && typedHz <= 100e6);
+  const crystalOf = (): { crystalHz: number; crystalSource: string } => {
+    if (editing && !crystalMhz) return { crystalHz: existing?.selection?.hardware.crystalHz ?? 0, crystalSource: existing?.selection?.hardware.crystalSource ?? "" };
+    if (crystalMhz && crystalOk) return { crystalHz: typedHz, crystalSource: "engineer" };
+    if (hsisCrystal) return { crystalHz: hsisCrystal.hz, crystalSource: `hsis: ${hsisCrystal.document} (${hsisCrystal.quote})` };
+    return { crystalHz: 0, crystalSource: "" };
+  };
+  const crystalField = () => (
+    <div className="wiz__section wiz__crystal" role="group" aria-label="Crystal on the board">
+      <h3 className="wiz__h3">Crystal on the board</h3>
+      {hsisCrystal && !crystalEdit && !crystalMhz ? (
+        <p className="wiz__hint">
+          <strong>{hsisCrystal.hz / 1e6} MHz</strong>, from the HSIS ({hsisCrystal.document}: “{hsisCrystal.quote}”). The MCU clock is planned from it.{" "}
+          <button type="button" className="wiz__linkbtn" onClick={() => setCrystalEdit(true)}>The board has another crystal</button>
+        </p>
+      ) : (
+        <>
+          <label className="wiz__f">
+            <span>Crystal frequency (MHz)</span>
+            <input className="wiz__input wiz__input--sm" inputMode="decimal" aria-label="Crystal frequency in MHz" placeholder={hsisCrystal ? String(hsisCrystal.hz / 1e6) : "e.g. 16"}
+              value={crystalMhz} onChange={(e) => setCrystalMhz(e.target.value.replace(/[^0-9.,]/g, ""))} />
+          </label>
+          {!crystalOk && <p className="wiz__error" role="alert">Give the crystal in MHz, between 1 and 100.</p>}
+          <p className="wiz__hint">
+            {hsisCrystal ? `The HSIS states ${hsisCrystal.hz / 1e6} MHz; what you enter here is used instead.`
+              : `The HSIS of ${variant?.name ?? "this board"} does not state the crystal frequency.`}{" "}
+            The MCU clock (PLL, and the CAN, LIN, ADC and PWM prescalers) is planned from it. You can leave it empty and enter it later in
+            the clock plan; until then the plan assumes the usual crystal of the {variant?.mcu ?? "MCU"} and says so.
+          </p>
+        </>
+      )}
+    </div>
+  );
   // every signal the documents name gets a proposed pin; the engineer confirms or changes it
   const choices = sigChoices.board === (variant?.id ?? "") ? sigChoices.map : {};
+  // the documents' signals as finalized: duplicates merged into one, names typed on the pin step
+  const docSignals = useMemo(() => applyMerges(scan?.signals ?? [], merges, sigNames), [scan, merges, sigNames]);
+  const hwRaw = useMemo(() => (scan?.signals ?? []).filter(isHardware), [scan]);
   const proposals = useMemo(
-    () => (!editing && variant && reqDocs.length ? proposePins(variant, scan?.signals ?? [], choices) : []),
+    () => (!editing && variant && reqDocs.length ? proposePins(variant, docSignals, choices) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editing, variant, scan, reqDocs.length, sigChoices],
+    [editing, variant, docSignals, reqDocs.length, sigChoices],
   );
   const placed = useMemo(
     () => (editing ? (savedPlaced && variant ? savedPlaced : {}) : placementsOf(proposals)),
@@ -544,7 +599,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     for (const [k, v] of Object.entries(edits)) out[k] = { ...out[k], ...v };
     return out;
   }, [proposals, edits]);
-  const unconfirmed = proposals.filter((p) => !p.confirmed).length;
+  // a signal the board has no pin for is a warning on the pin step, not a stop: only proposed pins wait for a decision
+  const unconfirmed = proposals.filter((p) => !p.confirmed && p.channel && !p.skipped).length;
   const deviations = useMemo(() => deviationsOf(proposals), [proposals]);
   const notConsidered = useMemo(() => notConsideredOf(proposals), [proposals]);
   const chooseSignal = (id: string, c: SignalChoice | null) => {
@@ -569,7 +625,42 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       return { board, map };
     });
   };
-  const pins = useMemo(() => assignPins(variant, req, can, lin, pinEdits, placed), [variant, req, can, lin, pinEdits, placed]);
+  // every bus on a transceiver of the board: the engineer's pick, else the next free one in board order
+  const busMap = useMemo(() => {
+    if (!variant) return null;
+    const out: Record<string, number> = {};
+    const chans = boardChannels(variant);
+    for (const [kind, list] of [["can", can], ["lin", lin]] as const) {
+      const mine = chans.filter((c) => c.kind === kind);
+      const used = new Set<string>();
+      list.forEach((_, i) => {
+        const p = busPick[`${kind}:${i}`];
+        if (p && mine.some((c) => c.id === p) && !used.has(p)) { out[p] = i; used.add(p); }
+      });
+      list.forEach((_, i) => {
+        if (Object.entries(out).some(([k, v]) => k.startsWith(`${kind}:`) && v === i)) return;
+        const c = mine.find((x) => !used.has(x.id));
+        if (c) { out[c.id] = i; used.add(c.id); }
+      });
+    }
+    return out;
+  }, [variant, can, lin, busPick]);
+  const busRows: BusRow[] = [...can.map((c, i) => ({ key: `can:${i}`, kind: "can" as const, name: c.name || `CAN ${i}` })),
+    ...lin.map((c, i) => ({ key: `lin:${i}`, kind: "lin" as const, name: c.name || `LIN ${i}` }))]
+    .map((b) => ({ ...b, channel: Object.entries(busMap ?? {}).find(([k, v]) => k.startsWith(`${b.kind}:`) && `${b.kind}:${v}` === b.key)?.[0] ?? null }));
+  const pickBus = (key: string, channel: string) => setBusPick((cur) => {
+    const next: Record<string, string> = {};
+    // the bus that had this transceiver gives it up
+    for (const [k, v] of Object.entries(cur)) if (v !== channel) next[k] = v;
+    next[key] = channel;
+    return next;
+  });
+  const nameBus = (key: string, name: string) => {
+    const [kind, i] = key.split(":");
+    if (kind === "can") setCan((list) => list.map((x, j) => (j === Number(i) ? { ...x, name } : x)));
+    else setLin((list) => list.map((x, j) => (j === Number(i) ? { ...x, name } : x)));
+  };
+  const pins = useMemo(() => assignPins(variant, req, can, lin, pinEdits, placed, busMap), [variant, req, can, lin, pinEdits, placed, busMap]);
   const channels = useMemo(() => channelsOf(pins), [pins]);
 
   useEffect(() => { setView(STEP_VIEW[stepId]); if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [stepId]);
@@ -986,6 +1077,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           // editing keeps the deviations accepted when the project was made
           deviations: editing ? (existing?.selection?.hardware.deviations ?? []) : deviations,
           notConsidered: editing ? (existing?.selection?.hardware.notConsidered ?? []) : notConsidered,
+          // the board's crystal: the engineer's entry, else what the HSIS states (the clock plan starts from it)
+          ...crystalOf(),
+          // the finalized hardware signals with their requirement, for checking the configuration later
+          signals: editing ? (existing?.selection?.hardware.signals ?? [])
+            : docSignals.filter((s) => isHardware(s) && !notConsidered.includes(s.name)),
           issues: editing ? (existing?.selection?.hardware.issues ?? []) : issues,
           networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
         },
@@ -1500,6 +1596,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   </label>
                 )}
               </div>
+              {!later && variant && crystalField()}
               {!editing && <HsisBoard onAdded={(id) => boardAdded(id, true)} />}
               {designCard(true)}
             </div>
@@ -1523,7 +1620,29 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       case "io":
         return req && (
           <>
-            <h2 className="wiz__q">How many inputs and outputs?</h2>
+            <h2 className="wiz__q">{showHw ? "Finalize the hardware signals" : "How many inputs and outputs?"}</h2>
+            {hwRaw.length > 0 && !editing && (
+              <div className="wiz__tabs" role="tablist" aria-label="Inputs and outputs">
+                <button type="button" role="tab" aria-selected={ioTab === "signals"} className={ioTab === "signals" ? "is-on" : ""} onClick={() => setIoTab("signals")}>
+                  H/W Signals ({hwRaw.length})
+                </button>
+                <button type="button" role="tab" aria-selected={ioTab === "counts"} className={ioTab === "counts" ? "is-on" : ""} onClick={() => setIoTab("counts")}>
+                  Counts and peripherals
+                </button>
+              </div>
+            )}
+            {showHw ? (
+              <>
+                <p className="wiz__help">
+                  The documents name some wires more than once. Mark the duplicates of each signal, give the group one name and merge it.
+                  The pin counts follow the merged list.
+                </p>
+                <HwSignals signals={hwRaw} merges={merges} onMerges={setMerges} resources={pending ? null : variant?.resources ?? null}
+                  boardName={variant?.name ?? "the board"}
+                  onUseCounts={(c) => { setReq({ ...req, ...c }); setIoTab("counts"); }} />
+              </>
+            ) : (
+            <>
             <p className="wiz__help">
               Filled in with typical values for the {ecu?.abbr ?? ecu?.name}. Change any count and the board on the right follows.
             </p>
@@ -1563,6 +1682,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               </div>
             )}
             {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
+            </>
+            )}
           </>
         );
 
@@ -1741,8 +1862,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               </div>
             )}
 
-            {variant && proposals.length > 0 && (
-              <SignalProposals variant={variant} proposals={proposals} onChoose={chooseSignal} onConfirmAll={confirmAllSignals} />
+            {variant && !crystalMhz && !hsisCrystal && laterPick && crystalField()}
+            {variant && (proposals.length > 0 || busRows.length > 0) && (
+              <PinMapping variant={variant} proposals={proposals} buses={busRows} pins={pins} typed={sigNames} onChoose={chooseSignal}
+                onConfirmAll={confirmAllSignals} onRename={(id, n) => setSigNames((cur) => ({ ...cur, [id]: n }))}
+                onBus={pickBus} onBusName={nameBus} />
             )}
             {unconfirmed > 0 && (
               <p className="wiz__fit wiz__fit--partial" role="status">
@@ -1980,7 +2104,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       </header>
 
       <ErrorBoundary what="The setup screen" onClose={onCancel}>
-      <div className="wiz__main">
+      <div className={`wiz__main ${wide ? "is-wide" : ""}`}>
         <div className="wiz__form">
           <div className="wiz__body" ref={bodyRef}>
             {loadError ? (

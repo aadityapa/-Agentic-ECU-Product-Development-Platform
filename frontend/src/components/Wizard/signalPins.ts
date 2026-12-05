@@ -249,6 +249,7 @@ export function proposePins(
     }
     const c = byId.get(ch.channel);
     if (!c) continue;                                 // a channel of another board: propose again
+    if (judge(sig, c).fit === "mismatch") continue;   // the HSIS does not allow it (an older choice): propose again
     const servesAs: Kind = c.kind === "hbridge" && sig.kind === "pwmOut" ? "pwmOut" : c.kind;
     take(sig, c, servesAs, "user", ch.reason ?? "Chosen by you");
   }

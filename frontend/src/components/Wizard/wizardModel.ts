@@ -117,6 +117,9 @@ export function assignPins(
   edits: Record<string, PinEdit>,
   /** Channels given to named signals: `${kind}:${group}` -> the kind it serves. They are always used. */
   placed: Record<string, Kind> = {},
+  /** Network buses on the board: `${kind}:${group}` -> the bus (index into can or lin). When given, a
+   *  CAN or LIN transceiver is used only for the bus mapped to it. */
+  buses: Record<string, number> | null = null,
 ): AssignedPin[] {
   if (!variant) return [];
   const need = (k: Kind): number =>
@@ -158,7 +161,10 @@ export function assignPins(
         const at = placed[`${p.kind}:${p.group}`];
         const fi = freeIndex(p.kind, p.group);
         let used = ALWAYS.includes(kind);
-        if (at) {
+        const bus = buses && (kind === "can" || kind === "lin") ? buses[`${p.kind}:${p.group}`] : undefined;
+        if (buses && (kind === "can" || kind === "lin") && !at) {
+          used = bus !== undefined;
+        } else if (at) {
           used = true;
           kind = at;
         } else if (kind === "hbridge") {
@@ -171,8 +177,9 @@ export function assignPins(
         const key = `${kind}:${p.group}`;
         const edit = edits[key] ?? {};
         let fallback = p.signal;
-        if (kind === "can" && can[idx]) fallback = `${can[idx].name || `CAN ${idx}`} ${/L(_T)?$/.test(p.signal) ? "L" : "H"}${/_T$/.test(p.signal) ? " termination" : ""}`;
-        if (kind === "lin" && lin[idx]) fallback = lin[idx].name || `LIN ${idx}`;
+        const bi = bus ?? idx;
+        if (kind === "can" && can[bi]) fallback = `${can[bi].name || `CAN ${bi}`} ${/L(_T)?$/.test(p.signal) ? "L" : "H"}${/_T$/.test(p.signal) ? " termination" : ""}`;
+        if (kind === "lin" && lin[bi]) fallback = lin[bi].name || `LIN ${bi}`;
         out.push({
           connector: c.id, block: b.prefix, pin: p.pin, boardSignal: p.signal, kind, nativeKind: p.kind as Kind,
           group: p.group, key, used,

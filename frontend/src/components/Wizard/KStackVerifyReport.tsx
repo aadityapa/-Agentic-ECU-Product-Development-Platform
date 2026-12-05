@@ -33,7 +33,7 @@ function download(findings: Finding[]) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function KStackVerifyReport({ result, finished }: { result: Verification; finished: boolean }) {
+export function KStackVerifyReport({ result, finished, title = "K-Stack against the requirements" }: { result: Verification; finished: boolean; title?: string }) {
   const by = (s: Finding["severity"]) => result.findings.filter((f) => f.severity === s);
   const errors = by("error"), warnings = by("warning"), fixed = by("fixed");
   const open = [...errors, ...warnings];
@@ -42,8 +42,8 @@ export function KStackVerifyReport({ result, finished }: { result: Verification;
   useEffect(() => { if (finished && open.length > 0) setPopup(true); }, [finished]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className="ksv" aria-label="K-Stack against the requirements">
-      <h4>K-Stack against the requirements</h4>
+    <section className="ksv" aria-label={title}>
+      <h4>{title}</h4>
       <p className="ksv__sum" role="status">
         {result.checked} value{result.checked === 1 ? "" : "s"} compared: {fixed.length} corrected, {errors.length} error{errors.length === 1 ? "" : "s"}, {warnings.length} warning{warnings.length === 1 ? "" : "s"}.
         {result.findings.length === 0 && " Every value K-Stack has is the one the requirements state."}

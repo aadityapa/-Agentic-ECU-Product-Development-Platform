@@ -101,10 +101,11 @@ describe("proposing a pin for each named signal", () => {
     // a confirmed proposal keeps its reason
     const kept = proposePins(board, s, { [s[0].id]: { channel: "di:IP-1", confirmed: true, reason: "Next free digital input in board order" } });
     expect(kept[0].reason).toBe("Next free digital input in board order");
-    // a pin of another kind can be chosen, with a warning
+    // a pin the HSIS does not allow is not kept, even when chosen (an older choice): the signal is proposed again
     const odd = proposePins(board, s, { [s[0].id]: { channel: "hsOut:OUT_3", confirmed: true } });
-    expect(odd[0].fit).toBe("mismatch");
-    expect(odd[0].warning).toMatch(/calls it a digital input, which needs an input circuit to read the switch\. X2.A6 is a high-side output/);
+    expect(odd[0].channel!.kind).toBe("di");
+    expect(odd[0].confirmed).toBe(true);
+    expect(odd[0].how).not.toBe("user");
   });
 
   it("puts the signals on exactly the proposed pins, with their names and devices", () => {
@@ -170,18 +171,18 @@ describe("proposing a pin for each named signal", () => {
     expect(judge(s("other"), ch["di:IP-1"]).note).toMatch(/could not tell what this signal is/);
   });
 
-  it("records what was accepted on an unsuitable pin", () => {
+  it("records what was accepted on a pin that needs checking, and never keeps one the HSIS does not allow", () => {
     const s = [sig("Oil pressure", "ai"), sig("Fan", "pwmOut"), sig("Odd", "other")];
     const p = proposePins(board, s, {
       [s[0].id]: { channel: "di:IP-1", confirmed: true },
       [s[1].id]: { channel: "hbridge:M1", confirmed: true },
       [s[2].id]: { channel: "di:IP-2", confirmed: true },
     });
-    expect(p.map((x) => x.fit)).toEqual(["mismatch", "caution", "caution"]);
+    expect(p.map((x) => x.fit)).toEqual(["ok", "caution", "caution"]);
+    expect(p[0].channel?.kind ?? null).not.toBe("di");                                 // not the digital input it was given
     const d = deviationsOf(p);
-    expect(d.map((x) => [x.signal, x.level, x.pins.join(",")])).toEqual([
-      ["Oil pressure", "mismatch", "X1.3"], ["Odd", "caution", "X1.4"]]);              // PWM on a motor driver is the board's design
-    expect(d[1].mcu).toBe("22 DI_uC_IP2 (GPIO)");
+    expect(d.map((x) => [x.signal, x.level, x.pins.join(",")])).toEqual([["Odd", "caution", "X1.4"]]);   // PWM on a motor driver is the board's design
+    expect(d[0].mcu).toBe("22 DI_uC_IP2 (GPIO)");
     // not confirmed yet: nothing is recorded
     expect(deviationsOf(proposePins(board, s, { [s[0].id]: { channel: "di:IP-1", confirmed: false } }))).toEqual([]);
   });

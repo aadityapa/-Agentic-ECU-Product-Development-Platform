@@ -238,6 +238,15 @@ class EcuSelectService:
             return None
         return EcuSelection.model_validate(json.loads(p.read_text(encoding="utf-8")))
 
+    def set_crystal(self, project_id: str, hz: float, source: str = "engineer") -> EcuSelection | None:
+        """The crystal fitted on the board, as the engineer states it (the HSIS does not)."""
+        sel = self.get(project_id)
+        if not sel:
+            return None
+        sel.hardware.crystalHz, sel.hardware.crystalSource = float(hz), source
+        self._path(project_id).write_text(sel.model_dump_json(indent=2), encoding="utf-8")
+        return sel
+
     def set_mcu(self, project_id: str, target: str, package: str = "") -> EcuSelection | None:
         """The engineer's target device: it replaces the board's MCU wherever the project names it
         (hardware, K-Stack device, workspace project). Empty, or the board's own, undoes it."""

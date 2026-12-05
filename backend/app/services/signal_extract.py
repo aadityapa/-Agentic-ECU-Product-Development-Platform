@@ -138,6 +138,29 @@ _COLS = {
 }
 
 
+# columns that state the requirement of a signal (read when the table has them; never needed to find it)
+_SPEC = {
+    "min": r"^min\b|^minimum",
+    "max": r"^max\b|^maximum",
+    "resolution": r"resolution|\blsb\b",
+    "unit": r"^unit",
+    "sampling": r"sampl|debounce|filter",
+    "init": r"^init|initial|default|start-?up|safe\s*state",
+    "description": r"description|comment|remark",
+}
+
+
+def _spec_cols(row: list[str], taken: dict[str, int]) -> dict[str, int]:
+    cells = [re.sub(r"\s+", " ", c or "").strip().lower() for c in row]
+    out: dict[str, int] = {}
+    for key, pat in _SPEC.items():
+        for i, c in enumerate(cells):
+            if c and i not in taken.values() and i not in out.values() and len(c) <= 40 and re.search(pat, c):
+                out[key] = i
+                break
+    return out
+
+
 def _header(row: list[str]) -> dict[str, int] | None:
     cells = [re.sub(r"\s+", " ", c or "").strip().lower() for c in row]
     if sum(1 for c in cells if c) < 2:
@@ -229,6 +252,7 @@ def from_tables(name: str, data: bytes) -> list[RequirementSignal]:
                 break
         if not col:
             continue
+        spec_col = _spec_cols(rows[hi], col)
         found: list[RequirementSignal] = []
         for ri, row in enumerate(rows[hi + 1:], start=hi + 2):
             cell = lambda k: (row[col[k]] if k in col and col[k] < len(row) else "").strip()  # noqa: E731
@@ -250,7 +274,9 @@ def from_tables(name: str, data: bytes) -> list[RequirementSignal]:
                 id="", name=nm, kind=kind if kind in IO_KINDS else "other", device=device,
                 option=option_of(kind, f"{nm} {device} {typ}"), details=details[:160],
                 pin=cell("pin")[:30], mcuPin=cell("mcu")[:40], direction=direction[:12],
-                document=name, quote=f"{where}, row {ri}", source="table"))
+                document=name, quote=f"{where}, row {ri}", source="table",
+                spec={k: v[:120] for k, v in ({"type": typ, **{key: (row[i] if i < len(row) else "").strip()
+                                                              for key, i in spec_col.items()}}).items() if v and v != "-"}))
         # a list where hardly any row has an input or output type (a list of ECUs, parts, documents)
         # is not a signal table: taking it would raise one "type not clear" question per row
         unknown = sum(1 for s in found if s.kind == "other")

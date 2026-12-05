@@ -15,6 +15,8 @@ const ws = {
 
 let plan: { modules: string[]; operations: object[]; truncated: boolean; linNad: string } = { modules: [], operations: [], truncated: false, linNad: "" };
 let expected: { networks: object[] } = { networks: [] };
+const hwAsked: Record<string, { path: string; params: Record<string, string> | null }[]>[] = [];
+let hwAnswer: (snap: Record<string, { path: string; params: Record<string, string> | null }[]>) => object = () => ({ checked: 0, need: [], findings: [] });
 type Call = { url: string; method: string; body?: any; auth?: string; space?: string };
 const calls: Call[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -26,7 +28,12 @@ function fakeFetch(agent: (c: Call) => Response | Promise<Response>) {
     const own = url.startsWith("/api/") ? studio?.(url, init) : undefined;
     if (own) return own;
     if (url.endsWith("/agent-ops")) return json(plan);
-    if (url.endsWith("/agent-expect")) return json(expected);                                             // what the requirement files state                                                    // the pin and peripheral setup from AI Studio
+    if (url.endsWith("/agent-expect")) return json(expected);
+    if (url.endsWith("/verify-hardware")) {                                                                // AI Studio's check of the hardware modules
+      const body = JSON.parse(String(init.body ?? "{}"));
+      hwAsked.push(body.snapshot);
+      return json(hwAnswer(body.snapshot));
+    }                                             // what the requirement files state                                                    // the pin and peripheral setup from AI Studio
     if (url.startsWith("/api/projects/")) return new Response(new Uint8Array([66, 79]), { status: 200 });   // the file from AI Studio
     const c: Call = { url: url.replace("http://127.0.0.1:5085", ""), method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined,
       auth: (init.headers as Record<string, string>)?.Authorization, space: init.targetAddressSpace };
@@ -35,7 +42,8 @@ function fakeFetch(agent: (c: Call) => Response | Promise<Response>) {
   }));
 }
 
-beforeEach(() => { plan = { modules: [], operations: [], truncated: false, linNad: "" }; calls.length = 0; studio = null; expected = { networks: [] }; window.localStorage.clear(); vi.unstubAllGlobals(); });
+beforeEach(() => { plan = { modules: [], operations: [], truncated: false, linNad: "" }; calls.length = 0; studio = null; expected = { networks: [] }; hwAsked.length = 0;
+  hwAnswer = () => ({ checked: 0, need: [], findings: [] }); window.localStorage.clear(); vi.unstubAllGlobals(); });
 
 // ---- K-Stack in the project's own folder (not in Documents\KStack Projects) ----
 const DOCS = "C:\\Users\\N\\Documents\\KStack Projects\\VCU";
@@ -294,6 +302,66 @@ describe("K-Stack on this PC", () => {
     expect(values["Can/S/CanController_CAN0/B"].CanControllerBaudRate).toBe("500");
     expect(run.steps.find((s) => s.name === "Verify")).toMatchObject({ ok: false });
     expect(run.steps.find((s) => s.name === "Verify")!.detail).toContain("2 corrected, 4 could not be corrected, 1 to check");
+  });
+
+  it("checks Port, Dio, Adc, IoHwAb and Mcu against the requirement: reads what the check needs, corrects in K-Stack, checks again", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const values: Record<string, Record<string, string>> = {
+      "IoHwAb/HW_SeatOccSw": { IoHwAbActiveLevel: "IOHWAB_ACTIVE_HIGH" },
+      "Port/PortConfigSet/PortPin_P02_3": { PortPinDirection: "PORT_PIN_IN" },
+      "Mcu/McuModuleConfiguration/McuClockSettingConfig_0": {},
+      "Can/C/CanControllerBaudrateConfig_0": { CanControllerBaudRate: "500", CanControllerPropSeg: "7", CanControllerSeg1: "6", CanControllerSeg2: "4" },
+    };
+    hwAnswer = (snap) => {
+      const seat = snap.IoHwAb?.find((c) => c.path === "IoHwAb/HW_SeatOccSw");
+      const pin = snap.Port?.find((c) => c.path === "Port/PortConfigSet/PortPin_P02_3");
+      if (!pin?.params) return { checked: 1, need: ["Port/PortConfigSet/PortPin_P02_3"], findings: [] };    // Port pins: only when asked
+      const f: object[] = [{ severity: "error", module: "Mcu", item: "clock", parameter: "McuClockSettingConfig", expected: "a clock setting", actual: "none", note: "Set the clock up in K-Stack." }];
+      if (seat?.params?.IoHwAbActiveLevel !== "IOHWAB_ACTIVE_LOW")
+        f.push({ severity: "error", module: "IoHwAb", item: "HW_SeatOccSw", parameter: "IoHwAbActiveLevel", expected: "active low", actual: seat?.params?.IoHwAbActiveLevel,
+          note: "HW_SeatOccSw: Digital, active low.", fix: { op: "set", path: "IoHwAb/HW_SeatOccSw", name: "IoHwAbActiveLevel", value: "IOHWAB_ACTIVE_LOW" } });
+      const can = snap.Can?.find((c) => c.path === "Can/C/CanControllerBaudrateConfig_0");
+      if (can?.params && can.params.CanControllerSeg1 !== "5")
+        f.push({ severity: "error", module: "Can", item: "CanControllerBaudrateConfig_0", parameter: "CanControllerBaudRate", expected: "500 kbit/s exactly", actual: "prescaler 5.333",
+          note: "Not exact at 48 MHz.", fix: { op: "set", path: "Can/C/CanControllerBaudrateConfig_0", name: "CanControllerSeg1", value: "5",
+            also: { CanControllerPropSeg: "8", CanControllerSeg1: "5", CanControllerSeg2: "2" } } });
+      if (pin.params.PortPinDirection !== "PORT_PIN_OUT")
+        f.push({ severity: "error", module: "Port", item: "HW_Horn (pad P02.3)", parameter: "PortPinDirection", expected: "OUT", actual: pin.params.PortPinDirection,
+          note: "HW_Horn is an output.", fix: { op: "set", path: "Port/PortConfigSet/PortPin_P02_3", name: "PortPinDirection", value: "PORT_PIN_OUT" } });
+      return { checked: 9, need: [], findings: f };
+    };
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.includes("/tree?path=IoHwAb&")) return json(node("IoHwAb", "module", [node("IoHwAb/HW_SeatOccSw", "IoHwAbDigitalInput")]));
+      if (c.url.includes("/tree?path=Port&")) return json(node("Port", "module", [node("Port/PortConfigSet", "PortConfigSet", [node("Port/PortConfigSet/PortPin_P02_3", "PortPin")])]));
+      if (c.url.includes("/tree?path=Mcu&")) return json(node("Mcu", "module", [node("Mcu/McuModuleConfiguration/McuClockSettingConfig_0", "McuClockSettingConfig")]));
+      if (c.url.includes("/tree?path=Can&")) return json(node("Can", "module", [node("Can/C/CanControllerBaudrateConfig_0", "CanControllerBaudrateConfig")]));
+      if (c.url.includes("/tree")) return json(404, 404);
+      if (c.url.includes("/container?path=")) {
+        const path = decodeURIComponent(c.url.split("path=")[1]);
+        return json({ parameters: Object.entries(values[path] ?? {}).map(([name, value]) => ({ name, value })) });
+      }
+      if (c.url.endsWith("/parameter")) {
+        if (c.body.path.startsWith("Port/")) return json({ ok: false, message: "PortPinDirection is fixed by the pad" });
+        values[c.body.path][c.body.name] = String(c.body.value);
+        return json({ ok: true });
+      }
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    // the Port pin was read only when the check asked for it
+    const pinIn = (i: number) => hwAsked[i].Port.find((c) => c.path === "Port/PortConfigSet/PortPin_P02_3")!.params;
+    expect(pinIn(0)).toBeNull();
+    expect(pinIn(1)).toEqual({ PortPinDirection: "PORT_PIN_IN" });
+    expect(values["IoHwAb/HW_SeatOccSw"].IoHwAbActiveLevel).toBe("IOHWAB_ACTIVE_LOW");                  // corrected in K-Stack
+    // the CAN timing: the segments set together, so the bit rate is exact at K-Stack's clock
+    expect(values["Can/C/CanControllerBaudrateConfig_0"]).toMatchObject({ CanControllerPropSeg: "8", CanControllerSeg1: "5", CanControllerSeg2: "2" });
+    const hw = run.verification!.findings.filter((f) => ["Port", "IoHwAb", "Mcu", "Can"].includes(f.module) && f.item !== "hardware modules")
+      .map((f) => `${f.severity} ${f.module} ${f.parameter}`);
+    expect(hw).toEqual(["error Mcu McuClockSettingConfig", "error Port PortPinDirection", "fixed Can CanControllerBaudRate", "fixed IoHwAb IoHwAbActiveLevel"]);
+    expect(run.verification!.findings.find((f) => f.module === "Port")!.note).toContain("K-Stack did not take the correction: PortPinDirection: PortPinDirection is fixed by the pad");
   });
 
   it("tells the page every stage: what is done, what runs right now and what is still to come", async () => {

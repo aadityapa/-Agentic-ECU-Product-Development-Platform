@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from typing import Optional
+
 from pydantic import BaseModel
 
 from app.models.applications import ApplicationSave, ApplicationSet
@@ -269,6 +271,137 @@ def agent_ops(project_id: str, svc: WorkspaceService = Depends(get_service)):
     sel = svc.selections.get(project_id)
     fd = [f"CAN{i}" for i, c in enumerate(sel.hardware.canChannels if sel else []) if c.canFd]
     return {**out, "linNad": nad, "canFd": fd}
+
+
+class VerifyHardwareBody(BaseModel):
+    # K-Stack's configuration read through the agent: {"Port": [{"path", "type", "name", "params", "refs"}], …};
+    # none: the project's own Config files are checked
+    snapshot: Optional[dict] = None
+    fix: bool = False                      # with the project's own files: set the values that are certain
+
+
+_VERIFY_LOCKS: dict[str, "threading.Lock"] = {}
+
+
+@router.post("/projects/{project_id}/workspace/verify-hardware")
+def verify_hardware(project_id: str, body: VerifyHardwareBody, svc: WorkspaceService = Depends(get_service)):
+    """Port, Dio, Adc, IoHwAb, Mcu and the clock references against what the documents state about each
+    hardware signal and where it was mapped. Findings carry a fix where the right value is certain."""
+    import threading
+
+    # one check of a project's files at a time: a second waits, then sees the corrected files
+    with _VERIFY_LOCKS.setdefault(project_id, threading.Lock()):
+        return _verify_hardware(project_id, body, svc)
+
+
+def _verify_hardware(project_id: str, body: VerifyHardwareBody, svc: WorkspaceService):
+    from pathlib import Path
+
+    from app.generate import hw_verify
+    from app.generate.kstack_port import plan_port
+
+    sel = svc.selections.get(project_id)
+    if not sel:
+        raise HTTPException(404, "The project has no board yet.")
+    plan = plan_port(sel.variantId, sel.hardware, sel.requirement)
+    ws = svc.get(project_id)
+    own = body.snapshot is None
+    if own:
+        if not ws or not ws.kstack or not (Path(ws.kstack) / "Config").is_dir():
+            raise HTTPException(404, "The project has no K-Stack configuration to check yet.")
+        cfg = Path(ws.kstack) / "Config"
+        snap = hw_verify.snapshot_from_config(cfg)
+    else:
+        snap = hw_verify.snapshot_from_dict(body.snapshot or {})
+    clock = _clock_plan(project_id, sel, ws, kstack=hw_verify.kstack_crystal(snap))
+    res = hw_verify.check(sel, plan, snap, sel.mcu, clock)
+    out = {**hw_verify.summary(res), "signals": len(sel.hardware.signals)}
+    if own and body.fix:
+        # set what is certain; a module that was added gets its entries in a second round
+        tried: list[dict] = list(res.findings)
+        done = hw_verify.apply_to_config(cfg, [f["fix"] for f in res.findings if f.get("fix")])
+        if any(f["op"] == "module" for f in done):
+            nxt = hw_verify.check(sel, plan, hw_verify.snapshot_from_config(cfg), sel.mcu, clock)
+            tried += nxt.findings
+            done += hw_verify.apply_to_config(cfg, [f["fix"] for f in nxt.findings if f.get("fix") and f["fix"]["op"] != "module"])
+        if done:
+            # the result is a fresh check of the files as they are now, plus what was corrected
+            again = hw_verify.check(sel, plan, hw_verify.snapshot_from_config(cfg), sel.mcu, clock)
+            open_keys = {(f["module"], f["item"], f["parameter"]) for f in again.findings}
+            fixed, seen = [], set()
+            for f in tried:
+                k = (f["module"], f["item"], f["parameter"])
+                if f.get("fix") in done and k not in open_keys and k not in seen:
+                    seen.add(k)
+                    fixed.append({**{x: y for x, y in f.items() if x != "fix"}, "severity": "fixed"})
+            out = {**hw_verify.summary(again), "findings": again.findings + fixed, "signals": len(sel.hardware.signals)}
+    return {**out, "clockPlan": clock}
+
+
+def board_crystal(sel) -> tuple[float, str]:
+    """The board's crystal: the engineer's entry or the HSIS (saved with the hardware), else what the
+    HSIS of a board added from a document states. (0, "") when neither says."""
+    if sel.hardware.crystalHz:
+        return sel.hardware.crystalHz, sel.hardware.crystalSource or "engineer"
+    from app.services import hsis_import
+
+    b = hsis_import.custom_board(sel.variantId) or {}
+    if b.get("crystal", {}).get("hz"):
+        return float(b["crystal"]["hz"]), f"hsis: {b['crystal'].get('document', '')} ({b['crystal'].get('quote', '')})"
+    return 0.0, ""
+
+
+def _clock_plan(project_id: str, sel, ws, crystal: float | None = None, kstack: float | None = None) -> dict:
+    """The clock tree the project's peripherals need on its MCU (bit rates from its databases).
+    The crystal: one given here, else the board's (engineer or HSIS), else the one K-Stack's Mcu states."""
+    from pathlib import Path
+
+    from app.generate import clock_plan, kstack_expect
+
+    dbc_rates, ldf_rates = {}, {}
+    for d in (ws.dbcFiles if ws else []):
+        try:
+            text = Path(d.path).read_text(encoding="latin-1")
+        except OSError:
+            continue
+        if d.kind == "dbc":
+            r = kstack_expect.dbc(text, d.node).get("bitrate")
+            if r:
+                dbc_rates.setdefault(d.channel, r)
+        elif d.kind == "ldf":
+            r = kstack_expect.ldf(text, d.node).get("bitrate")
+            if r:
+                ldf_rates.setdefault(d.channel, r)
+    hz, src = (crystal, "engineer") if crystal else board_crystal(sel)
+    if not hz and kstack:
+        hz, src = kstack, "kstack"
+    return clock_plan.plan(sel.mcu, clock_plan.needs_of(sel, dbc_rates, ldf_rates), hz or None, src)
+
+
+class ClockPlanBody(BaseModel):
+    crystal: Optional[float] = None        # Hz; none: the board's (engineer or HSIS), else the assumed one
+    review: bool = False                   # ask the AI for a second look
+    save: bool = False                     # keep `crystal` as the board's crystal (the engineer's entry)
+
+
+@router.post("/projects/{project_id}/workspace/clock-plan")
+def clock_plan_api(project_id: str, body: ClockPlanBody, svc: WorkspaceService = Depends(get_service)):
+    """Crystal → PLL → clock domains → each peripheral's clock, prescaler and timing, worked out from what
+    the CAN, LIN, ADC and PWM of this project need and the MCU's data sheet limits."""
+    from app.generate import clock_plan
+
+    sel = svc.selections.get(project_id)
+    if not sel:
+        raise HTTPException(404, "The project has no board yet.")
+    if body.save and body.crystal:
+        if not 1e6 <= body.crystal <= 100e6:
+            raise HTTPException(400, "Give the crystal frequency in Hz, between 1 and 100 MHz.")
+        svc.selections.set_crystal(project_id, body.crystal)
+        sel = svc.selections.get(project_id)
+    out = _clock_plan(project_id, sel, svc.get(project_id), None if body.save else body.crystal)
+    if body.review and out.get("family"):
+        out["review"] = clock_plan.ai_review(out)
+    return out
 
 
 @router.get("/projects/{project_id}/workspace/agent-expect")

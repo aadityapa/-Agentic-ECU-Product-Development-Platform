@@ -272,6 +272,27 @@ _VENDOR = (("NXP", r"^(S32|MPC)"), ("Renesas", r"^(RH850|R7F)"), ("Infineon", r"
            ("ST", r"^(STM32|SPC5)"), ("Texas Instruments", r"^TMS"))
 
 
+_FREQ = r"(\d+(?:[.,]\d+)?)\s*(MHz|kHz)"
+_CLOCK_WORD = r"crystal|xtal|quartz|resonator|oscillat|\bosc\b|main\s*osc|sosc|xosc|clock\s*in|clk_in"
+
+
+def crystal_of(rows_and_text: list[str]) -> dict | None:
+    """The crystal frequency the HSIS states: a frequency next to a crystal/oscillator word in one table
+    row or sentence. {"hz", "quote"} or None. A real-time 32.768 kHz crystal is not the main clock."""
+    best = None
+    for line in rows_and_text:
+        if not re.search(_CLOCK_WORD, line, re.I):
+            continue
+        for m in re.finditer(_FREQ, line, re.I):
+            hz = float(m.group(1).replace(",", ".")) * (1e6 if m.group(2).lower() == "mhz" else 1e3)
+            if hz < 1e6 or re.search(r"32[.,]768", m.group(0)):
+                continue                           # the RTC crystal
+            quote = re.sub(r"\s+", " ", line).strip()
+            if best is None:
+                best = {"hz": hz, "quote": quote[:160]}
+    return best
+
+
 def parse(filename: str, data: bytes, name: str = "", mcu: str = "") -> dict:
     """Read an HSIS document into a board. Raises HsisError with a plain reason."""
     ext = Path(filename or "").suffix.lower()
@@ -330,6 +351,7 @@ def parse(filename: str, data: bytes, name: str = "", mcu: str = "") -> dict:
     highs = [float(x) for x in re.findall(r"\+B\s*>\s*(?:or\s*)?=?\s*([\d.]+)", cells)]
     supply = f"{min(lows):g}–{max(highs):g} V" if lows and highs and max(highs) > min(lows) else ""
 
+    crystal = crystal_of([" | ".join(r) for _, rs in tables for r in rs] + text.split("\n"))
     pins = [p for c in connectors for b in c["blocks"] for p in b["pins"]]
     unknown = sorted({p["signal"] for p in pins if p["kind"] == "other"})
     per = _peripherals(mcu_pins)
@@ -351,6 +373,8 @@ def parse(filename: str, data: bytes, name: str = "", mcu: str = "") -> dict:
             "Pin kinds were worked out from the signal names: check them on the pin step.",
         ],
         "connectors": connectors, "mcuPins": mcu_pins, "peripherals": per, "custom": True, "unknown": unknown,
+        # the main crystal, when the HSIS states it (else the wizard asks the engineer)
+        **({"crystal": {**crystal, "document": stem}} if crystal else {}),
     }
 
 

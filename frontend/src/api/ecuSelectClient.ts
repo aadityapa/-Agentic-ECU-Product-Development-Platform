@@ -34,6 +34,8 @@ export interface RequirementSignal {
   document: string;
   quote: string;
   source: string;        // table | ai
+  /** What the table states about it: type, min, max, resolution, unit, sampling, init, description. */
+  spec?: Record<string, string>;
 }
 
 /** One signal of a network description: which node sends it, which receive it. */
@@ -165,6 +167,8 @@ export interface KarnexVariant {
   peripherals?: BoardPeripheral[];
   /** Added from an HSIS document, not built in. */
   custom?: boolean;
+  /** The main crystal, when the board's HSIS states it. */
+  crystal?: { hz: number; quote: string; document: string };
   /** MCU pins behind each connector channel: "kind:order" -> pins. */
   mcuMap?: Record<string, { mcuPin: string; pad: string; signal: string; function: string; direction?: string }[]>;
 }
@@ -237,6 +241,12 @@ export interface HardwareSetup {
   deviations?: PinDeviation[];
   /** Signals named in the documents that the engineer left out ("Do not consider"). */
   notConsidered?: string[];
+  /** The hardware signals as finalized in the wizard, with what the documents state about each:
+   *  the configuration is checked against them. */
+  signals?: RequirementSignal[];
+  /** The board's crystal (Hz): from the HSIS or entered by the engineer; 0 when not known. */
+  crystalHz?: number;
+  crystalSource?: string;
   /** Issues from the requirement analysis, with the engineer's responses. */
   issues?: RequirementIssue[];
   /** The node this ECU is in each network description, with its Tx and Rx signals. */

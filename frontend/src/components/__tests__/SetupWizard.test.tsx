@@ -156,6 +156,8 @@ describe("SetupWizard", () => {
     expect(screen.getByText("Which hardware board?")).toBeInTheDocument();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
+    // the HSIS doesn't state the crystal, so the engineer is asked for it
+    await userEvent.type(screen.getByLabelText("Crystal frequency in MHz"), "20");
     await cont();
 
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
@@ -256,6 +258,8 @@ describe("SetupWizard", () => {
     expect(result).toMatchObject({ name: "Truck BCM", ecuNo: 21, variantId: "low" });
     expect(result.requirement.di).toBe(3);
     expect(result.hardware.functions).toEqual(["Central locking", "Horn control"]);
+    expect(result.hardware.crystalHz).toBe(20e6);
+    expect(result.hardware.crystalSource).toBe("engineer");
     expect(result.hardware.canChannels[0].name).toBe("Body CAN");
     expect(result.hardware.pins).toContainEqual(
       expect.objectContaining({ connector: "J1", pin: "A1", label: "Door ajar", kind: "di" }),
@@ -731,7 +735,7 @@ describe("SetupWizard", () => {
     expect(onFinish.mock.calls[0][0].hardware.notConsidered).toEqual(["Door switch"]);
   });
 
-  it("flags a pin of another function and keeps it only on Use anyway", async () => {
+  it("offers only the pins the HSIS allows, from the list and from the connector, and keeps names typed while mapping", async () => {
     const s = (id: string, name: string, kind: string) => ({
       id, name, kind, device: "", option: "", details: "", pin: "", mcuPin: "", direction: "", document: "loads.xlsx",
       quote: "sheet Loads, row 4", source: "table",
@@ -755,24 +759,99 @@ describe("SetupWizard", () => {
     const section = await screen.findByLabelText("Signals from your documents");
     const oil = within(section).getByRole("combobox", { name: "Pin for Oil pressure" }) as HTMLSelectElement;
     expect(oil.value).toBe("ai:AN_IN_1");
-    // the other digital input is marked in the list, and choosing it is not taken silently
-    expect(within(oil).getByRole("option", { name: /IP-2 \(other function\)/ })).toBeInTheDocument();
-    await userEvent.selectOptions(oil, "di:IP-2");
-    expect(within(section).getByRole("alert")).toHaveTextContent(/1 signal is on a pin whose HSIS function does not suit it/);
-    expect(within(section).getByText(/Other function\. The document calls it an analog input, which needs an ADC/)).toBeInTheDocument();
-    // Confirm all leaves it alone; Continue waits for the engineer's own decision
-    await userEvent.click(within(section).getByRole("button", { name: "Confirm all 1" }));
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await userEvent.click(within(section).getByRole("button", { name: "Use anyway for Oil pressure" }));
-    expect(within(section).getByText("Used anyway")).toBeInTheDocument();
+    // a digital input cannot take an analog signal: shown, but not offered
+    expect(within(oil).getByRole("option", { name: /IP-2 \(not allowed by the HSIS\)/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Use anyway/ })).not.toBeInTheDocument();
+    // on the connector beside the list: a click on a pin of another function says why, and changes nothing
+    const conn = screen.getByRole("complementary", { name: "Connectors" });
+    await userEvent.click(within(section).getByRole("combobox", { name: "Pin for Oil pressure" }).closest("tr")!);
+    await userEvent.click(within(conn).getByRole("button", { name: /^J1\.A2 IP-2/ }));
+    expect(within(conn).getByRole("alert")).toHaveTextContent(/J1\.A2 \(IP-2\) cannot take it\. The document calls it an analog input, which needs an ADC/);
+    expect(oil.value).toBe("ai:AN_IN_1");
+    await userEvent.click(within(conn).getByRole("button", { name: /^J1\.A15 GND/ }));
+    expect(within(conn).getByRole("alert")).toHaveTextContent("J1.A15 (GND) is a ground pin: no signal can be mapped to it.");
+    // the door switch moves to IP-3 with a click on the connector
+    await userEvent.click(within(section).getByRole("combobox", { name: "Pin for Door switch" }).closest("tr")!);
+    await userEvent.click(within(conn).getByRole("button", { name: /^J1\.A3 IP-3/ }));
+    expect((within(section).getByRole("combobox", { name: "Pin for Door switch" }) as HTMLSelectElement).value).toBe("di:IP-3");
+    // renamed while mapping: the pin and the saved setup carry the new name
+    await userEvent.clear(within(section).getByLabelText("Name of Door switch"));
+    await userEvent.type(within(section).getByLabelText("Name of Door switch"), "HW_DoorSw");
+    expect(within(conn).getByRole("button", { name: /^J1\.A3 IP-3, HW_DoorSw/ })).toBeInTheDocument();
+    // the CAN bus of the Networks step is mapped too, to a CAN transceiver only
+    const bus = within(section).getByRole("combobox", { name: "Pin for CAN 0" }) as HTMLSelectElement;
+    expect(bus.value).toBe("can:CAN0");
+    expect(within(bus).getByRole("option", { name: /IP-1 \(not allowed by the HSIS\)/ })).toBeDisabled();
+    await userEvent.click(within(section).getByRole("button", { name: "Confirm Oil pressure" }));
     await cont(); await cont();
-    // the Review step lists it, and it is saved with the hardware
-    const devs = screen.getByRole("list", { name: "Pins that differ from the HSIS" });
-    expect(within(devs).getByText("Oil pressure")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Create project/ }));
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     const hw = onFinish.mock.calls[0][0].hardware;
-    expect(hw.deviations).toEqual([expect.objectContaining({ signal: "Oil pressure", signalKind: "ai", channelKind: "di", pins: ["J1.A2"], level: "mismatch" })]);
+    expect(hw.deviations).toEqual([]);
+    expect(hw.pins).toContainEqual(expect.objectContaining({ pin: "A3", label: "HW_DoorSw", kind: "di" }));
+  });
+});
+
+describe("H/W Signals", () => {
+  it("merges the duplicates after a confirmation, counts the pins, and lets the engineer go on when the board is short", async () => {
+    const s = (id: string, name: string, kind: string, document = "VCU_2W_Signal_Matrix.xlsx", source = "table") => ({
+      id, name, kind, device: "", option: "", details: "", pin: "", mcuPin: "", direction: "", document, quote: "Hardwired_IO", source,
+    });
+    vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
+      documents: [{ name: "VCU_2W_Signal_Matrix.xlsx", ok: true, chars: 400, error: "" }], requirement: { di: 4 }, functions: [],
+      provider: "keyword search", evidence: [],
+      signals: [s("s1", "HW_BrkSwF", "di"), s("s2", "FrontBrakeSwitch", "di", "Features.docx", "ai"), s("s3", "HW_BrkSwR", "di"),
+        s("s4", "HW_KillSw", "di"), s("s5", "HW_SeatOccSw", "di"), s("s6", "HW_APS1_Volt", "ai"), s("s7", "HW_APS2_Volt", "ai")],
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "VCU");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await cont();
+    await analyse([new File(["a"], "VCU_2W_Signal_Matrix.xlsx")]);
+    await cont(); await cont();
+    await screen.findByRole("radiogroup", { name: "Karnex board" });
+    await cont();
+
+    expect(screen.getByRole("tab", { name: "H/W Signals (7)" })).toHaveAttribute("aria-selected", "true");
+    const table = screen.getByRole("table", { name: "Hardware signals" });
+    expect(within(table).getByText("Looks like the same wire as FrontBrakeSwitch")).toBeInTheDocument();
+    expect(within(table).queryByText(/Looks like the same wire as HW_APS2_Volt/)).not.toBeInTheDocument();   // two sensors, not one
+    // 5 digital inputs and 2 analog ones against 3 and 1 on the board: a warning, and Continue stays open
+    expect(screen.getByRole("alert")).toHaveTextContent(/need more pins than Karnex Open ECU — Low variant has \(2 digital inputs, 1 analog input\)\. You can go on/);
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+
+    await userEvent.click(within(table).getByRole("button", { name: "Duplicates of HW_BrkSwF" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "FrontBrakeSwitch is the same wire as HW_BrkSwF" }));
+    expect(screen.queryByRole("checkbox", { name: "HW_APS1_Volt is the same wire as HW_BrkSwF" })).toBeInTheDocument();
+    const group = screen.getByRole("group", { name: "Group of HW_BrkSwF" });
+    await userEvent.click(within(group).getByRole("button", { name: "Merge into HW_BrkSwF" }));
+    // nothing is removed before the engineer confirms
+    const dialog = screen.getByRole("alertdialog", { name: "Merge duplicate signals" });
+    expect(within(dialog).getByText("FrontBrakeSwitch")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(within(table).queryByText(/^Merged:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/signals after the merge/).closest("p")).toHaveTextContent("7 signals after the merge");
+    await userEvent.click(within(group).getByRole("button", { name: "Merge into HW_BrkSwF" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge and remove 1 duplicate" }));
+    expect(within(table).getByText("Merged: FrontBrakeSwitch removed")).toBeInTheDocument();
+    expect(screen.getByText(/signals after the merge/).closest("p")).toHaveTextContent("6 signals after the merge");
+    expect(screen.getByRole("alert")).toHaveTextContent(/\(1 digital input, 1 analog input\)/);
+
+    // the counts follow the merged list
+    await userEvent.click(screen.getByRole("button", { name: "Set the counts to these" }));
+    expect(screen.getByRole("tab", { name: "Counts and peripherals" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
+    await cont(); await cont();
+
+    // on the pins: more signals than pins; those without a pin are a warning, not a stop
+    const section = await screen.findByLabelText("Signals from your documents");
+    expect(within(section).getByRole("alert")).toHaveTextContent(/2 signals have no pin on Karnex Open ECU — Low variant: HW_SeatOccSw, HW_APS2_Volt\. You can go on/);
+    expect(within(section).queryByLabelText("Name of FrontBrakeSwitch")).not.toBeInTheDocument();
+    await userEvent.click(within(section).getByRole("button", { name: /^Confirm all/ }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 });
 

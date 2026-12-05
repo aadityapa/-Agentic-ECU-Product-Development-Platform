@@ -250,6 +250,17 @@ export async function verifyAgainstRequirements(
           note: "K-Stack took the value AI Studio sent and has another one now (K-Stack's own rules follow a value with others). Check which is right." });
     }
   });
+  // ---- Port, Dio, Adc, IoHwAb, Mcu and the clock references against each signal's requirement ----
+  say?.("Checking Port, Dio, Adc, IoHwAb, Mcu and the clock references against the requirement.", 0.93);
+  try {
+    const hw = await verifyHardware(k, id, projectId, flat, say);
+    checked += hw.checked;
+    findings.push(...hw.findings);
+  } catch (e) {
+    findings.push({ severity: "warning", module: "Mcu", item: "hardware modules", parameter: "", expected: "", actual: "",
+      note: `The hardware modules could not be checked: ${e instanceof Error ? e.message : String(e)}` });
+  }
+
   const order = { error: 0, warning: 1, fixed: 2 } as const;
   findings.sort((a, b) => order[a.severity] - order[b.severity] || a.module.localeCompare(b.module) || a.item.localeCompare(b.item));
   return { checked, findings };
@@ -259,4 +270,127 @@ export async function verifyAgainstRequirements(
 export function findingsCsv(findings: Finding[]): string {
   const q = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   return ["Severity,Module,Item,Parameter,Requirement,K-Stack,Note", ...findings.map((f) => [f.severity, f.module, f.item, f.parameter, f.expected, f.actual, f.note].map(q).join(","))].join("\r\n");
+}
+
+
+// ---------------------------------------------------------------- the hardware modules
+
+/** What AI Studio's check answers: findings, and the containers whose values it still needs. */
+export interface HwCheck {
+  checked: number;
+  signals?: number;
+  need: string[];
+  findings: (Finding & { fix?: HwFix })[];
+}
+export type HwFix =
+  | { op: "set"; path: string; name: string; value: string; also?: Record<string, string> }
+  | { op: "insert"; parent: string; type: string; name: string; params?: Record<string, string> }
+  | { op: "module"; name: string };
+interface SnapContainer { path: string; type: string; name: string; params: Record<string, string> | null; refs: Record<string, string> }
+
+const HW_MODULES = ["Port", "Dio", "Adc", "IoHwAb", "Mcu", "Can", "Gpt", "Pwm", "Icu"];
+// containers read in full right away (the clock references are in them); the rest (Port pins) when the check asks
+const READ_NOW = /^(Dio|Adc|IoHwAb|Mcu|Gpt|Pwm|Icu)$|^Can(Controller|ControllerBaudrateConfig|General)$/;
+const keyOf = (f: Finding) => `${f.module}|${f.item}|${f.parameter}`;
+
+/**
+ * K-Stack's hardware modules against the requirement of every signal: AI Studio's check says what
+ * differs; what it can say for certain is set in K-Stack (a value, an entry, a module), then K-Stack
+ * is read again and checked again. What stays is listed.
+ */
+export async function verifyHardware(
+  k: KStackAgent, id: string, projectId: string,
+  flat: (module: string) => Promise<{ path: string; shortName: string; type?: string }[] | null>,
+  say?: (note: string, fraction: number) => void,
+): Promise<{ checked: number; findings: Finding[] }> {
+  const read = async (path: string): Promise<{ params: Record<string, string>; refs: Record<string, string> }> => {
+    type C = { parameters?: { name: string; value?: unknown }[]; references?: { name: string; target?: string; value?: string }[]; refs?: { name: string; target?: string; value?: string }[] };
+    const c = await k.get<C>(`/api/projects/${id}/container?path=${encodeURIComponent(path)}`).catch(() => ({} as C));
+    return {
+      params: Object.fromEntries((c.parameters ?? []).map((x) => [x.name, x.value === null || x.value === undefined ? "" : String(x.value)])),
+      refs: Object.fromEntries((c.references ?? c.refs ?? []).map((x) => [x.name, String(x.target ?? x.value ?? "")])),
+    };
+  };
+  const snapshot = async (): Promise<Record<string, SnapContainer[]>> => {
+    const out: Record<string, SnapContainer[]> = {};
+    for (const m of HW_MODULES) {
+      const tree = await flat(m);
+      if (!tree) continue;                                  // the project has no such module
+      const items = tree.filter((n) => n.path !== m).map((n) => ({
+        path: n.path, type: (n.type ?? "").split("/").pop() || n.shortName.split("_")[0], name: n.shortName, params: null, refs: {},
+      } as SnapContainer));
+      await pool(items.filter((c) => READ_NOW.test(m) || READ_NOW.test(c.type)), async (c) => { Object.assign(c, await read(c.path)); });
+      out[m] = items;
+    }
+    return out;
+  };
+  const ask = async (snap: Record<string, SnapContainer[]>): Promise<HwCheck> => {
+    const r = await fetch(`/api/projects/${projectId}/workspace/verify-hardware`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshot: snap }),
+    });
+    if (!r.ok) throw new Error(r.status === 404 ? "the project has no hardware set-up to check against" : `AI Studio answered ${r.status}`);
+    return r.json();
+  };
+  /** Checked until the check has every value it needs (Port pins are read only when asked for). */
+  const check = async (snap: Record<string, SnapContainer[]>): Promise<HwCheck> => {
+    let res = await ask(snap);
+    for (let round = 0; round < 3 && res.need?.length; round++) {
+      const all = Object.values(snap).flat();
+      await pool(res.need, async (path) => { const c = all.find((x) => x.path === path); if (c) Object.assign(c, await read(path)); });
+      res = await ask(snap);
+    }
+    return res;
+  };
+
+  let snap = await snapshot();
+  let res = await check(snap);
+  const tried = new Map<string, Finding & { fix?: HwFix }>();
+  const refused = new Map<string, string>();
+  for (let pass = 0; pass < 2; pass++) {
+    const fixes = res.findings.filter((f) => f.fix && !tried.has(keyOf(f)));
+    if (!fixes.length) break;
+    say?.(`Correcting ${fixes.length} value(s) in K-Stack to the requirement.`, 0.96);
+    for (const f of fixes) {
+      tried.set(keyOf(f), f);
+      const x = f.fix!;
+      try {
+        if (x.op === "set") {
+          // a fix may set several values together (CAN segments): each one
+          for (const [name, value] of Object.entries(x.also ?? { [x.name]: x.value })) {
+            const out = await k.put<{ ok?: boolean; message?: string }>(`/api/projects/${id}/parameter`, { path: x.path, name, value });
+            if (out && out.ok === false) throw new Error(`${name}: ${out.message ?? "refused"}`);
+          }
+        } else if (x.op === "module") {
+          await k.post(`/api/projects/${id}/modules`, { add: [x.name] });
+        } else {
+          const ops = [{ op: "insert", parent: x.parent, type: x.type, name: x.name },
+            ...Object.entries(x.params ?? {}).map(([name, value]) => ({ op: "set", path: `${x.parent}/${x.name}`, name, value }))];
+          const out = await k.post<{ results?: { index: number; ok: boolean; message?: string }[] }>(`/api/projects/${id}/batch`, { operations: ops, stopOnError: false });
+          const bad = (out.results ?? []).find((r) => !r.ok && r.index === 0);
+          if (bad) throw new Error(bad.message ?? "refused");
+        }
+      } catch (e) { refused.set(keyOf(f), e instanceof Error ? e.message : String(e)); }
+    }
+    snap = await snapshot();                                  // only what K-Stack really has now counts
+    res = await check(snap);
+  }
+
+  const open = new Set(res.findings.map(keyOf));
+  const findings: Finding[] = res.findings.map(({ fix: _fix, ...f }) => {
+    const why = refused.get(keyOf(f));
+    return why ? { ...f, note: `${f.note} K-Stack did not take the correction: ${why}` } : f;
+  });
+  for (const [key, f] of tried) {
+    if (open.has(key)) continue;
+    const { fix: _fix, ...rest } = f;
+    findings.push({ ...rest, severity: "fixed", note: `${rest.note} Corrected to the requirement.` });
+  }
+  return { checked: res.checked, findings };
+}
+
+async function pool<T>(items: T[], work: (item: T) => Promise<void>) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+    for (let i = next++; i < items.length; i = next++) await work(items[i]);
+  }));
 }
