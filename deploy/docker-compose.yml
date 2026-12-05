@@ -11,12 +11,26 @@ services:
       - /opt/karnex/secrets.env          # OPENAI_API_KEY, read from AWS Parameter Store
     volumes:
       - /data:/data                      # projects, knowledge base, boards (backed up daily)
+      - web_files:/srv/web               # the built web pages, handed to nginx at every start
     expose:
       - "8009"
+  # nginx: serves the web pages and passes /api to the backend
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx.Dockerfile       # nginx with deploy/nginx.conf
+    image: karnex-nginx
+    restart: unless-stopped
+    depends_on: [app]
+    volumes:
+      - web_files:/srv/web:ro
+    expose:
+      - "80"
+  # HTTPS (certificate, port 443) in front of nginx: /opt/karnex/Caddyfile sends everything to nginx:80
   web:
     image: caddy:2
     restart: unless-stopped
-    depends_on: [app]
+    depends_on: [nginx]
     ports:
       - "80:80"
       - "443:443"
@@ -25,5 +39,6 @@ services:
       - caddy_data:/data                 # HTTPS certificates once a domain is set
       - caddy_config:/config
 volumes:
+  web_files:
   caddy_data:
   caddy_config:

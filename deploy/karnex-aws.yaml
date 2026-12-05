@@ -160,9 +160,9 @@ Resources:
           fi
           umask 022
           if [ -n "$D" ]; then
-            printf '%s {\n\tencode gzip\n\treverse_proxy app:8009\n}\n' "$D" > Caddyfile
+            printf '%s {\n\tencode gzip\n\treverse_proxy nginx:80\n}\n' "$D" > Caddyfile
           else
-            printf ':80 {\n\tencode gzip\n\treverse_proxy app:8009\n}\n' > Caddyfile
+            printf ':80 {\n\tencode gzip\n\treverse_proxy nginx:80\n}\n' > Caddyfile
           fi
           rm -rf app.old
           if [ -d app ]; then mv app app.old; fi
@@ -180,7 +180,7 @@ Resources:
           set -eu
           echo "$1" > /opt/karnex/domain
           cd /opt/karnex
-          printf '%s {\n\tencode gzip\n\treverse_proxy app:8009\n}\n' "$1" > Caddyfile
+          printf '%s {\n\tencode gzip\n\treverse_proxy nginx:80\n}\n' "$1" > Caddyfile
           docker compose -f app/deploy/docker-compose.yml restart web
           EOS
           chmod 755 /usr/local/bin/karnex-domain
