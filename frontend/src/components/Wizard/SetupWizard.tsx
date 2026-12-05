@@ -86,6 +86,9 @@ export interface WizardResult {
   docs: File[];
   /** Set when the project was created already and the wizard went back: it is updated. */
   projectId?: string;
+  /** Updating: every network and input file the project shall have (by name). A file taken out in the
+   *  wizard is taken out of the project too. Absent: nothing is taken out (editing the hardware). */
+  keepFiles?: string[];
 }
 
 /** What creating the project produced: shown on the last screen. */
@@ -142,6 +145,8 @@ const STALE_BACKEND =
   "The backend is running an older version of the app. Close the ECU Backend and ECU Frontend windows, then run start.bat again.";
 
 /** Files of the buses that still exist (the count may have been lowered), in bus order. */
+/** The documents as a set: the same files in any order give the same key. */
+const docsKey = (files: File[]) => files.map((f) => `${f.name}|${f.size}`).sort().join("\n");
 const busFiles = (files: DbcChoice[], count: number) =>
   files
     .filter((f) => Number(f.channel.replace(/\D/g, "")) < count)
@@ -201,6 +206,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [scan, setScan] = useState<RequirementScan | null>(init("scan", null));
   // the requirement step: `analysis` is what was found; `scan` is what was synced into the setup
   const [reqPhase, setReqPhase] = useState<ReqPhase>(init("reqPhase", "add"));
+  // the documents the synced result describes: with these unchanged, "Change the documents" can go back to it
+  const [syncedDocs, setSyncedDocs] = useState<string>(init("syncedDocs", ""));
   const [analysis, setAnalysis] = useState<RequirementScan | null>(init("analysis", null));
   const [runs, setRuns] = useState<FileRun[]>(init("runs", []));
   const [aiRun, setAiRun] = useState<AiRun>(init("aiRun", { state: "wait", started: 0 }));
@@ -281,7 +288,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const draftNow = (): WizardDraft => ({
     step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
     netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard,
-    platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId,
+    platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId, syncedDocs,
   });
   useEffect(() => {
     if (editing || outcome) return;
@@ -765,6 +772,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const changeDocs = (files: File[]) => {
     ++scanRun.current;
     setReqDocs(files);
+    setSyncedDocs("");                         // the synced result no longer describes the documents
     setScanErr("");
     setAnalysis(null);
     setRuns([]);
@@ -907,6 +915,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     const nets = choicesOf(s.networks ?? [], netPick);
     setNetChoices(nets);
     setIssues(buildIssues(s, aiRun.state === "failed", nets));
+    setSyncedDocs(docsKey(reqDocs));
     setReqPhase("issues");
   };
 
@@ -986,6 +995,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         // going back after the project was created and creating again: only what is new is imported
         docs: editing ? [] : [...reqDocs, ...extra].filter((f) => !sentDocs.current.has(docKey(f))),
         projectId: createdId ?? undefined,
+        keepFiles: editing || !createdId ? undefined
+          : [...busFiles(dbc, req.can), ...busFiles(ldf, req.lin), ...diagFiles(cdd, req.can), ...otherFiles].map((d) => d.file.name)
+            .concat(reqDocs.map((f) => f.name).filter((n) => /\.(dbc|kdbc|ldf|kldf)$/i.test(n))),
       });
       if (out && typeof out === "object") {
         for (const f of [...reqDocs, ...extra]) sentDocs.current.add(docKey(f));
@@ -1502,7 +1514,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             ecuName={ecu?.name ?? ""} took={took} error={scanErr} extras={syncExtras} issues={issues} onIssues={setIssues}
             nodes={netPick} onNode={(k, v) => setNetPick((cur) => ({ ...cur, [k]: v }))}
             onStart={() => void startAnalysis()} onStop={() => { ++scanRun.current; setReqPhase("add"); }}
-            onSync={() => setReqPhase("sync")} onSynced={applyAnalysis} />
+            onSync={() => setReqPhase("sync")} onSynced={applyAnalysis}
+            onChangeDocs={() => setReqPhase("add")}
+            onKeepSynced={syncedDocs && scan && syncedDocs === docsKey(reqDocs) ? () => setReqPhase("issues") : undefined}
+            updating={made || !!outcome} />
         );
 
       case "io":

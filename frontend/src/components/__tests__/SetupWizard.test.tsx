@@ -121,7 +121,7 @@ describe("SetupWizard", () => {
   });
 
   it("walks name, domain, ECU, requirements, functions, board, I/O, networks, pins and creates the project", async () => {
-    const onFinish = vi.fn().mockResolvedValue({ workspace, warning: null });
+    const onFinish = vi.fn().mockResolvedValue({ projectId: "p1", workspace, warning: null });
     const onDone = vi.fn();
     const open = vi.spyOn(workspaceClient, "open").mockResolvedValue({ ok: true, message: "K-Stack is starting with this project.", command: [] });
     vi.spyOn(workspaceClient, "get").mockResolvedValue(workspace);
@@ -278,7 +278,22 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open in K-Stack" }));
     expect(open).toHaveBeenCalledWith("p1", "kstack");
     expect(await screen.findByText("K-Stack is starting with this project.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Go to the project" }));
+
+    // after creating: back to the networks, a database taken out and one added; the update follows the wizard
+    expect(result.keepFiles).toBeUndefined();                                    // a new project: nothing to take out
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Comfort_CAN.kdbc" }));
+    await userEvent.upload(within(screen.getByRole("group", { name: "CAN 1" })).getByLabelText("DBC or KDBC file for CAN 1"), new File(["BU_: BCM"], "Chassis_CAN.dbc"));
+    await cont(); await cont(); await cont();
+    await userEvent.click(screen.getByRole("button", { name: "Update project" }));
+    await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(2));
+    const again = onFinish.mock.calls[1][0];
+    expect(again.projectId).toBe("p1");
+    expect(again.dbc.map((d: { file: File }) => d.file.name)).toContain("Chassis_CAN.dbc");
+    expect(again.keepFiles).toEqual(["Body_CAN.dbc", "Chassis_CAN.dbc", "Wiper.ldf", "BCM_Diag.cdd", "Brake_Diag.kdd", "System.arxml"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Go to the project" }));
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -426,6 +441,18 @@ describe("SetupWizard", () => {
     // removing the documents drops what they added: back to the typical counts
     await userEvent.click(screen.getByRole("button", { name: "Change the documents" }));
     expect(screen.getByText(/^Sync finished/)).toBeInTheDocument();
+    // after the sync the documents can still be added, replaced or removed
+    await userEvent.click(screen.getByRole("button", { name: "Add or change documents" }));
+    expect(screen.getByRole("list", { name: "Requirement documents" })).toHaveTextContent("spec.txt");
+    await userEvent.click(screen.getByRole("button", { name: "Keep the synced result" }));   // nothing changed: back to it
+    expect(screen.getByText(/^Sync finished/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add or change documents" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove scan.png" }));
+    expect(screen.queryByRole("button", { name: "Keep the synced result" })).not.toBeInTheDocument();   // changed: analyse again
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sync all files" }, { timeout: 8000 }));
+    expect(await screen.findByText(/^Sync finished/, {}, { timeout: 8000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     await cont();
   });

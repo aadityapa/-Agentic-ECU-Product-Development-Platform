@@ -128,6 +128,13 @@ export function ProjectProvider({
             for (const f of setup.docs ?? [])
               if (isNet(f.name) && !setup.dbc.some((d) => d.file.name === f.name))
                 workspace = await workspaceClient.addDbc(created.id, f);
+            // updating: a network or input file taken out in the wizard is taken out of the project
+            if (setup.projectId && setup.keepFiles && workspace) {
+              const asServer = (n: string) => n.split(/[\\/]/).pop()!.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+              const keep = new Set(setup.keepFiles.map(asServer));
+              for (const d of workspace.dbcFiles.filter((x) => !keep.has(x.name)))
+                workspace = await workspaceClient.removeDbc(created.id, d.name);
+            }
             for (const n of picked) {
               const name = n.document.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");   // as the server names the copy
               const hit = workspace?.dbcFiles.find((d) => d.name === n.document || d.name === name);

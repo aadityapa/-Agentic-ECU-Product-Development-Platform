@@ -54,6 +54,12 @@ interface Props {
   onStop: () => void;
   onSync: () => void;      // show the sync screen
   onSynced: () => void;    // the animation ended: take the result over
+  /** After the sync: back to the file list, to add, replace or remove documents. */
+  onChangeDocs?: () => void;
+  /** The documents are those of the synced result: go back to it without analysing again. */
+  onKeepSynced?: () => void;
+  /** The project exists: what changes here goes into it with "Update project". */
+  updating?: boolean;
 }
 
 export function RequirementFlow(p: Props) {
@@ -64,7 +70,7 @@ export function RequirementFlow(p: Props) {
   return <Add {...p} />;
 }
 
-function Add({ files, onFiles, onStart, error }: Props) {
+function Add({ files, onFiles, onStart, error, onKeepSynced, updating }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const add = (list: FileList | null) => {
@@ -84,6 +90,12 @@ function Add({ files, onFiles, onStart, error }: Props) {
         Add the specifications of this ECU, as many files as you have. They are analysed to find its inputs, outputs and
         networks, and imported into the project. No documents? Press Continue.
       </p>
+      {updating && (
+        <p className="wiz__hint" role="note">
+          The project exists already. Add, replace or remove documents here, analyse and sync them, then press "Update project" on the last step:
+          new and changed documents are imported (a changed file as a new version), and network files you take out are taken out of the K-Stack input.
+        </p>
+      )}
       <div className={`reqf__drop${over ? " is-over" : ""}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
@@ -112,6 +124,7 @@ function Add({ files, onFiles, onStart, error }: Props) {
       {files.length > 0 && (
         <div className="reqf__actions">
           <span className="reqf__dim">Nothing is changed until you sync the result.</span>
+          {onKeepSynced && <button type="button" className="btn" onClick={onKeepSynced}>Keep the synced result</button>}
           <button type="button" className="btn btn--primary" onClick={onStart}>Start analysis</button>
         </div>
       )}
@@ -560,7 +573,7 @@ function Sync({ files, extras, onSynced }: Props) {
   );
 }
 
-function Issues({ issues, onIssues, scan }: Props) {
+function Issues({ issues, onIssues, scan, files, onChangeDocs }: Props) {
   const [filter, setFilter] = useState<IssueFilter>(NO_FILTER);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const shown = filterIssues(issues, filter);
@@ -587,6 +600,12 @@ function Issues({ issues, onIssues, scan }: Props) {
           ? "The documents were taken over without a problem. Press Continue."
           : "Answer an issue in its text box, or skip it. Your responses are saved with the project. Nothing here blocks you: press Continue when you are done."}
       </p>
+      {onChangeDocs && (
+        <div className="reqf__actions">
+          <span className="reqf__dim">{count(files.length, "document")} synced: {files.map((f) => f.name).join(", ") || "none"}.</span>
+          <button type="button" className="btn" onClick={onChangeDocs}>Add or change documents</button>
+        </div>
+      )}
       {issues.length > 0 && (
         <div className="reqf__filters">
           <div className="reqf__filter-row">
