@@ -6,6 +6,8 @@ import {
   createElement,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -18,6 +20,8 @@ import { workspaceClient, type ProjectWorkspace } from "../api/workspaceClient";
 
 export interface ProjectState {
   project: Project | null;
+  /** The project that was open before a page refresh is being read back. */
+  restoring: boolean;
   activeTab: string;
   busy: boolean;
   error: string | null;
@@ -33,6 +37,13 @@ export interface ProjectState {
   clearError: () => void;
 }
 
+const OPEN_KEY = "karnexOpenProject";
+const TAB_KEY = "karnexOpenTab";
+const kept = (k: string): string => { try { return window.sessionStorage.getItem(k) ?? ""; } catch { return ""; } };
+const keep = (k: string, v: string): void => {
+  try { if (v) window.sessionStorage.setItem(k, v); else window.sessionStorage.removeItem(k); } catch { /* not kept */ }
+};
+
 const Ctx = createContext<ProjectState | null>(null);
 
 export function ProjectProvider({
@@ -43,7 +54,24 @@ export function ProjectProvider({
   initialProject?: Project | null;
 }) {
   const [project, setProject] = useState<Project | null>(initialProject);
-  const [activeTab, setActiveTab] = useState<string>("dashboard");
+  const [activeTab, setActiveTab] = useState<string>(() => (initialProject ? "dashboard" : kept(TAB_KEY) || "dashboard"));
+  // a refresh keeps the page: the open project and its tab are remembered for this browser tab
+  const [restoring, setRestoring] = useState(() => !initialProject && !!kept(OPEN_KEY));
+  const settled = useRef(false);
+  useEffect(() => {
+    if (settled.current) return;
+    settled.current = true;
+    const id = initialProject ? "" : kept(OPEN_KEY);
+    if (!id) return;
+    const tab = kept(TAB_KEY);
+    projectClient.get(id)
+      .then((p) => { setProject((cur) => cur ?? p); if (tab) setActiveTab(tab); })
+      .catch(() => keep(OPEN_KEY, ""))            // deleted, or signed out: the home page
+      .finally(() => setRestoring(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (!restoring) keep(OPEN_KEY, project?.id ?? ""); }, [project?.id, restoring]);
+  useEffect(() => { if (!restoring) keep(TAB_KEY, project ? activeTab : ""); }, [activeTab, project, restoring]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +107,8 @@ export function ProjectProvider({
           const chk = await workspaceClient.check(setup.setup.location, setup.name);
           if (!chk.ok) throw new Error(chk.message);
         }
-        const created = await projectClient.create(setup.name);
+        // the wizard went back after creating: the same project is updated, not made a second time
+        const created = setup.projectId ? await projectClient.get(setup.projectId) : await projectClient.create(setup.name);
         await ecuSelectClient.confirm(
           created.id, setup.ecuNo, setup.requirement, setup.variantId, setup.hardware, setup.custom);
         // project folder, K-Stack project (with DBC files and pin mapping), workspace project
@@ -118,7 +147,7 @@ export function ProjectProvider({
         }
         setProject(await projectClient.get(created.id));
         setActiveTab("dashboard");
-        return { workspace, warning };
+        return { projectId: created.id, workspace, warning };
       } finally {
         setBusy(false);
       }
@@ -185,6 +214,7 @@ export function ProjectProvider({
 
   const value: ProjectState = {
     project,
+    restoring,
     activeTab,
     busy,
     error,

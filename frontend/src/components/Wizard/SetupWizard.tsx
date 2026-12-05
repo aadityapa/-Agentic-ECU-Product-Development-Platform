@@ -28,6 +28,7 @@ import {
 } from "../../api/workspaceClient";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { CreatedSummary } from "./CreatedSummary";
+import { clearDraft, loadDraft, loadFiles, saveDraft, saveFiles, setWizardOpen } from "./wizardDraft";
 import { BusFile, DbcPicker, type DbcChoice } from "./DbcPicker";
 import { FunctionEditor } from "./FunctionEditor";
 import { applyEdit, sourcesOf, type Draft, type EditReview, type FunctionEdit } from "./functionEdits";
@@ -82,10 +83,14 @@ export interface WizardResult {
   dbc: DbcChoice[];
   /** Requirement documents added in the ECU step: imported into the new project. */
   docs: File[];
+  /** Set when the project was created already and the wizard went back: it is updated. */
+  projectId?: string;
 }
 
 /** What creating the project produced: shown on the last screen. */
 export interface WizardOutcome {
+  /** The project that was created (creating again from the wizard updates it). */
+  projectId?: string;
   workspace: ProjectWorkspace | null;
   warning?: string | null;
 }
@@ -145,6 +150,14 @@ const vendorOf = (mcu: string | undefined) => (mcu ?? "").split(" ")[0];
 
 export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const editing = !!existing;
+  // a new project's set-up is kept for this browser tab: a refresh comes back to the same step
+  const snap = useRef(editing ? null : loadDraft()).current;
+  const init = <T,>(key: string, fallback: T): T => {
+    if (!snap || !(key in snap)) return fallback;
+    if (key === "reqPhase") return (snap[key] === "issues" ? "issues" : "add") as T;   // a running analysis does not survive a refresh
+    if (key === "fnIo") return Object.fromEntries(Object.entries(snap[key] as object).filter(([, v]) => v && typeof v === "object")) as T;
+    return snap[key] as T;
+  };
   const [options, setOptions] = useState<WorkspaceOptions | null>(null);
   // K-Stack and the IDE are chosen once the Open ECU is configured, so the
   // platform can match the board's MCU. Editing changes them on the Dashboard.
@@ -158,62 +171,62 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [step, setStep] = useState(0);
-  const [name, setName] = useState(existing?.name ?? "");
-  const [domain, setDomain] = useState("");
-  const [ecuNo, setEcuNo] = useState<number | null>(null);
-  const [fns, setFns] = useState<Fn[]>([]);
+  const [step, setStep] = useState(init("step", 0));
+  const [name, setName] = useState(init("name", existing?.name ?? ""));
+  const [domain, setDomain] = useState(init("domain", ""));
+  const [ecuNo, setEcuNo] = useState<number | null>(init("ecuNo", null));
+  const [fns, setFns] = useState<Fn[]>(init("fns", []));
   // requirement documents: what they ask for replaces the catalogue's typical counts
   const [reqDocs, setReqDocs] = useState<File[]>([]);
-  const [fnIo, setFnIo] = useState<Record<string, FunctionIo | "loading" | "failed">>({});
+  const [fnIo, setFnIo] = useState<Record<string, FunctionIo | "loading" | "failed">>(init("fnIo", {}));
   const [newDocs, setNewDocs] = useState<{ file: File; note: string; basedOn: string }[] | null>(null);
   const [docsBusy, setDocsBusy] = useState(false);
   /** how many network files came from the requirement documents, and whether the engineer confirmed them */
-  const [netFrom, setNetFrom] = useState<{ can: number; lin: number; diag: number } | null>(null);
-  const [netOk, setNetOk] = useState(false);
-  const [fnEdits, setFnEdits] = useState<Record<string, FunctionEdit>>({});
+  const [netFrom, setNetFrom] = useState<{ can: number; lin: number; diag: number } | null>(init("netFrom", null));
+  const [netOk, setNetOk] = useState(init("netOk", false));
+  const [fnEdits, setFnEdits] = useState<Record<string, FunctionEdit>>(init("fnEdits", {}));
   const [fnEditing, setFnEditing] = useState<{ id: string; focus?: string } | null>(null);
   const [editMsg, setEditMsg] = useState("");
   const [boardWarn, setBoardWarn] = useState<string | null>(null);   // the board just picked against the recommendation
-  const [ecuNotes, setEcuNotes] = useState<string[]>([]);          // requirements for the whole ECU, typed on the Functions step
+  const [ecuNotes, setEcuNotes] = useState<string[]>(init("ecuNotes", []));          // requirements for the whole ECU, typed on the Functions step
   const [reqDraft, setReqDraft] = useState({ target: "", text: "" });
   const [designed, setDesigned] = useState<{ id: string; name: string; pins: number; file: File } | null>(null);
   const [designBusy, setDesignBusy] = useState(false);
-  const [scan, setScan] = useState<RequirementScan | null>(null);
+  const [scan, setScan] = useState<RequirementScan | null>(init("scan", null));
   // the requirement step: `analysis` is what was found; `scan` is what was synced into the setup
-  const [reqPhase, setReqPhase] = useState<ReqPhase>("add");
-  const [analysis, setAnalysis] = useState<RequirementScan | null>(null);
-  const [runs, setRuns] = useState<FileRun[]>([]);
-  const [aiRun, setAiRun] = useState<AiRun>({ state: "wait", started: 0 });
-  const [took, setTook] = useState(0);
-  const [issues, setIssues] = useState<RequirementIssue[]>([]);
+  const [reqPhase, setReqPhase] = useState<ReqPhase>(init("reqPhase", "add"));
+  const [analysis, setAnalysis] = useState<RequirementScan | null>(init("analysis", null));
+  const [runs, setRuns] = useState<FileRun[]>(init("runs", []));
+  const [aiRun, setAiRun] = useState<AiRun>(init("aiRun", { state: "wait", started: 0 }));
+  const [took, setTook] = useState(init("took", 0));
+  const [issues, setIssues] = useState<RequirementIssue[]>(init("issues", []));
   // which node this ECU is in each network description the analysis found
-  const [netPick, setNetPick] = useState<Record<string, string>>({});
-  const [netChoices, setNetChoices] = useState<NetworkChoice[]>([]);
+  const [netPick, setNetPick] = useState<Record<string, string>>(init("netPick", {}));
+  const [netChoices, setNetChoices] = useState<NetworkChoice[]>(init("netChoices", []));
   const [scanErr, setScanErr] = useState("");
   const scanRun = useRef(0);
   const scanRef = useRef<RequirementScan | null>(null);
   scanRef.current = scan;
-  const [fnSource, setFnSource] = useState<string>("");
+  const [fnSource, setFnSource] = useState<string>(init("fnSource", ""));
   const [fnBusy, setFnBusy] = useState(false);
   const [newFn, setNewFn] = useState("");
   const [domainQuery, setDomainQuery] = useState("");
   const [ecuQuery, setEcuQuery] = useState("");
-  const [req, setReq] = useState<IoRequirement | null>(null);
-  const [can, setCan] = useState<CanChannel[]>([]);
-  const [lin, setLin] = useState<LinChannel[]>([]);
-  const [edits, setEdits] = useState<Record<string, PinEdit>>({});
+  const [req, setReq] = useState<IoRequirement | null>(init("req", null));
+  const [can, setCan] = useState<CanChannel[]>(init("can", []));
+  const [lin, setLin] = useState<LinChannel[]>(init("lin", []));
+  const [edits, setEdits] = useState<Record<string, PinEdit>>(init("edits", {}));
   // named signals from the documents: the engineer's pin choices, per board
-  const [sigChoices, setSigChoices] = useState<{ board: string; map: Record<string, SignalChoice> }>({ board: "", map: {} });
+  const [sigChoices, setSigChoices] = useState<{ board: string; map: Record<string, SignalChoice> }>(init("sigChoices", { board: "", map: {} }));
   // channels a saved setup put on particular pins (editing an existing project)
   const [savedPlaced, setSavedPlaced] = useState<Record<string, Kind>>({});
-  const [periph, setPeriph] = useState<PeripheralState>(emptyPeripherals);
-  const [choice, setChoice] = useState<string | null>(null); // manual board override
+  const [periph, setPeriph] = useState<PeripheralState>(init("periph", emptyPeripherals));
+  const [choice, setChoice] = useState<string | null>(init("choice", null)); // manual board override
   // "Decide after inputs, outputs and networks": null follows the match (decide
   // later when no board fits outright), true/false is the engineer's own pick
-  const [laterPick, setLaterPick] = useState<boolean | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
-  const [pendingBoard, setPendingBoard] = useState<string | null>(null);
+  const [laterPick, setLaterPick] = useState<boolean | null>(init("laterPick", null));
+  const [confirmed, setConfirmed] = useState(init("confirmed", false));
+  const [pendingBoard, setPendingBoard] = useState<string | null>(init("pendingBoard", null));
   const [boardsTick, setBoardsTick] = useState(0);        // boards were added or removed: match again
   const [result, setResult] = useState<MatchResult | null>(null);
   const [view, setView] = useState<StageView>("3d");
@@ -223,27 +236,56 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // project folder, tools, DBC files, own domains / ECU
-  const [platformTouched, setPlatformTouched] = useState(false);
-  const [setup, setSetup] = useState<ProjectSetupChoice>(emptyChoice);
+  const [platformTouched, setPlatformTouched] = useState(init("platformTouched", false));
+  const [setup, setSetup] = useState<ProjectSetupChoice>(init("setup", emptyChoice));
   const [pathCheck, setPathCheck] = useState<PathCheck | null>(null);
   const [dbc, setDbc] = useState<DbcChoice[]>([]);
   const [ldf, setLdf] = useState<DbcChoice[]>([]);
   const [cdd, setCdd] = useState<DbcChoice[]>([]);
   const [otherFiles, setOtherFiles] = useState<DbcChoice[]>([]);
-  const [suggested, setSuggested] = useState<DomainSuggestion[]>([]);
-  const [suggestedFor, setSuggestedFor] = useState("");
-  const [suggestedBy, setSuggestedBy] = useState("");
-  const [ownDomains, setOwnDomains] = useState<string[]>([]);
+  const [suggested, setSuggested] = useState<DomainSuggestion[]>(init("suggested", []));
+  const [suggestedFor, setSuggestedFor] = useState(init("suggestedFor", ""));
+  const [suggestedBy, setSuggestedBy] = useState(init("suggestedBy", ""));
+  const [ownDomains, setOwnDomains] = useState<string[]>(init("ownDomains", []));
   const [newDomain, setNewDomain] = useState("");
-  const [custom, setCustom] = useState<CustomEcu | null>(null);
+  const [custom, setCustom] = useState<CustomEcu | null>(init("custom", null));
   const [customOpen, setCustomOpen] = useState(false);
-  const [customName, setCustomName] = useState("");
-  const [customFn, setCustomFn] = useState("");
+  const [customName, setCustomName] = useState(init("customName", ""));
+  const [customFn, setCustomFn] = useState(init("customFn", ""));
   const [outcome, setOutcome] = useState<WizardOutcome | null>(null);
+  const [createdId, setCreatedId] = useState<string | null>(null);   // the project exists already: creating again updates it
+  const [filesBack, setFilesBack] = useState(editing || !snap);       // the chosen files were read back after a refresh
+  useEffect(() => {
+    if (filesBack) return;
+    let alive = true;
+    void loadFiles<{ reqDocs?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] }>().then((f) => {
+      if (!alive) return;
+      if (f) {
+        setReqDocs(f.reqDocs ?? []); setDbc(f.dbc ?? []); setLdf(f.ldf ?? []); setCdd(f.cdd ?? []); setOtherFiles(f.otherFiles ?? []);
+      }
+      setFilesBack(true);
+    });
+    return () => { alive = false; };
+  }, [filesBack]);
+  useEffect(() => {
+    if (editing || !filesBack || outcome) return;
+    void saveFiles({ reqDocs, dbc, ldf, cdd, otherFiles });
+  }, [editing, filesBack, outcome, reqDocs, dbc, ldf, cdd, otherFiles]);
+  useEffect(() => {
+    if (editing || outcome) return;
+    const t = setTimeout(() => saveDraft({
+      step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
+      netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard,
+      platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn,
+    }), 250);
+    return () => clearTimeout(t);
+  });
+  const sentDocs = useRef(new Set<string>());
+  const docKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
   const matchSeq = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const stepId = steps[step];
+  const stepId = steps[Math.min(step, steps.length - 1)];
   const ecu = useMemo<CatalogEcu | null>(() => {
     if (ecuNo === 0 && custom)
       return {
@@ -585,8 +627,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     }
     return [...out.values()];
   }, [scan]);
-  const asked = useRef(new Set<string>());
-  useEffect(() => { asked.current.clear(); setFnIo({}); setNewDocs(null); setFnEdits({}); setEditMsg(""); setEcuNotes([]); }, [scan, ecu?.no]);
+  const asked = useRef(new Set<string>(Object.keys(fnIo)));
+  const ioFor = useRef({ scan, ecuNo });
+  useEffect(() => {
+    // what was restored after a refresh belongs to this analysis and ECU: it is kept
+    if (snap && ioFor.current.scan === scan && ioFor.current.ecuNo === ecuNo) return;
+    ioFor.current = { scan, ecuNo };
+    asked.current.clear(); setFnIo({}); setNewDocs(null); setFnEdits({}); setEditMsg(""); setEcuNotes([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scan, ecuNo]);
   useEffect(() => {
     if (!ecu || editing) return;
     for (const f of fns) {
@@ -899,9 +948,16 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
         custom: ecu.no === 0 ? custom : null,
         setup: editing ? null : setup,
         dbc: editing ? [] : [...busFiles(dbc, req.can), ...busFiles(ldf, req.lin), ...diagFiles(cdd, req.can), ...otherFiles],
-        docs: editing ? [] : [...reqDocs, ...extra],
+        // going back after the project was created and creating again: only what is new is imported
+        docs: editing ? [] : [...reqDocs, ...extra].filter((f) => !sentDocs.current.has(docKey(f))),
+        projectId: createdId ?? undefined,
       });
-      if (out && typeof out === "object") { setOutcome(out); setSaving(false); }
+      if (out && typeof out === "object") {
+        for (const f of [...reqDocs, ...extra]) sentDocs.current.add(docKey(f));
+        if (out.projectId) setCreatedId(out.projectId);
+        clearDraft();
+        setOutcome(out); setSaving(false);
+      }
     } catch (e) {
       setError(errText(e));
       setSaving(false);
@@ -1855,8 +1911,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 className={`wiz__step ${i === step ? "is-current" : ""} ${i < step ? "is-done" : ""}`}
                 aria-current={i === step ? "step" : undefined}
                 title={STEP_LABEL[s]}
-                disabled={!canGo(i) || !!outcome}
-                onClick={() => setStep(i)}
+                disabled={!canGo(i)}
+                onClick={() => { if (outcome) { setWizardOpen(true); setOutcome(null); } setStep(i); }}
               >
                 <span className="wiz__stepno">{i + 1}</span>
                 <span className="wiz__steplabel">{STEP_LABEL[s]}</span>
@@ -1891,7 +1947,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
                 {outcome.warning && <p className="wiz__error" role="alert">{outcome.warning}</p>}
                 {outcome.workspace ? (
                   <>
-                    <p className="wiz__help">The project, its K-Stack project and its workspace were created. Open K-Stack to carry on with the configuration.</p>
+                    <p className="wiz__help">{outcome.workspace.hosted
+                      ? "The project, its K-Stack project and its workspace were prepared. Save them on this PC below."
+                      : "The project, its K-Stack project and its workspace were created. Open K-Stack to carry on with the configuration."}</p>
                     <CreatedSummary workspace={outcome.workspace} />
                   </>
                 ) : (
@@ -1904,12 +1962,14 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
             {error && <p className="wiz__error" role="alert">{error}</p>}
           </div>
           <footer className="wiz__nav">
-            {outcome ? <span /> : <button className="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>}
+            {outcome
+              ? <button className="btn" title="Back to the steps: change something and update the project" onClick={() => { setWizardOpen(true); setOutcome(null); setError(null); }}>Back</button>
+              : <button className="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>}
             {outcome ? (
               <button className="btn btn--primary" onClick={onDone ?? onCancel}>Go to the project</button>
             ) : stepId === "review" ? (
               <button className="btn btn--primary" disabled={saving || !ready.review} onClick={() => void finish()}>
-                {saving ? (editing ? "Saving…" : "Creating…") : editing ? "Save hardware" : "Create project"}
+                {saving ? (editing || createdId ? "Saving…" : "Creating…") : editing ? "Save hardware" : createdId ? "Update project" : "Create project"}
               </button>
             ) : (
               <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>Continue</button>

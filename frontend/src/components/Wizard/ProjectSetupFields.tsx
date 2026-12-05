@@ -150,7 +150,11 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
       {!toolsOnly && (
       <>
       <div className="wiz__section">
-        <label className="wiz__h3 pset__label" htmlFor="pset-location">Where should the project be stored?</label>
+        <label className="wiz__h3 pset__label" htmlFor="pset-location">{options?.hosted ? "Where on your PC should the project be stored?" : "Where should the project be stored?"}</label>
+        {options?.hosted && (
+          <p className="wiz__hint">Type a folder of this PC, for example D:\ECU Projects. When the project is created, your browser asks
+            for this folder once and the project is written into it.</p>
+        )}
         <div className="pset__path">
           <input
             id="pset-location"
@@ -186,6 +190,7 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
         )}
       </div>
 
+      {!options?.hosted && (
       <fieldset className="wiz__section pset__group">
         <legend className="wiz__h3">Where is the workspace stored?</legend>
         <label className="wiz__check">
@@ -212,6 +217,7 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
           </div>
         )}
       </fieldset>
+      )}
       </>
       )}
 

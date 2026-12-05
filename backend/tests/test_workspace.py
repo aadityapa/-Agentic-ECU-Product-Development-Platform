@@ -899,3 +899,32 @@ def test_a_network_file_is_served_for_the_kstack_agent_with_unique_message_names
         assert c.get("/api/projects/p/workspace/dbc/none.dbc/content").status_code == 404
     finally:
         app.dependency_overrides.pop(api.get_service, None)
+
+
+def test_hosted_server_keeps_the_pc_folder_and_serves_the_files(wired, tmp_path, monkeypatch):
+    """On the AWS site the folder the engineer names is on their PC: the server works in its own
+    storage and hands the files to the browser."""
+    monkeypatch.setenv("ECU_HOSTED", "1")
+    projects, sel, ws = wired
+    assert ws.options(refresh=True).hosted and not ws.options().canBrowse
+    assert not ws.check("ECU Projects", "VCU").ok
+    chk = ws.check("D:\\00_AI_Studio\\Project\\VCU", "Pro VCU")
+    assert chk.ok and chk.projectDir == "D:\\00_AI_Studio\\Project\\VCU\\" + folder_name("Pro VCU")
+    p = projects.create("Pro VCU")
+    no = _abs(sel)
+    ecu = next(e for e in sel.catalog() if e.no == no)
+    sel.confirm(p.id, no, ecu.requirement, sel.match(no, ecu.requirement).recommendedVariantId, HardwareSetup())
+    made = ws.create(p.id, CreateWorkspaceRequest(location="D:\\00_AI_Studio\\Project\\VCU"))
+    assert made.hosted and made.clientRoot == chk.projectDir
+    assert Path(made.root).is_dir() and str(tmp_path) in made.root      # nothing outside the server's storage
+    listing = ws.files(p.id)
+    assert listing["clientRoot"] == chk.projectDir and listing["files"]
+    first = listing["files"][0]["path"]
+    assert ws.file_path(p.id, first).is_file()
+    with pytest.raises(WorkspaceError):
+        ws.file_path(p.id, "../../workspace.json")
+    kpa = json.loads(ws.file_bytes(p.id, Path(made.kpaPath).relative_to(made.root).as_posix()))
+    assert kpa["WorkspacePath"] == chk.projectDir + "\\02_KStack"            # the PC's folder, not the server's
+    assert str(tmp_path) not in json.dumps(kpa)
+    monkeypatch.delenv("ECU_HOSTED")
+    ws.options(refresh=True)

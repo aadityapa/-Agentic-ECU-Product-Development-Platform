@@ -11,13 +11,20 @@ import { SetupWizard } from "./components/Wizard/SetupWizard";
 import { OpenProjectDialog } from "./components/OpenProjectDialog";
 import { ManualRequirementPrompt } from "./components/ManualRequirementPrompt";
 import { AssistantChat } from "./components/Assistant/AssistantChat";
+import { clearDraft, setWizardOpen, wizardOpen } from "./components/Wizard/wizardDraft";
 
 type Dialog = "create" | "open" | "manual" | null;
 
 function Workspace() {
-  const { project, createConfigured, openProject, importFiles, createManual, closeProject } =
+  const { project, restoring, createConfigured, openProject, importFiles, createManual, closeProject } =
     useProject();
-  const [dialog, setDialog] = useState<Dialog>(null);
+  // a refresh keeps the page: the set-up wizard opens again where it was
+  const [dialog, setDialogState] = useState<Dialog>(() => (wizardOpen() ? "create" : null));
+  const setDialog = (d: Dialog) => {
+    if (d === "create") setWizardOpen(true);
+    else if (dialog === "create") clearDraft();          // cancelled or finished: nothing to come back to
+    setDialogState(d);
+  };
   const importRef = useRef<HTMLInputElement>(null);
 
   // the session ended while working (expired, or the account was removed): back to the home page
@@ -31,6 +38,9 @@ function Workspace() {
     setDialog(null);
     void createManual(text, name);
   };
+
+  // the project that was open before the refresh is being read back: no flash of the home page
+  if (restoring && !project && dialog !== "create") return <div className="app app--home" aria-busy="true" />;
 
   return (
     <div className={project ? "app" : "app app--home"}>

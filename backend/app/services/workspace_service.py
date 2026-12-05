@@ -247,6 +247,22 @@ class WorkspaceError(Exception):
     pass
 
 
+def hosted() -> bool:
+    """The app runs on a server (the AWS site), not on the engineer's PC: the project folder the
+    engineer names is a folder of *their* PC. The server prepares the project in its own storage
+    and the browser saves it into that folder."""
+    return os.environ.get("ECU_HOSTED", "") == "1"
+
+
+_PC_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+|/)")
+
+
+def _pc_join(base: str, name: str) -> str:
+    """A path on the engineer's PC (never touched by the server): joined in its own style."""
+    sep = "/" if base.startswith("/") else "\\"
+    return base.rstrip("\\/") + sep + name if name else base
+
+
 class WorkspaceService:
     def __init__(self, project_service: ProjectService | None = None, data_dir: Path | None = None):
         self.projects = project_service or ProjectService()
@@ -264,8 +280,9 @@ class WorkspaceService:
             platforms.append(ToolOption(id=spec["id"], label=spec["label"], path=exe, found=bool(exe),
                                         vendors=PLATFORM_VENDORS.get(spec["id"], [])))
         opts = WorkspaceOptions(
-            defaultLocation=str(self.default_location()), folders=FOLDERS,
-            kstack=_kstack_installs(), platforms=platforms, canBrowse=self._can_browse())
+            defaultLocation="" if hosted() else str(self.default_location()), folders=FOLDERS,
+            kstack=_kstack_installs(), platforms=platforms,
+            canBrowse=False if hosted() else self._can_browse(), hosted=hosted())
         _cache.update(at=time.time(), value=opts)
         return opts
 
@@ -358,6 +375,12 @@ class WorkspaceService:
         loc = (location or "").strip().strip('"')
         if not loc:
             return PathCheck(ok=False, message="Enter the folder the project should be stored in.")
+        if hosted():
+            if not _PC_PATH.match(loc):
+                return PathCheck(ok=False, message="Use a full path on your PC, for example D:\\ECU Projects.")
+            return PathCheck(ok=True, projectDir=_pc_join(loc, folder_name(name) if name.strip() else ""),
+                             message="A folder on your PC. The project is prepared on the server and saved "
+                                     "into this folder from your browser when it is created.")
         p = Path(loc).expanduser()
         if not p.is_absolute():
             return PathCheck(ok=False, message="Use a full path, for example D:\\ECU Projects.")
@@ -398,8 +421,14 @@ class WorkspaceService:
         chk = self.check(body.location, project.name)
         if not chk.ok:
             raise WorkspaceError(chk.message)
-        root = Path(chk.projectDir)
         ws = self.get(project_id) or ProjectWorkspace(projectId=project_id)
+        if hosted():
+            # the server's own copy; the engineer's folder is written by their browser
+            root = self.data_dir / project_id / "files" / folder_name(project.name)
+            ws.hosted, ws.clientRoot = True, chk.projectDir
+            body.workspaceLocation = ""
+        else:
+            root = Path(chk.projectDir)
         ws.projectName = project.name
         ws.root = str(root)
         ws.userData = str(root / "01_User_Data")
@@ -1149,3 +1178,64 @@ class WorkspaceService:
             return OpenToolResult(ok=not missing, message=missing or "Opened.", command=[path or ""])
         except Exception as e:  # noqa: BLE001
             return OpenToolResult(ok=False, message=f"Could not start it: {e}")
+
+    # ------------------------- the project's files -------------------------
+    def files(self, project_id: str) -> dict:
+        """Every file of the project folder, for the browser to save on the engineer's PC."""
+        ws = self.get(project_id)
+        if not ws or not ws.root or not Path(ws.root).is_dir():
+            raise WorkspaceError("The project has no folder yet.")
+        root = Path(ws.root)
+        out = []
+        for f in sorted(root.rglob("*")):
+            if f.is_file() and not f.is_symlink():
+                out.append({"path": f.relative_to(root).as_posix(), "size": f.stat().st_size})
+        return {"folder": root.name, "clientRoot": ws.clientRoot, "files": out}
+
+    def file_bytes(self, project_id: str, rel: str) -> bytes:
+        """A project file as it is saved on the engineer's PC: paths that point into the server's
+        copy (in the K-Stack project, the IDE project) point into their folder instead."""
+        f = self.file_path(project_id, rel)
+        data = f.read_bytes()
+        ws = self.get(project_id)
+        if not ws or not ws.hosted or not ws.clientRoot or len(data) > 4_000_000:
+            return data
+        root = ws.root.encode()
+        if root not in data:
+            return data
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return data
+        win = not ws.clientRoot.startswith("/")
+
+        def there(m: re.Match) -> str:
+            tail = m.group(1)
+            return ws.clientRoot + (tail.replace("/", "\\") if win else tail)
+
+        swap = lambda t: re.sub(re.escape(ws.root) + r"((?:/[^\s\"'<>|*?]*)?)", there, t)  # noqa: E731
+
+        def walk(v):
+            if isinstance(v, str):
+                return swap(v)
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            if isinstance(v, dict):
+                return {k: walk(x) for k, x in v.items()}
+            return v
+
+        try:
+            return json.dumps(walk(json.loads(text)), indent=2).encode("utf-8")
+        except ValueError:
+            return swap(text).encode("utf-8")
+
+    def file_path(self, project_id: str, rel: str) -> Path:
+        ws = self.get(project_id)
+        if not ws or not ws.root:
+            raise WorkspaceError("The project has no folder yet.")
+        root = Path(ws.root).resolve()
+        f = (root / rel).resolve()
+        if root not in f.parents or not f.is_file():
+            raise WorkspaceError("File not found in the project folder.")
+        return f
+

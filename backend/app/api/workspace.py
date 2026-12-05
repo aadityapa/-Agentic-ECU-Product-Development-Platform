@@ -286,3 +286,33 @@ def open_tool(project_id: str, body: OpenToolRequest, request: Request,
     if is_remote(request) and out.ok:
         out.message = (out.message + " It opened on the computer that runs the app, not on this one.").strip()
     return out
+
+
+@router.get("/projects/{project_id}/workspace/files")
+def project_files(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """The files of the project folder (the browser saves them on the engineer's PC)."""
+    return _run(lambda: svc.files(project_id))
+
+
+@router.get("/projects/{project_id}/workspace/files/content")
+def project_file_content(project_id: str, path: str, svc: WorkspaceService = Depends(get_service)):
+    from fastapi.responses import Response
+
+    return Response(_run(lambda: svc.file_bytes(project_id, path)), media_type="application/octet-stream")
+
+
+@router.get("/projects/{project_id}/workspace/files.zip")
+def project_files_zip(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """The whole project folder as one zip, for browsers that cannot write into a folder."""
+    import io
+    import zipfile
+    from fastapi.responses import Response
+
+    listing = _run(lambda: svc.files(project_id))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for it in listing["files"]:
+            z.writestr(f"{listing['folder']}/{it['path']}", svc.file_bytes(project_id, it["path"]))
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{listing["folder"]}.zip"'})
+

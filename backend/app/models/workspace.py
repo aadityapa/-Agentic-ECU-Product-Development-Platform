@@ -23,6 +23,7 @@ class WorkspaceOptions(BaseModel):
     kstack: list[ToolOption] = Field(default_factory=list)
     platforms: list[ToolOption] = Field(default_factory=list)
     canBrowse: bool = False
+    hosted: bool = False                 # the app runs on a server: project folders are on the engineer's PC
 
 
 class PathCheckRequest(BaseModel):
@@ -186,6 +187,8 @@ class ProjectWorkspace(BaseModel):
     projectId: str
     projectName: str = ""
     root: str = ""                       # <location>/<project name>
+    hosted: bool = False                 # root is the server's copy; the engineer's folder is clientRoot
+    clientRoot: str = ""                 # the project folder on the engineer's PC (hosted only)
     userData: str = ""
     kstack: str = ""
     workspace: str = ""

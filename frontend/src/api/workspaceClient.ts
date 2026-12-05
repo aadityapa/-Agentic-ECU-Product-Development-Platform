@@ -18,6 +18,8 @@ export interface WorkspaceOptions {
   kstack: ToolOption[];
   platforms: ToolOption[];
   canBrowse: boolean;
+  /** The app runs on a server: project folders are folders of the engineer's own PC. */
+  hosted?: boolean;
 }
 
 export interface PathCheck { ok: boolean; projectDir: string; exists: boolean; message: string }
@@ -90,6 +92,9 @@ export interface ProjectWorkspace {
   projectId: string;
   projectName: string;
   root: string;
+  /** Hosted site: `root` is the server's copy, `clientRoot` the folder on the engineer's PC. */
+  hosted?: boolean;
+  clientRoot?: string;
   userData: string;
   kstack: string;
   workspace: string;

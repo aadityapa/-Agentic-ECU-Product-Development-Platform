@@ -23,7 +23,12 @@ export const authClient = {
     post("/setup", { username, password, name, email }).then((r) => json<User>(r)),
   signup: (username: string, password: string, name: string, email: string): Promise<User> =>
     post("/signup", { username, password, name, email }).then((r) => json<User>(r)),
-  logout: (): Promise<void> => post("/logout").then((r) => json<void>(r)),
+  logout: (): Promise<void> => {
+    // what was kept for a page refresh belongs to the engineer who signs out
+    try { window.sessionStorage.clear(); } catch { /* no storage */ }
+    try { indexedDB.deleteDatabase("karnexStudio"); } catch { /* no database */ }
+    return post("/logout").then((r) => json<void>(r));
+  },
   users: (): Promise<User[]> => fetch(`${BASE}/users`).then((r) => json<User[]>(r)),
   addUser: (username: string, password: string, name: string, email: string): Promise<User> =>
     post("/users", { username, password, name, email }).then((r) => json<User>(r)),

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
 import { KStackAgentPanel } from "./KStackAgentPanel";
+import { canSaveToFolder, saveProjectToPc, zipUrl } from "../../api/saveToPc";
 
 // What was created for the project, with the buttons that hand it over to
 // K-Stack and the IDE. Shown at the end of the wizard and on the Dashboard.
@@ -44,6 +45,27 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
     }
   };
 
+  // hosted site: the paths shown are those of the engineer's PC, where the browser saves the project
+  const pcRoot = ws.hosted ? ws.clientRoot ?? "" : "";
+  const shown = (p: string) => {
+    if (!pcRoot || !p.startsWith(ws.root)) return p;
+    const tail = p.slice(ws.root.length);
+    return pcRoot + (pcRoot.startsWith("/") ? tail : tail.replace(/\//g, "\\"));
+  };
+  const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
+  const [progress, setProgress] = useState("");
+  const savePc = async () => {
+    setBusy("save"); setSaved(null); setProgress("");
+    try {
+      const r = await saveProjectToPc(ws.projectId, (d, t) => setProgress(`${d} of ${t} files`));
+      if (r) setSaved({ ok: true, text: `${r.written} files were saved in ${r.into} on this PC.` });
+    } catch (e) {
+      setSaved({ ok: false, text: errText(e) });
+    } finally {
+      setBusy(""); setProgress("");
+    }
+  };
+
   const generate = async () => {
     setBusy("generate");
     setStatus(null);
@@ -67,7 +89,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
             <span className="made__mark" aria-hidden="true">{it.ok ? "✓" : "!"}</span>
             <div>
               <div className="made__title">{it.title}<span className="made__detail">{it.detail}</span></div>
-              {it.path && <code className="made__path">{it.path}</code>}
+              {it.path && <code className="made__path">{shown(it.path)}</code>}
             </div>
           </li>
         ))}
@@ -104,6 +126,24 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
           )}
         </dd>
       </dl>
+      {ws.hosted && (
+        <div className="wiz__note" role="group" aria-label="Save the project on this PC">
+          <strong>Save the project on this PC</strong>
+          <p className="wiz__hint">The project was prepared on the server. Save it into <code>{pcRoot}</code>: the browser asks for the
+            folder once (choose the folder you typed on the first step) and writes the project into it. Save again after changes.</p>
+          <div className="made__actions">
+            {canSaveToFolder() && (
+              <button className="btn btn--primary" disabled={busy !== ""} onClick={() => void savePc()}>
+                {busy === "save" ? `Saving… ${progress}` : "Save to this PC"}
+              </button>
+            )}
+            <a className="btn" href={zipUrl(ws.projectId)} download>Download as a zip</a>
+          </div>
+          {!canSaveToFolder() && <p className="wiz__hint">This browser cannot write into a folder. Chrome and Edge can; here the zip is the way.</p>}
+          {saved && <p className={saved.ok ? "made__ok" : "wiz__error"} role="status">{saved.text}</p>}
+        </div>
+      )}
+      {!ws.hosted && (
       <div className="made__actions">
         <button className="btn btn--primary" disabled={!ws.kpaPath || busy !== ""} onClick={() => void open("kstack")}>
           {busy === "kstack" ? (ws.generateConfigured ? "Updating and generating…" : "Updating inputs…") : "Open in K-Stack"}
@@ -118,6 +158,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
         </button>
         <button className="btn" disabled={busy !== ""} onClick={() => void open("folder")}>Open project folder</button>
       </div>
+      )}
       {status && <p className={status.ok ? "made__ok" : "wiz__error"} role="status">{status.text}</p>}
       <KStackAgentPanel workspace={ws} />
       {(ws.lastGenerate?.steps ?? []).length > 0 && (

@@ -15,7 +15,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     ECU_STATIC_DIR=/app/web \
     ECU_DATA_DIR=/data/projects \
-    ECU_WATCH_INPUTS=0
+    ECU_WATCH_INPUTS=0 \
+    ECU_HOSTED=1
 WORKDIR /app
 RUN pip install --no-cache-dir \
       "fastapi>=0.110" "uvicorn[standard]>=0.29" "pydantic>=2.6" "python-multipart>=0.0.9" \
