@@ -24,6 +24,7 @@ class WorkspaceOptions(BaseModel):
     platforms: list[ToolOption] = Field(default_factory=list)
     canBrowse: bool = False
     hosted: bool = False                 # the app runs on a server: project folders are on the engineer's PC
+    scanned: Optional[dict] = None       # last "Check this computer": {computer, at, tools: [...]}
 
 
 class PathCheckRequest(BaseModel):

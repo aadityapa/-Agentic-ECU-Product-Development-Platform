@@ -6,6 +6,11 @@ import {
   type WorkspaceOptions,
 } from "../../api/workspaceClient";
 import { FolderPicker } from "./FolderPicker";
+import { PICKED, canSaveToFolder, pickProjectFolder } from "../../api/saveToPc";
+import {
+  checkThisComputer, checkerUrl, compilersFound, keepScan, parseScan, platformVersions, scanFor, scanSummary, withScan,
+  type ToolScan,
+} from "../../api/pcTools";
 import { ALL_COMPILERS, COMPILERS, COMPILER_VERSIONS, WORKSPACE_VERSIONS, versionInPath } from "./toolVersions";
 
 // Where the project lives and which tools it uses: project folder, workspace
@@ -82,12 +87,67 @@ interface Props {
   /** MCU of the chosen board: the default for "Target device". */
   mcu?: string;
   onCheck?: (c: PathCheck | null) => void;
+  /** Called when "Check this PC" found more tools: the options with them. */
+  onOptions?: (o: WorkspaceOptions) => void;
   /** "folder": where the project and workspace are stored. "tools": which
    *  K-Stack and IDE platform. "all": both. */
   section?: "all" | "folder" | "tools";
 }
 
-export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mcu, onCheck, section = "all" }: Props) {
+export function ProjectSetupFields({ name, choice, onChoice, options: given, vendor, mcu, onCheck, onOptions, section = "all" }: Props) {
+  // what "Check this PC" found is part of the options: more K-Stack installations, IDEs marked installed
+  const [checked, setChecked] = useState<ToolScan | null>(null);
+  const scan = checked ?? scanFor(given);
+  const options = given ? withScan(given, scan) : given;
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState("");
+  const [checkSteps, setCheckSteps] = useState(false);
+  const found = (s: ToolScan, base: WorkspaceOptions) => {
+    setChecked(s);
+    const o = withScan(base, s);
+    onOptions?.(o);
+    // nothing chosen yet: take what was found
+    const patch: Partial<ProjectSetupChoice> = {};
+    if (!choice.kstackExe && o.kstack[0]) patch.kstackExe = o.kstack[0].path;
+    const v = platformVersions(s, choice.platformId)[0];
+    if (v && !choice.workspaceVersion) patch.workspaceVersion = v;
+    if (Object.keys(patch).length) onChoice({ ...choice, ...patch });
+  };
+  const checkPc = async () => {
+    setCheckNote("");
+    if (given?.hosted) { setCheckSteps(true); return; }
+    setChecking(true);
+    try {
+      const o = await checkThisComputer();
+      found((o.scanned as ToolScan | null) ?? { tools: [] }, o);
+    } catch (e) {
+      setCheckNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  const readList = async (file: File | undefined) => {
+    if (!file || !given) return;
+    setCheckNote("");
+    try {
+      const s = parseScan(await file.text());
+      keepScan(s);
+      found(s, given);
+      setCheckSteps(false);
+    } catch (e) {
+      setCheckNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const pickedName = choice.location.startsWith(PICKED) ? choice.location.slice(PICKED.length) : null;
+  const pickFolder = async () => {
+    setBrowseNote("");
+    try {
+      const n = await pickProjectFolder();
+      if (n) onChoice({ ...choice, location: PICKED + n });
+    } catch (e) {
+      setBrowseNote(e instanceof Error ? e.message : String(e));
+    }
+  };
   const toolsOnly = section === "tools";
   const showTools = section !== "folder";
   const [check, setCheck] = useState<PathCheck | null>(null);
@@ -137,11 +197,17 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
   const platform = platforms.find((p) => p.id === choice.platformId);
   const recommended = recommendedPlatform(options, vendor);
   // versions offered for the chosen platform; the installed one (read from its folder name) comes first
-  const installedVersion = platform?.found ? versionInPath(platform.path) : "";
+  const scannedVersions = platformVersions(scan, choice.platformId);
+  const installedVersion = scannedVersions[0] || (platform?.found ? versionInPath(platform.path) : "");
+  const installedVersions = [...new Set([...scannedVersions, installedVersion].filter(Boolean))];
   const listedVersions = WORKSPACE_VERSIONS[choice.platformId] ?? [];
-  const wsVersions = installedVersion && !listedVersions.includes(installedVersion) ? [installedVersion, ...listedVersions] : listedVersions;
-  const compilers = (vendor && COMPILERS[vendor]) || ALL_COMPILERS;
-  const compilerVersions = COMPILER_VERSIONS[choice.compiler ?? ""] ?? [];
+  const wsVersions = [...installedVersions, ...listedVersions.filter((v) => !installedVersions.includes(v))];
+  // compilers found on the PC come first, with the versions found
+  const pcCompilers = compilersFound(scan);
+  const usual = (vendor && COMPILERS[vendor]) || ALL_COMPILERS;
+  const compilers = [...Object.keys(pcCompilers), ...usual.filter((c) => !(c in pcCompilers))];
+  const pcCompilerVersions = pcCompilers[choice.compiler ?? ""] ?? [];
+  const compilerVersions = [...pcCompilerVersions, ...(COMPILER_VERSIONS[choice.compiler ?? ""] ?? []).filter((v) => !pcCompilerVersions.includes(v))];
   const projectDir = check?.projectDir || "";
   const sep = projectDir.includes("\\") ? "\\" : "/";
 
@@ -152,10 +218,17 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
       <div className="wiz__section">
         <label className="wiz__h3 pset__label" htmlFor="pset-location">{options?.hosted ? "Where on your PC should the project be stored?" : "Where should the project be stored?"}</label>
         {options?.hosted && (
-          <p className="wiz__hint">Type a folder of this PC, for example D:\ECU Projects. When the project is created, your browser asks
-            for this folder once and the project is written into it.</p>
+          <p className="wiz__hint">Choose the folder with Browse, or type its path, for example D:\ECU Projects. The project is
+            written into it when it is created.</p>
         )}
         <div className="pset__path">
+          {pickedName !== null ? (
+            <div id="pset-location" className="wiz__input pset__picked" role="status">
+              <strong>{pickedName}</strong>
+              <span className="wiz__hint"> chosen on this PC. The browser does not tell a web page the full path.</span>
+              <button type="button" className="wiz__linkbtn" onClick={() => set({ location: "" })}>Type a path instead</button>
+            </div>
+          ) : (
           <input
             id="pset-location"
             className="wiz__input"
@@ -164,6 +237,10 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
             value={choice.location}
             onChange={(e) => set({ location: e.target.value })}
           />
+          )}
+          {options?.hosted && canSaveToFolder() && (
+            <button type="button" className="btn btn--sm" onClick={() => void pickFolder()}>Browse…</button>
+          )}
           {options?.canBrowse && (
             <button type="button" className="btn btn--sm" onClick={() => browse("location", "Where should the project be stored?")}>Browse…</button>
           )}
@@ -222,6 +299,32 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
       )}
 
       {showTools && (
+      <div className="pset__check" role="group" aria-label="Check this PC">
+        <button type="button" className="btn btn--sm" disabled={checking} onClick={() => void checkPc()}>
+          {checking ? "Checking every drive…" : "Check this PC"}
+        </button>
+        <span className="wiz__hint">
+          {checking ? "Looking for K-Stack, IDEs and compilers. This can take a few minutes."
+            : scan ? scanSummary(scan)
+            : "Searches every drive of this PC for K-Stack, the IDEs, their versions and the compilers, and fills the lists below."}
+        </span>
+        {checkSteps && (
+          <ol className="pset__steps">
+            <li>The site runs on a server and cannot look at your PC itself. <a href={checkerUrl} download="Find-ECU-Tools.bat">Download the checker</a> (Find-ECU-Tools.bat).</li>
+            <li>Run it on this PC (double-click; Windows may ask you to confirm). It only reads the names of installed programs and
+              writes the list to <code>ecu-tools.json</code> next to itself. Nothing is sent anywhere.</li>
+            <li>
+              <label>Choose that <code>ecu-tools.json</code>:{" "}
+                <input type="file" accept=".json,application/json" aria-label="The list the checker wrote"
+                  onChange={(e) => { void readList(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </li>
+          </ol>
+        )}
+        {checkNote && <p className="wiz__error" role="alert">{checkNote}</p>}
+      </div>
+      )}
+      {showTools && (
       <div className="pset__tools">
         <label className="wiz__f">
           <span>Which K-Stack version is used?</span>
@@ -275,7 +378,7 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
         <div className="wiz__f">
           <span>Workspace version</span>
           <PickOrType label="Workspace version" value={choice.workspaceVersion ?? ""}
-            options={wsVersions} marks={installedVersion ? { [installedVersion]: "installed" } : {}}
+            options={wsVersions} marks={Object.fromEntries(installedVersions.map((v) => [v, "installed"]))}
             empty={platform ? "Choose the version" : "Choose the platform first"} placeholder="For example 3.5"
             onChange={(v) => set({ workspaceVersion: v })} />
           {platform && <span className="wiz__hint">Versions of {platform.label}.</span>}
@@ -287,11 +390,17 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
             placeholder="For example S32K144"
             value={choice.targetDevice ?? ""} onChange={(e) => set({ targetDevice: e.target.value })} />
           {mcu && (choice.targetDevice ?? "") === mcu && <span className="wiz__hint">Taken from the board. Change it if your part differs.</span>}
+          {mcu && !!(choice.targetDevice ?? "").trim() && (choice.targetDevice ?? "").trim() !== mcu && (
+            <span className="wiz__hint">Used instead of the board's {mcu} everywhere: hardware views, K-Stack device and the workspace project.{" "}
+              <button type="button" className="wiz__linkbtn" onClick={() => set({ targetDevice: mcu })}>Back to the board's device</button>
+            </span>
+          )}
         </label>
 
         <div className="wiz__f">
           <span>Compiler</span>
           <PickOrType label="Compiler" value={choice.compiler ?? ""} options={compilers}
+            marks={Object.fromEntries(Object.keys(pcCompilers).map((c) => [c, "installed"]))}
             empty="Choose the compiler" placeholder="Compiler name"
             onChange={(v) => set({ compiler: v, compilerVersion: "" })} />
         </div>
@@ -299,6 +408,7 @@ export function ProjectSetupFields({ name, choice, onChoice, options, vendor, mc
         <div className="wiz__f">
           <span>Compiler version</span>
           <PickOrType label="Compiler version" value={choice.compilerVersion ?? ""} options={compilerVersions}
+            marks={Object.fromEntries(pcCompilerVersions.map((v) => [v, "installed"]))}
             empty={choice.compiler ? "Choose the version" : "Choose the compiler first"} placeholder="For example 6.3.1"
             onChange={(v) => set({ compilerVersion: v })} />
           {choice.compiler && compilerVersions.length > 0 && <span className="wiz__hint">Versions of {choice.compiler}.</span>}

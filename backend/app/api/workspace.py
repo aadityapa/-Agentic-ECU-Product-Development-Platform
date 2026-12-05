@@ -43,6 +43,22 @@ def options(request: Request, refresh: bool = False, svc: WorkspaceService = Dep
     return opts.model_copy(update={"canBrowse": False}) if is_remote(request) else opts
 
 
+@router.post("/workspace/scan-tools", response_model=WorkspaceOptions)
+def scan_tools(svc: WorkspaceService = Depends(get_service)):
+    """Check this computer for K-Stack, IDEs and compilers (takes up to a few minutes)."""
+    return _run(svc.scan_tools)
+
+
+@router.get("/workspace/find-tools.bat")
+def find_tools_script():
+    """The checker the engineer runs on their own PC when the app runs on a server."""
+    from fastapi.responses import Response
+    from app.services import tool_scan
+
+    return Response(tool_scan.script(), media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="Find-ECU-Tools.bat"'})
+
+
 @router.post("/workspace/browse", response_model=BrowseResult)
 def browse(body: BrowseRequest, request: Request, svc: WorkspaceService = Depends(get_service)):
     if is_remote(request):

@@ -50,6 +50,27 @@ function db(): Promise<IDBDatabase | null> {
   });
 }
 
+/** A value kept in the browser's database (it can hold files and folder handles). */
+export async function kvGet<T>(key: string): Promise<T | null> {
+  const d = await db();
+  if (!d) return null;
+  return new Promise((resolve) => {
+    try {
+      const r = d.transaction(STORE, "readonly").objectStore(STORE).get(key);
+      r.onsuccess = () => resolve((r.result as T) ?? null);
+      r.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+export async function kvSet(key: string, v: unknown): Promise<void> {
+  const d = await db();
+  if (!d) return;
+  try {
+    const os = d.transaction(STORE, "readwrite").objectStore(STORE);
+    if (v == null) os.delete(key); else os.put(v, key);
+  } catch { /* not kept */ }
+}
+
 export async function loadFiles<T>(): Promise<T | null> {
   const d = await db();
   if (!d) return null;

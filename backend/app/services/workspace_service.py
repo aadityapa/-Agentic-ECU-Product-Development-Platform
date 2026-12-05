@@ -254,6 +254,7 @@ def hosted() -> bool:
     return os.environ.get("ECU_HOSTED", "") == "1"
 
 
+PICKED = "browser:"        # location prefix of a folder chosen in the browser's folder window
 _PC_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+|/)")
 
 
@@ -282,9 +283,24 @@ class WorkspaceService:
         opts = WorkspaceOptions(
             defaultLocation="" if hosted() else str(self.default_location()), folders=FOLDERS,
             kstack=_kstack_installs(), platforms=platforms,
-            canBrowse=False if hosted() else self._can_browse(), hosted=hosted())
+            canBrowse=False if hosted() else self._can_browse(), hosted=hosted(),
+            scanned=None if hosted() else self._scanned())
         _cache.update(at=time.time(), value=opts)
         return opts
+
+    def _scanned(self) -> dict | None:
+        from app.services import tool_scan
+
+        return tool_scan.load(self.data_dir)
+
+    def scan_tools(self) -> WorkspaceOptions:
+        """Check this computer: every drive is searched for K-Stack, the IDEs and the compilers."""
+        from app.services import tool_scan
+
+        if hosted():
+            raise WorkspaceError("The server cannot see your PC. Use the checker for your PC instead.")
+        tool_scan.save(self.data_dir, tool_scan.scan())
+        return self.options(refresh=True)
 
     @staticmethod
     def default_location() -> Path:
@@ -376,8 +392,13 @@ class WorkspaceService:
         if not loc:
             return PathCheck(ok=False, message="Enter the folder the project should be stored in.")
         if hosted():
+            if loc.startswith(PICKED):
+                # chosen with Browse: the browser holds the folder itself and only tells its name
+                folder = _INVALID.sub("_", loc[len(PICKED):].strip()) or "folder"
+                return PathCheck(ok=True, projectDir=_pc_join(folder, folder_name(name) if name.strip() else ""),
+                                 message="The folder you chose. The project is written into it when it is created.")
             if not _PC_PATH.match(loc):
-                return PathCheck(ok=False, message="Use a full path on your PC, for example D:\\ECU Projects.")
+                return PathCheck(ok=False, message="Use a full path on your PC, for example D:\\ECU Projects, or choose the folder with Browse.")
             return PathCheck(ok=True, projectDir=_pc_join(loc, folder_name(name) if name.strip() else ""),
                              message="A folder on your PC. The project is prepared on the server and saved "
                                      "into this folder from your browser when it is created.")
@@ -456,6 +477,8 @@ class WorkspaceService:
                         if (v := (getattr(body, k, "") or "").strip().strip('"')[:300])}
         self._save(ws)
         self._note_toolchain(project_id, ws)
+        # a target device other than the board's becomes the project's MCU everywhere
+        self.selections.set_mcu(project_id, ws.toolchain.get("targetDevice", ""))
         return self.generate(project_id)
 
     def _note_toolchain(self, project_id: str, ws: ProjectWorkspace) -> None:

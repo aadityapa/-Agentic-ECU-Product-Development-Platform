@@ -238,6 +238,23 @@ class EcuSelectService:
             return None
         return EcuSelection.model_validate(json.loads(p.read_text(encoding="utf-8")))
 
+    def set_mcu(self, project_id: str, target: str) -> EcuSelection | None:
+        """The engineer's target device: it replaces the board's MCU wherever the project names it
+        (hardware, K-Stack device, workspace project). Empty, or the board's own, undoes it."""
+        sel = self.get(project_id)
+        if not sel:
+            return None
+        board = (variant_by_id(sel.variantId) or {}).get("mcu", sel.mcu)
+        target = (target or "").strip() or board
+        if sel.mcu == target and sel.mcuOverride == (target != board):
+            return sel
+        sel.mcu, sel.mcuOverride = target, target != board
+        self._path(project_id).write_text(sel.model_dump_json(indent=2), encoding="utf-8")
+        project = self.projects.get(project_id)
+        project.setup.microcontroller = target
+        self.projects.store.save(project)
+        return sel
+
     def confirm(self, project_id: str, ecu_no: int,
                 requirement: IoRequirement | None = None,
                 variant_id: str | None = None,
@@ -253,11 +270,15 @@ class EcuSelectService:
         if not variant:
             raise UnknownVariant(f"Unknown Karnex variant: {chosen_id}")
 
+        # a target device the engineer stated for this board stays when the hardware is saved again
+        prev = self.get(project_id)
+        keep = prev if prev and prev.mcuOverride and prev.variantId == variant["id"] else None
         sel = EcuSelection(
             projectId=project_id, ecuNo=result.ecu.no, ecuName=result.ecu.name,
             category=result.ecu.category, requirement=result.requirement,
             matches=result.matches, recommendedVariantId=result.recommendedVariantId,
-            variantId=variant["id"], variantName=variant["name"], mcu=variant["mcu"],
+            variantId=variant["id"], variantName=variant["name"],
+            mcu=keep.mcu if keep else variant["mcu"], mcuOverride=bool(keep),
             overridden=chosen_id != result.recommendedVariantId,
             hardware=hardware or HardwareSetup(domain=result.ecu.category),
             custom=custom if result.ecu.no == 0 else None)
@@ -265,7 +286,7 @@ class EcuSelectService:
 
         project.ecuType = result.ecu.name
         project.setup.ecuType = result.ecu.name
-        project.setup.microcontroller = variant["mcu"]
+        project.setup.microcontroller = sel.mcu
         history_service.append(
             project, HistoryEventKind.STATUS_CHANGED,
             f"ECU selected from catalogue: {result.ecu.name} -> {variant['name']}.")

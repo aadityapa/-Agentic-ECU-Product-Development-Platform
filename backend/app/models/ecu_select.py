@@ -330,6 +330,7 @@ class EcuSelection(BaseModel):
     variantId: str
     variantName: str
     mcu: str
+    mcuOverride: bool = False            # the engineer stated another target device than the board's
     overridden: bool = False             # engineer picked a non-recommended variant
     hardware: HardwareSetup = Field(default_factory=HardwareSetup)
     custom: Optional[CustomEcu] = None

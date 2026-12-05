@@ -28,6 +28,7 @@ import {
 } from "../../api/workspaceClient";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { CreatedSummary } from "./CreatedSummary";
+import { scanFor, withScan } from "../../api/pcTools";
 import { clearDraft, loadDraft, loadFiles, saveDraft, saveFiles, setWizardOpen } from "./wizardDraft";
 import { BusFile, DbcPicker, type DbcChoice } from "./DbcPicker";
 import { FunctionEditor } from "./FunctionEditor";
@@ -344,7 +345,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
     let alive = true;
     workspaceClient
       .options()
-      .then((o) => { if (alive) { setOptions(o); setSetup((c) => defaultChoice(o, c)); } })
+      .then((given) => { if (alive) { const o = withScan(given, scanFor(given)); setOptions(o); setSetup((c) => defaultChoice(o, c)); } })
       .catch((e) => { if (alive && /\b40[45]\b|Not Found/i.test(errText(e))) setLoadError(STALE_BACKEND); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -473,7 +474,13 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
   const isCustomBoard = (id: string) => variants.some((v) => v.id === id && v.custom);
 
   const variantId = choice ?? result?.recommendedVariantId ?? null;
-  const variant = variants.find((v) => v.id === variantId) ?? null;
+  const boardVariant = variants.find((v) => v.id === variantId) ?? null;
+  // a target device the engineer states replaces the board's MCU wherever the set-up names it
+  const targetDevice = (setup.targetDevice ?? "").trim();
+  const variant = useMemo(
+    () => (!editing && boardVariant && targetDevice && targetDevice !== boardVariant.mcu
+      ? { ...boardVariant, mcu: targetDevice, mcuAssumed: false } : boardVariant),
+    [editing, boardVariant, targetDevice]);
 
   // ---- suggest the IDE platform that suits the configured Open ECU ----
   useEffect(() => {
@@ -1772,7 +1779,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               onChoice={(c) => { if (c.platformId !== setup.platformId) setPlatformTouched(true); setSetup(c); }}
               options={options}
               vendor={vendorOf(variant.mcu)}
-              mcu={variant.mcu}
+              mcu={boardVariant?.mcu ?? variant.mcu}
+              onOptions={setOptions}
               section="tools"
             />
           </>
@@ -1834,7 +1842,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone }: Props) {
               <dd>{toPeripheralSetup(periph, variant.peripherals ?? []).map((p) => `${p.count} × ${p.name}`).join("; ") || "None chosen"}</dd>
               {!editing && options && (
                 <>
-                  <dt>Stored in</dt><dd><code className="wiz__path">{pathCheck?.projectDir || setup.location}</code></dd>
+                  <dt>Stored in</dt><dd><code className="wiz__path">{pathCheck?.projectDir || setup.location.replace(/^browser:/, "")}</code></dd>
                   <dt>Workspace</dt>
                   <dd>
                     {options.platforms.find((p) => p.id === setup.platformId)?.label ?? "No platform chosen"}

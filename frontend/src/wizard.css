@@ -1182,3 +1182,10 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .ksa__box { display: grid; gap: 8px; font-size: 13px; } .ksa__box ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--text-dim); }
 .ksa__code strong { font-size: 20px; letter-spacing: 3px; font-family: var(--mono, monospace); }
 .ksa__findings { font-size: 12.5px; width: 100%; } .ksa__findings ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; max-height: 220px; overflow: auto; }
+
+/* "Check this PC" and the folder chosen with Browse */
+.pset__check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+.pset__check > .wiz__hint { flex: 1 1 320px; margin: 0; }
+.pset__steps { flex: 1 1 100%; margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
+.pset__steps a { text-decoration: underline; }
+.pset__picked { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }

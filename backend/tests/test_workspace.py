@@ -926,5 +926,25 @@ def test_hosted_server_keeps_the_pc_folder_and_serves_the_files(wired, tmp_path,
     kpa = json.loads(ws.file_bytes(p.id, Path(made.kpaPath).relative_to(made.root).as_posix()))
     assert kpa["WorkspacePath"] == chk.projectDir + "\\02_KStack"            # the PC's folder, not the server's
     assert str(tmp_path) not in json.dumps(kpa)
+    picked = ws.check("browser:VCU", "Pro VCU")
+    assert picked.ok and picked.projectDir == "VCU\\" + folder_name("Pro VCU")
     monkeypatch.delenv("ECU_HOSTED")
     ws.options(refresh=True)
+
+
+def test_target_device_becomes_the_projects_mcu_everywhere(wired, tmp_path):
+    projects, sel, ws = wired
+    p = projects.create("Target")
+    sel.confirm(p.id, _abs(sel), None, None, HardwareSetup())
+    board = sel.get(p.id).mcu
+    out = ws.create(p.id, CreateWorkspaceRequest(location=str(tmp_path / "store"), targetDevice="Infineon AURIX TC397XP"))
+    now = sel.get(p.id)
+    assert now.mcu == "Infineon AURIX TC397XP" and now.mcuOverride
+    assert projects.get(p.id).setup.microcontroller == "Infineon AURIX TC397XP"
+    kpa = json.loads(Path(out.kpaPath).read_text(encoding="utf-8"))
+    assert kpa["DevicePartNumber"] == "TC397XP"
+    # saving the hardware again keeps it; the board's own device (or none) undoes it
+    sel.confirm(p.id, _abs(sel), None, now.variantId, HardwareSetup())
+    assert sel.get(p.id).mcu == "Infineon AURIX TC397XP"
+    ws.create(p.id, CreateWorkspaceRequest(location=str(tmp_path / "store"), targetDevice=board))
+    assert sel.get(p.id).mcu == board and not sel.get(p.id).mcuOverride

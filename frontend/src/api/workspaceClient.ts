@@ -20,6 +20,8 @@ export interface WorkspaceOptions {
   canBrowse: boolean;
   /** The app runs on a server: project folders are folders of the engineer's own PC. */
   hosted?: boolean;
+  /** PC app: what the last "Check this computer" found. */
+  scanned?: unknown;
 }
 
 export interface PathCheck { ok: boolean; projectDir: string; exists: boolean; message: string }
