@@ -5,7 +5,7 @@
 > goes to *Decisions*. Update *Last updated* each time. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-06 · latest commit on `main`: `4f1b5fc` (K-Stack SWC agent 0204–0209, device knowledge 0206/0207, PWM through IoHwAb; the earlier K-Stack push fixes, wizard step swap, auto-configuration stages 1–4 and the Tests step are in `cdb7c37`…`a95e2da`), not pushed · live on AWS: `a17d247` (deployed 2026-12-06; nothing after it is deployed)
+**Last updated:** 2026-12-06 · latest commit on `main`: `64f300c` (K-Stack SWC agent 0204–0209, device knowledge 0206/0207, PWM through IoHwAb; the earlier K-Stack push fixes, wizard step swap, auto-configuration stages 1–4 and the Tests step are in `cdb7c37`…`a95e2da`), not pushed · live on AWS: `a17d247` (deployed 2026-12-06; nothing after it is deployed)
 
 ---
 
