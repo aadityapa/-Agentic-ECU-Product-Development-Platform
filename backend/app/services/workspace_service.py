@@ -267,6 +267,26 @@ def _pc_join(base: str, name: str) -> str:
     return base.rstrip("\\/") + sep + name if name else base
 
 
+def autoconfig_notes(rows: list[dict], findings: list[dict], apps: int) -> list[str]:
+    """What the auto-configuration did, in a few lines for the project page."""
+    if not rows and not apps:
+        return []
+    ok = [r for r in rows if r["status"] == "ok" and r["channel"]]
+    io = [r for r in rows if r["iohwab"] and r["refs"] and r["status"] == "ok"]
+    waiting = [r for r in rows if r["status"] == "pending"]
+    out = [f"Auto-configuration: {len(ok)} of {len(rows)} hardware signals have their MCAL channel, "
+           f"{len(io)} an IoHwAb entry that references it."]
+    if waiting:
+        out.append(f"{len(waiting)} signal(s) wait: " + "; ".join(f"{r['signal']}: {r['note']}" for r in waiting[:4])
+                   + (" …" if len(waiting) > 4 else ""))
+    if apps:
+        errors = [f for f in findings if f["level"] == "error"]
+        out.append(f"{apps} feature(s) added as application SWCs with their ports, an Init and a cyclic MainFunction runnable"
+                   + (f"; {len(errors)} port error(s): " + "; ".join(f"{f['swc']} / {f['port']}: {f['text']}" for f in errors[:3])
+                      if errors else "") + ".")
+    return out
+
+
 class WorkspaceService:
     def __init__(self, project_service: ProjectService | None = None, data_dir: Path | None = None):
         self.projects = project_service or ProjectService()
@@ -892,6 +912,24 @@ class WorkspaceService:
         except OSError as e:
             raise WorkspaceError(f"Could not write the K-Stack Config files: {e}") from e
 
+    def autoconfig(self, project_id: str) -> dict:
+        """The auto-configuration as it would be written now: the channel of every hardware signal,
+        its IoHwAb entry, the application SWCs with their ports and runnables, and the port findings."""
+        from app.generate import kstack_autoconfig as ac
+        from app.services import app_blocks
+
+        sel = self.selections.get(project_id)
+        if not sel:
+            raise WorkspaceError("Choose the ECU and hardware first.")
+        plan = plan_port(sel.variantId, sel.hardware, sel.requirement)
+        rows = ac.channel_plan(sel, plan)
+        try:
+            apps = app_blocks.view(project_id, sel.hardware, self.data_dir, getattr(sel, "ecuName", "")).applications
+        except app_blocks.AppError:
+            apps = []
+        comps, interfaces, findings = ac.components(apps, sel, rows)
+        return {"channels": rows, "components": comps, "interfaces": interfaces, "findings": findings}
+
     def refresh(self, project_id: str) -> ProjectWorkspace | None:
         ws = self.get(project_id)
         return self.generate(project_id) if ws and ws.root else None
@@ -916,8 +954,16 @@ class WorkspaceService:
         from app.generate.ide_workspace import gen_folder as ide_gen_folder
 
         gen_folder = ide_gen_folder(Path(ws.workspace), name, ws.platformId, sel.mcu)
+        apps = []
+        try:                                     # the features become the application SWCs
+            from app.services import app_blocks
+
+            apps = [a for a in app_blocks.view(project_id, sel.hardware, self.data_dir,
+                                               getattr(sel, "ecuName", "")).applications]
+        except Exception as e:  # noqa: BLE001 - the features must not stop the project
+            notes.append(f"The features were not read, so no application SWCs were added: {e}")
         try:
-            res = build_kstack_project(Path(ws.kstack), project.name, sel, plan, ws.dbcFiles, gen_folder)
+            res = build_kstack_project(Path(ws.kstack), project.name, sel, plan, ws.dbcFiles, gen_folder, apps)
         except OSError as e:
             raise WorkspaceError(f"Could not write the K-Stack project: {e}") from e
         ws.kpaPath, ws.portXmlPath = str(res["kpa"]), str(res["port"])
@@ -926,6 +972,7 @@ class WorkspaceService:
         ws.pinsConfigured, ws.pinsTotal = len(used), len(plan)
         ws.pinsToCheck = sum(1 for r in used if not r.modeKnown)
         notes += res["notes"]
+        notes += autoconfig_notes(res.get("channels", []), res.get("findings", []), len(apps))
         # the engineer's peripheral settings go back into the (re)written Config files
         try:
             ps_res = peripheral_settings.apply(project_id, ws, sel, plan, self.data_dir)
@@ -940,9 +987,9 @@ class WorkspaceService:
             key="pinmap", title="Pin mapping (Port module)", path=ws.portXmlPath,
             detail=f"{len(used)} of {len(plan)} MCU pins configured"))
         if sel.variantId != "abs":
-            notes.append("K-Stack's device data for this MCU was not available, so the Port module "
-                         "names each pin by its package pin / ball number from the HSIS. Check the "
-                         "names against K-Stack's pin list when you open the project.")
+            notes.append("The Port module names each pin after the board signal the HSIS gives its pad "
+                         "(PortPin_DO_uC_SEL_M4), as K-Stack does. Pads known only by their package ball get no "
+                         "PortPinId here: K-Stack's device data sets it.")
         elif ws.pinsToCheck:
             notes.append(f"{ws.pinsToCheck} pins use a function from the HSIS that K-Stack's S32K144 pad list "
                          "does not offer (for example FTM0_CH3 on PTD1). The function is set and added "

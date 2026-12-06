@@ -24,6 +24,15 @@ describe("K-Stack against the requirements", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("lists the values K-Stack refused once, on their own, and not among the errors", () => {
+    const result = { checked: 3, findings: [f("error", "CAN0 A.x"), { ...f("refused", "GptChannel_Main"), module: "Gpt", note: "K-Stack refused it: no container" }] };
+    render(<KStackVerifyReport result={result} finished={false} />);
+    expect(screen.getByRole("status")).toHaveTextContent("3 values compared: 0 corrected, 1 error, 0 warnings, 1 refused by K-Stack.");
+    expect(screen.getByText(/1 error: differ from the requirement/)).toBeInTheDocument();
+    expect(screen.getByText(/1 value K-Stack refused/)).toBeInTheDocument();
+    expect(screen.getAllByText("GptChannel_Main")).toHaveLength(1);
+  });
+
   it("shows no window when everything is aligned or was corrected", () => {
     render(<KStackVerifyReport result={{ checked: 12, findings: [f("fixed", "CAN0 C.z")] }} finished />);
     expect(screen.queryByRole("dialog")).toBeNull();

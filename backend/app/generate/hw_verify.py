@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.models.ecu_select import EcuSelection, RequirementSignal
+from app.generate.kstack_port import pad_port
 from app.models.workspace import PortPinPlan
 
 MODULES = ("Port", "Dio", "Adc", "IoHwAb", "Mcu", "Can", "Gpt", "Pwm", "Icu")
@@ -304,6 +305,12 @@ def check(sel: EcuSelection, plan: list[PortPinPlan], snap: dict[str, list[Conta
                 port_c = next((c for c in dio if c.type == "DioPort"), None)
                 fix = ({"op": "insert", "parent": port_c.path, "type": "DioChannel", "name": f"DioChannel_{re.sub(r'[^A-Za-z0-9_]', '_', s.name)}"}
                        if port_c and len({c.path for c in dio if c.type == 'DioPort'}) == 1 else None)
+                if not fix and not any(pad_port(p.pad, p.mcuPin) for p in pads):
+                    # the pad is known only by its package ball: which Dio port it is on is not known yet
+                    res.add("warning", "Dio", s.name, "DioChannel", f"a channel on {', '.join(p.pad for p in pads)}", "none",
+                            f"{s.name} needs a Dio channel, but its pad{'s are' if len(pads) > 1 else ' is'} known only by the package ball, "
+                            "so the Dio port is not known. The channel is added when the package pin table (ball -> Pxx.y) is in.")
+                    continue
                 res.add("error", "Dio", s.name, "DioChannel", f"a channel on {', '.join(p.pad for p in pads)}", "none",
                         f"{s.name} is a digital {'input' if s.kind == 'di' else 'output'} ({_why(s)}): the software reads or drives it through a Dio channel."
                         + ("" if fix else " Add it in K-Stack under the pad's Dio port."), fix)
@@ -446,6 +453,13 @@ def _clock(res: Result, snap: dict[str, list[Container]], mcu: str, clock: dict 
                 "Every driver's timing (CAN bit rate, ADC, timers, PWM) is derived from a clock reference point of Mcu. Set the clock up in K-Stack.")
         return
     top = next((f for k, f in DEVICE_MAX if (mcu or "").upper().replace(" ", "").startswith(k)), None)
+    # which drivers take their clock from which reference point
+    used_by: dict[str, set[str]] = {}
+    for mod, items in snap.items():
+        for c in items:
+            for k, target in c.refs.items():
+                if re.search(r"clock", k, re.I) and target:
+                    used_by.setdefault(target.rstrip("/").split("/")[-1], set()).add(mod)
     freqs: dict[str, float] = {}
     for p in points:
         v = _value(res, p, "McuClockReferencePointFrequency")
@@ -454,8 +468,15 @@ def _clock(res: Result, snap: dict[str, list[Container]], mcu: str, clock: dict 
         res.checked += 1
         f = _num(v or "")
         if not f or f <= 0:
-            res.add("error", "Mcu", p.name, "McuClockReferencePointFrequency", "a frequency above 0", v or "(empty)",
-                    "A clock reference point without a frequency gives the drivers that use it no timing.")
+            users = sorted(used_by.get(p.name, ()))
+            if users:
+                res.add("error", "Mcu", p.name, "McuClockReferencePointFrequency", "a frequency above 0", v or "(empty)",
+                        f"{', '.join(users)} take{'s' if len(users) == 1 else ''} their clock from {p.name}, which has no frequency: "
+                        "those drivers get no timing. Give it the frequency of its clock in K-Stack.")
+            else:
+                res.add("warning", "Mcu", p.name, "McuClockReferencePointFrequency", "a frequency above 0 if a driver uses it", v or "(empty)",
+                        f"No driver read here takes its clock from {p.name}, so 0 Hz does no harm now. "
+                        "It matters only if a driver is pointed at it later.")
             continue
         freqs[p.name] = f
         if top and f > top:
@@ -484,12 +505,6 @@ def _clock(res: Result, snap: dict[str, list[Container]], mcu: str, clock: dict 
     # the clocks the drivers take from Mcu: within the data sheet limit of that peripheral
     from app.data.mcu_clocks import family_for
     fam = family_for(mcu)
-    used_by: dict[str, set[str]] = {}
-    for mod, items in snap.items():
-        for c in items:
-            for k, target in c.refs.items():
-                if re.search(r"clock", k, re.I) and target:
-                    used_by.setdefault(target.rstrip("/").split("/")[-1], set()).add(mod)
     if fam:
         lim = {"Can": fam["can"], "Adc": fam["adc"], "Pwm": fam["pwm"], "Gpt": fam["pwm"], "Icu": fam["pwm"]}
         for name, f in freqs.items():

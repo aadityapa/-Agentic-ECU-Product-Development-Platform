@@ -19,12 +19,12 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from types import SimpleNamespace
 from xml.sax.saxutils import escape
 
-from app.generate.kstack_port import _header, _param, dio_xml, port_xml
+from app.generate import kstack_autoconfig as autoconfig
+from app.generate.kstack_port import _header, _param, dio_pending, dio_xml, port_xml
 from app.data.peripherals import modules_of
-from app.generate.kstack_project import device_info, module_config_xml
+from app.generate.kstack_project import device_info
 from app.models.ecu_select import EcuSelection
 from app.models.workspace import DbcFile, PortPinPlan
 
@@ -41,6 +41,7 @@ LAYERS = {
     "Dcm": "Diagnostics", "Dem": "Diagnostics",
     "Ea": "Memory", "Eep": "Memory", "MemIf": "Memory", "NvM": "Memory",
     "BswM": "System", "EcuC": "System", "EcuM": "System", "SchM": "System", "Os": "System",
+    "IoHwAb": "ECU Abstraction",
 }
 
 
@@ -309,8 +310,38 @@ def os_xml() -> str:
             + "  </Containers>\n</ModuleDto>\n")
 
 
-def _generic(name: str, layer: str, params: dict) -> str:
-    return module_config_xml(name, layer, [SimpleNamespace(name=k, value=v) for k, v in params.items()])
+# The top containers of each module, by their AUTOSAR names. A module file of ours holds only these,
+# empty: K-Stack's own device data fills them, and the peripheral settings add channels under them.
+# (Values such as "Device", "Channels" or "OsTickMs" are not AUTOSAR parameters: K-Stack refuses them.)
+SKELETON = {
+    "Mcu": ("McuGeneralConfiguration", "McuModuleConfiguration"),
+    "Gpt": ("GptDriverConfiguration", "GptChannelConfigSet"),
+    "Wdg": ("WdgGeneral", "WdgSettingsConfig"),
+    "Adc": ("AdcGeneral", "AdcConfigSet"),
+    "Pwm": ("PwmGeneral", "PwmChannelConfigSet"),
+    "Spi": ("SpiGeneral", "SpiDriver"),
+    "Icu": ("IcuGeneral", "IcuConfigSet"),
+    "Ocu": ("OcuGeneral", "OcuConfigSet"),
+    "CanTrcv": ("CanTrcvGeneral", "CanTrcvConfigSet"),
+    "Lin": ("LinGeneral", "LinGlobalConfig"),
+    "Eth": ("EthGeneral", "EthConfigSet"),
+    "Fls": ("FlsGeneral", "FlsConfigSet"),
+    "Eep": ("EepGeneral", "EepInitConfiguration"),
+}
+
+
+def skeleton_xml(name: str, layer: str | None = None) -> str:
+    """The module with its AUTOSAR top containers and no values in them."""
+    tops = SKELETON.get(name, ())
+    if not tops:
+        return empty_module_xml(name)
+    body = "".join(
+        "    <ContainerDto>\n"
+        f"      <ShortName>{t}</ShortName>\n"
+        f"      <DefinitionPath>/AUTOSAR/EcucDefs/{name}/{t}</DefinitionPath>\n"
+        "      <IsList>false</IsList>\n      <LowerMult>0</LowerMult>\n      <UpperMult>1</UpperMult>\n"
+        "      <Params />\n      <Refs />\n      <Subs />\n    </ContainerDto>\n" for t in tops)
+    return _header(name, layer or LAYERS.get(name, "MCAL")) + body + "  </Containers>\n</ModuleDto>\n"
 
 
 def _mux(plan: list[PortPinPlan], pattern: str) -> list[str]:
@@ -327,32 +358,25 @@ def module_set(sel: EcuSelection, plan: list[PortPinPlan], can_channels: list[di
     spi = _mux(plan, r"(SPI|SSI|SCK|^SO\d|MTSR|MRST|SCLK|I2C)")
     lins = hw.linChannels or []
     mods: list[tuple[str, str, str | None]] = [
-        ("Mcu", "MCAL", _generic("Mcu", "MCAL", {"Device": sel.mcu, "ClockSource": "External crystal"})),
+        ("Mcu", "MCAL", skeleton_xml("Mcu")),
         ("Port", "MCAL", "PORT"), ("Dio", "MCAL", "DIO"),
-        ("Gpt", "MCAL", _generic("Gpt", "MCAL", {"OsTickMs": 1})),
-        ("Wdg", "MCAL", _generic("Wdg", "MCAL", {"Mode": "WDGIF_OFF_MODE"})),
+        ("Gpt", "MCAL", skeleton_xml("Gpt")),
+        ("Wdg", "MCAL", skeleton_xml("Wdg")),
     ]
     if adc:
-        mods.append(("Adc", "MCAL", adc_xml(adc) or _generic("Adc", "MCAL", {
-            "Channels": ", ".join(adc), "ChannelCount": len(adc), "Resolution": 12})))
+        mods.append(("Adc", "MCAL", adc_xml(adc) or skeleton_xml("Adc")))
     if icu:
-        mods.append(("Icu", "MCAL", _generic("Icu", "MCAL", {
-            "Channels": ", ".join(icu), "MeasurementMode": "ICU_MODE_SIGNAL_MEASUREMENT",
-            "DefaultStartEdge": "ICU_RISING_EDGE"})))
+        mods.append(("Icu", "MCAL", skeleton_xml("Icu")))
     if pwm:
-        mods.append(("Pwm", "MCAL", _generic("Pwm", "MCAL", {
-            "Channels": ", ".join(pwm), "Polarity": "PWM_HIGH", "IdleState": "PWM_LOW"})))
+        mods.append(("Pwm", "MCAL", skeleton_xml("Pwm")))
     if spi:
-        mods.append(("Spi", "MCAL", _generic("Spi", "MCAL", {"Signals": ", ".join(spi)})))
+        mods.append(("Spi", "MCAL", skeleton_xml("Spi")))
     if can_channels:
-        mods += [("Can", "MCAL", "CAN"),
-                 ("CanTrcv", "MCAL", _generic("CanTrcv", "MCAL", {"Channels": len(can_channels)}))]
+        mods += [("Can", "MCAL", "CAN"), ("CanTrcv", "MCAL", skeleton_xml("CanTrcv"))]
     if lins:
-        mods.append(("Lin", "MCAL", _generic("Lin", "MCAL", {
-            "Channels": len(lins), "Baudrate": _bps(lins[0].bitrate),
-            "MasterSlave": lins[0].role.lower(), "WakeupSupport": "enabled"})))
+        mods.append(("Lin", "MCAL", skeleton_xml("Lin")))
     if req.ethernet > 0:
-        mods.append(("Eth", "MCAL", _generic("Eth", "MCAL", {"Interface": "RGMII"})))
+        mods.append(("Eth", "MCAL", skeleton_xml("Eth")))
     # peripherals the engineer asked for: make sure their modules are present
     have = {m for m, _, _ in mods}
     for per in hw.peripherals:
@@ -363,8 +387,7 @@ def module_set(sel: EcuSelection, plan: list[PortPinPlan], can_channels: list[di
                 continue
             have.add(mod)
             layer = LAYERS.get(mod, "MCAL")
-            mods.append((mod, layer, _generic(mod, layer, {
-                "Peripheral": per.name, "Instances": per.count})))
+            mods.append((mod, layer, skeleton_xml(mod, layer)))
     if can_channels:
         mods += [(m, "BSW", None) for m in ("CanIf", "CanSM", "CanTp", "Com", "PduR", "Dcm", "Dem")]
     mods += [(m, "BSW", None) for m in ("BswM", "EcuC", "EcuM", "SchM")]
@@ -401,7 +424,7 @@ def _write_owned(cfg_dir: Path, name: str, xml: str, manifest: dict, notes: list
 
 def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
                          plan: list[PortPinPlan], dbcs: list[DbcFile],
-                         gen_folder: Path) -> dict:
+                         gen_folder: Path, apps: list | None = None) -> dict:
     cfg_dir, in_dir = ws / "Config", ws / "Input"
     cfg_dir.mkdir(parents=True, exist_ok=True)
     in_dir.mkdir(parents=True, exist_ok=True)
@@ -439,10 +462,20 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
 
     refs, modules = [], []
     mods = module_set(sel, plan, can_channels)
+    # stage 1 and 2 of the auto-configuration: a channel per signal, an IoHwAb entry per signal
+    rows = autoconfig.channel_plan(sel, plan)
+    for mod in ("Pwm", "Icu"):
+        xml = autoconfig.channels_xml(mod, rows)
+        if not xml:
+            continue
+        mods = [(m, layer, xml if m == mod else x) for m, layer, x in mods]
+        if mod not in {m for m, _, _ in mods}:
+            mods.insert(next((i for i, (m, _, _) in enumerate(mods) if m == "Can"), len(mods)), (mod, "MCAL", xml))
+    if autoconfig.iohwab_rows(rows):
+        mods.append(("IoHwAb", LAYERS["IoHwAb"], autoconfig.iohwab_xml(rows)))
     have = {m for m, _, _ in mods}
     if ldfs and "Lin" not in have:       # an LDF needs the LIN stack
-        mods.append(("Lin", "MCAL", _generic("Lin", "MCAL", {
-            "Channels": len(ldfs), "Baudrate": _bps(ldfs[0].bitrate or "19.2")})))
+        mods.append(("Lin", "MCAL", skeleton_xml("Lin")))
     if cdds:                             # a CDD needs the diagnostic stack
         mods += [(m, "BSW", None) for m in ("Dcm", "Dem") if m not in have]
     for mod, layer, xml in mods:
@@ -450,6 +483,12 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
             xml = port_xml(sel.variantId, plan, dev["package"])
         elif xml == "DIO":
             xml = dio_xml(plan)
+            waiting = dio_pending(plan)
+            if waiting:
+                notes.append(f"Dio: {len(waiting)} GPIO pad(s) are known only by their package ball "
+                             f"({', '.join(c['pad'] for c in waiting[:6])}{' …' if len(waiting) > 6 else ''}), so their "
+                             "Dio port is not known and their channels are not written yet. They follow when the "
+                             "package pin table (ball -> Pxx.y) is in.")
         elif xml == "CAN":
             # a channel with a database is built by K-Stack's Sync / Update
             # (controller, bit timing, hardware objects): a controller written
@@ -539,12 +578,11 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
                         "Components": [], "Connectors": [], "NetworkSignals": []},
     }
     kpa_path = ws / f"{name}.kpa"
+    composition = kpa["Composition"]
     # keep what the Configurator added (components, synced signals) on update
     if kpa_path.is_file():
         try:
             old = json.loads(kpa_path.read_text(encoding="utf-8"))
-            if old.get("Composition", {}).get("Components"):
-                kpa["Composition"] = old["Composition"]
             # an unchanged file keeps everything K-Stack recorded for it (sync
             # status and time, options); a changed node makes it pending again
             for f in kpa["InputFiles"]:
@@ -563,12 +601,21 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
                         f[k] = v
                 if prev.get("Status") and prev.get("Node") == f["Node"] and prev.get("Channel") == f["Channel"]:
                     f["Status"] = prev["Status"]
+            if old.get("Composition"):
+                composition = old["Composition"]
             known = {r["ShortName"] for r in refs}
             kpa["ModuleRefs"] += [r for r in old.get("ModuleRefs", []) if r.get("ShortName") not in known]
             if old.get("Modules"):
                 kpa["Modules"] = old["Modules"]
         except Exception:  # noqa: BLE001
             pass
+    # stages 3 and 4: one SWC per feature with its ports and runnables, merged with what K-Stack has
+    findings: list[dict] = []
+    if apps:
+        comps, interfaces, findings = autoconfig.components(apps, sel, rows)
+        owned = manifest.get("_composition") if isinstance(manifest.get("_composition"), dict) else {}
+        composition, manifest["_composition"] = autoconfig.merge_composition(composition, comps, interfaces, owned, notes)
+    kpa["Composition"] = composition
     for f in kpa["InputFiles"]:
         if str(f.get("Status") or "pending").lower().startswith("pending"):
             f.pop("Hash", None)
@@ -576,4 +623,5 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
     kpa_path.write_text(json.dumps(kpa, indent=2, ensure_ascii=False), encoding="utf-8")
     mpath.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return {"kpa": kpa_path, "port": cfg_dir / "Port.xml", "modules": modules,
-            "device": dev, "notes": notes, "canChannels": can_channels}
+            "device": dev, "notes": notes, "canChannels": can_channels,
+            "channels": rows, "findings": findings}

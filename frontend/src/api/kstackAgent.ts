@@ -219,27 +219,40 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
   onPart?: (fraction: number, note: string) => void): Promise<{ detail: string; ok: boolean; linNad: string; canFd: string[] | null; sent: SentValue[] }> {
   const r = await fetch(`/api/projects/${projectId}/workspace/agent-ops`);
   if (!r.ok) throw new Error(`The pin and peripheral setup could not be read from the project (${r.status}).`);
-  const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string; canFd?: string[] };
-  let set = 0, refused: string[] = [];
+  const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string; canFd?: string[]; skipped?: string[] };
+  let set = 0, refusedCount = 0;
+  const refused: string[] = [];
   const sent: SentValue[] = [];
+  const notCreated = new Map<string, string>();         // a container K-Stack would not add, and why
   onPart?.(0.05, `${plan.operations.length} settings for ${plan.modules.join(", ") || "no module"} read from AI Studio.`);
   for (let i = 0; i < plan.operations.length; i += BATCH) {
     const part = plan.operations.slice(i, i + BATCH);
     const mods = [...new Set(part.map((o) => (o.path ?? o.parent ?? "").split("/")[0]).filter(Boolean))];
     onPart?.(Math.max(0.05, i / plan.operations.length),
-      `Sending settings ${i + 1} to ${Math.min(i + BATCH, plan.operations.length)} of ${plan.operations.length} (${mods.join(", ")}); K-Stack checks each value. ${set} set, ${refused.length} refused so far.`);
+      `Sending settings ${i + 1} to ${Math.min(i + BATCH, plan.operations.length)} of ${plan.operations.length} (${mods.join(", ")}); K-Stack checks each value. ${set} set, ${refusedCount} refused so far.`);
     const out = await k.post<{ results: { index: number; ok: boolean; message?: string }[] }>(`/api/projects/${id}/batch`, { operations: part, stopOnError: false });
     for (const res of out.results ?? []) {
       const op = part[res.index];
-      if (!op || op.op === "insert") continue;            // K-Stack refuses an insert of what its own project already has
-      if (op.op === "set" && op.path && op.name) sent.push({ path: op.path, name: op.name, value: String(op.value ?? ""), refused: res.ok ? undefined : (res.message ?? "refused") });
+      if (!op) continue;
+      if (op.op === "insert") {                          // K-Stack refuses an insert of what its own project already has
+        if (!res.ok && op.parent && op.name) notCreated.set(`${op.parent}/${op.name}`, res.message ?? "refused");
+        continue;
+      }
+      let why = res.ok ? undefined : (res.message ?? "refused");
+      const under = why && op.path ? [...notCreated.keys()].find((p) => op.path === p || op.path!.startsWith(`${p}/`)) : undefined;
+      if (why && under && /no container/i.test(why)) why = `${why} (adding ${under.split("/").pop()} was refused: ${notCreated.get(under)})`;
+      if (op.op === "set" && op.path && op.name) sent.push({ path: op.path, name: op.name, value: String(op.value ?? ""), refused: why });
       if (res.ok) set += 1;
-      else if (refused.length < 200) refused.push(`${op.path} / ${op.name}: ${res.message ?? "refused"}`);
+      else {
+        refusedCount += 1;
+        if (refused.length < 200) refused.push(`${op.path} / ${op.name}: ${why}`);
+      }
     }
   }
-  const detail = plan.operations.length === 0 ? "Nothing to send: the project has no pin or peripheral setup yet."
-    : `${plan.modules.join(", ")}: ${set} value(s) set${refused.length ? `, ${refused.length} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.`;
-  return { detail, ok: refused.length === 0, linNad: plan.linNad, canFd: plan.canFd ?? null, sent };
+  const skipped = plan.skipped?.length ? ` ${plan.skipped.length} value(s) that are not AUTOSAR parameters were not sent (first: ${plan.skipped[0]}).` : "";
+  const detail = plan.operations.length === 0 ? `Nothing to send: the project has no pin or peripheral setup yet.${skipped}`
+    : `${plan.modules.join(", ")}: ${set} value(s) set${refusedCount ? `, ${refusedCount} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.${skipped}`;
+  return { detail, ok: refusedCount === 0, linNad: plan.linNad, canFd: plan.canFd ?? null, sent };
 }
 
 /** What K-Stack's import leaves open and can be completed without a choice: names that repeat, an address the
@@ -462,7 +475,7 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     const v = await verifyAgainstRequirements(k, id, ws.projectId, sent, (note, fraction) => doing("Verify", note, fraction));
     run.verification = v;
     const n = (sev: string) => v.findings.filter((f) => f.severity === sev).length;
-    step("Verify", n("error") === 0, `${v.checked} value(s) compared with the requirements: ${n("fixed")} corrected, ${n("error")} could not be corrected, ${n("warning")} to check.`);
+    step("Verify", n("error") === 0, `${v.checked} value(s) compared with the requirements: ${n("fixed")} corrected, ${n("error")} could not be corrected, ${n("warning")} to check${n("refused") ? `; ${n("refused")} value(s) K-Stack refused are listed on their own` : ""}.`);
   } catch (e) { fail("Verify", e); }
   // 5. validate, complete what needs no decision, validate again: what is left is for the engineer
   doing("Validate", "K-Stack checks every module of the configuration.", 0.1);

@@ -157,6 +157,12 @@ def get_peripheral_settings(project_id: str, svc: WorkspaceService = Depends(get
     return _run(lambda: svc.peripheral_settings(project_id))
 
 
+@router.get("/projects/{project_id}/workspace/autoconfig")
+def get_autoconfig(project_id: str, svc: WorkspaceService = Depends(get_service)):
+    """Channels, IoHwAb entries, application SWCs and port findings the K-Stack project gets."""
+    return _run(lambda: svc.autoconfig(project_id))
+
+
 @router.put("/projects/{project_id}/peripheral-settings")
 def put_peripheral_settings(project_id: str, body: PeripheralSettingsBody,
                             svc: WorkspaceService = Depends(get_service)):
@@ -420,7 +426,7 @@ def agent_expect(project_id: str, svc: WorkspaceService = Depends(get_service)):
     dbcs = sorted((d for d in ws.dbcFiles if d.kind == "dbc"), key=lambda d: (d.channel, d.name))
     networks = []
     try:                                   # as K-Stack read them: message names made unique across channels
-        texts, _ = kstack_inputs_fix.unique_messages([(d.channel, Path(d.path).read_bytes().decode("latin-1")) for d in dbcs])
+        texts, _ = kstack_inputs_fix.unique_messages([(d.channel, kstack_inputs_fix.db_text(Path(d.path).read_bytes())[0]) for d in dbcs])
     except OSError:
         texts = []
     for d, text in zip(dbcs, texts):
@@ -455,8 +461,11 @@ def dbc_content(project_id: str, name: str, svc: WorkspaceService = Depends(get_
         data = Path(hit.path).read_bytes()
         if hit.kind == "dbc":
             dbcs = sorted((d for d in ws.dbcFiles if d.kind == "dbc"), key=lambda d: (d.channel, d.name))
-            texts, _ = kstack_inputs_fix.unique_messages([(d.channel, Path(d.path).read_bytes().decode("latin-1")) for d in dbcs])
-            data = texts[[d.name for d in dbcs].index(name)].encode("latin-1")
+            read = [kstack_inputs_fix.db_text(Path(d.path).read_bytes()) for d in dbcs]
+            texts, _ = kstack_inputs_fix.unique_messages([(d.channel, t) for d, (t, _) in zip(dbcs, read)])
+            i = [d.name for d in dbcs].index(name)
+            if texts[i] != read[i][0]:          # names made unique: as K-Stack reads it, packed again if it came packed
+                data = kstack_inputs_fix.db_bytes(texts[i], read[i][1])
     except OSError as e:
         raise HTTPException(404, f"The file could not be read: {e}") from e
     return Response(content=data, media_type="application/octet-stream")

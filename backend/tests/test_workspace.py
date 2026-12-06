@@ -257,7 +257,8 @@ def test_peripherals_reach_kstack_and_io_map(wired, tmp_path):
     out = ws.create(p.id, CreateWorkspaceRequest(location=str(tmp_path)))
     assert {"Spi", "Dma"} <= set(out.modules) and "Hsm" not in out.modules
     dma = (Path(out.kstack) / "Config" / "Dma.xml").read_text(encoding="utf-8")
-    assert "Instances" in dma
+    # the module is there for the peripheral; made-up values such as "Instances" are not (K-Stack refuses them)
+    assert "<ShortName>Dma</ShortName>" in dma and "Instances" not in dma and "Peripheral" not in dma
     note = next(n for n in out.notes if "complex driver" in n)
     assert "I2C" in note and "SENT receiver" in note and "SPI" not in note.split(":")[0]
     io_map = (Path(out.ideProjectPath) / "include" / "io_map.h").read_text(encoding="utf-8")

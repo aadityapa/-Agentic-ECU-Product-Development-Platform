@@ -279,10 +279,10 @@ def _label(name: str) -> str:
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
 
 
-def _port_pin(pad: str, pid: int, row: PortPinPlan | None, all_pads: list[str],
-              modes: list[str], package: str) -> str:
+def _port_pin(pad: str, pid: int | None, row: PortPinPlan | None, all_pads: list[str],
+              modes: list[str], package: str, short: str = "", mode: str = "") -> str:
     direction = f"PORT_PIN_{row.direction}" if row else "PORT_PIN_IN"
-    mode = row.mode if row else "GPIO"
+    mode = mode or (row.mode if row else "GPIO")
     mux = row.muxSignal if row else ""
     level = f"PORT_PIN_LEVEL_{row.level}" if row else "PORT_PIN_LEVEL_LOW"
     changeable = "True" if row and "/" in row.function else "False"
@@ -295,7 +295,8 @@ def _port_pin(pad: str, pid: int, row: PortPinPlan | None, all_pads: list[str],
         if not row.used:
             what += " Not used by this project."
     lit_modes = list(dict.fromkeys([*modes, mode]))
-    ps = (_param("PortPinId", 1, str(pid), "uint16", all_pads, "Port Pin Id")
+    ps = (_param("PortPinId", 1, "" if pid is None else str(pid), "uint16", all_pads, "Port Pin Id",
+                 None if pid is not None else "Left to K-Stack's device data: the pad is known only by its package ball.")
           + _param("PortPinDirection", 4, direction, "", ["PORT_PIN_IN", "PORT_PIN_OUT"], "Port Pin Direction")
           + _param("PortPinMode", 4, mode, "", lit_modes, "Port Pin Mode",
                    f"Mux function of pad {pad} — only the functions this pad can route.")
@@ -306,7 +307,7 @@ def _port_pin(pad: str, pid: int, row: PortPinPlan | None, all_pads: list[str],
           + _param("PortPinMuxSignal", 5, mux, "", None, "Port Pin Mux Signal",
                    "Pin Mux owner — the peripheral instance and signal this pad is routed to."))
     return ("        <ContainerDto>\n"
-            f"          <ShortName>PortPin_{pad}</ShortName>\n"
+            f"          <ShortName>{short or 'PortPin_' + pad}</ShortName>\n"
             "          <DefinitionPath>/AUTOSAR/EcucDefs/Port/PortConfigSet/PortPin</DefinitionPath>\n"
             "          <IsList>true</IsList>\n"
             f"          <Badge>{pad}</Badge>\n"
@@ -323,11 +324,20 @@ def port_xml(variant_id: str, plan: list[PortPinPlan], package: str = "") -> str
         pads = [(p, S32K144_PADS[p][0], S32K144_PADS[p][1]) for p in S32K144_PADS]
         package = package or "LQFP100"
     else:
-        pads = [(r.pad, i, list(dict.fromkeys(["GPIO", r.muxSignal or r.mode])))
-                for i, r in enumerate(plan)]
+        # K-Stack names a pin after the board signal the HSIS gives its pad (PortPin_DO_uC_SEL_M4, badge P67)
+        # and keeps the pad's port, id and mux list in its own device data. The same names here make the
+        # values land in K-Stack's own pins; an id is only written when the pad's port name is known.
+        names = [r.pad for r in plan]
+        shorts = port_pin_names(plan)
+        body = "".join(_port_pin(r.pad, (pp[1] if (pp := pad_port(r.pad, r.mcuPin)) else None), r, names,
+                                 list(dict.fromkeys(["GPIO", "PERIPHERAL", "ANALOG", kstack_mode(r)])),
+                                 package or "package", shorts[i], kstack_mode(r))
+                       for i, r in enumerate(plan))
+        pads = []
     names = [p for p, _, _ in pads]
-    body = "".join(_port_pin(p, pid, by_pad.get(p), names, modes, package or "package")
-                   for p, pid, modes in pads)
+    if pads:
+        body = "".join(_port_pin(p, pid, by_pad.get(p), names, modes, package or "package")
+                       for p, pid, modes in pads)
     return (_header("Port")
             + _general("PortGeneral", [("PortDevErrorDetect", "False"), ("PortSetPinDirectionApi", "True"),
                                        ("PortSetPinModeApi", "True"), ("PortVersionInfoApi", "False")])
@@ -341,56 +351,126 @@ def _c_name(text: str) -> str:
     return re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9]", "_", text)).strip("_") or "Signal"
 
 
-def dio_channels(plan: list[PortPinPlan]) -> list[dict]:
-    """GPIO pads in use, grouped into Dio ports. For S32K1 pads the port is
-    the pad's letter (PTA=0 … PTE=4) and the channel id its bit number."""
-    out: list[dict] = []
-    n = 0
-    for r in plan:
-        if not r.used or r.mode != "GPIO":
-            continue
-        m = re.match(r"^PT([A-E])(\d+)$", r.pad)
-        port, bit = (ord(m.group(1)) - 65, int(m.group(2))) if m else (0, n)
-        n += 1
-        out.append({"name": _c_name(r.label or r.signal), "port": port, "bit": bit,
-                    "pad": r.pad, "direction": r.direction, "signal": r.signal})
+def _unique(names: list[str], pads: list[str]) -> list[str]:
+    """Names made unique: a repeat gets its pad, then a number."""
+    seen: dict[str, int] = {}
+    for n in names:
+        seen[n] = seen.get(n, 0) + 1
+    out, taken = [], set()
+    for n, pad in zip(names, pads):
+        name = f"{n}_{_c_name(pad)}" if seen[n] > 1 else n
+        m, k = name, 2
+        while m in taken:
+            m, k = f"{name}_{k}", k + 1
+        taken.add(m)
+        out.append(m)
     return out
 
 
+def port_pin_names(plan: list[PortPinPlan]) -> list[str]:
+    """K-Stack's names of the Port pins of a board from an HSIS: PortPin_<board signal of the pad>."""
+    return ["PortPin_" + n for n in _unique([_c_name(r.signal or r.pad) for r in plan], [r.pad for r in plan])]
+
+
+def kstack_mode(r: PortPinPlan) -> str:
+    """The pad's mode as K-Stack lists it: GPIO, ANALOG (an ADC input) or PERIPHERAL (the mux function)."""
+    if r.mode == "GPIO" or not (r.muxSignal or r.mode):
+        return "GPIO"
+    if r.kind == "ai" or re.search(r"(^|[_#])(ADC|VADC|TMADC|EVADC|DSADC|AN|ANI)\d*", f"{r.muxSignal} {r.mode}", re.I):
+        return "ANALOG"
+    return "PERIPHERAL"
+
+
+_NETWORK = re.compile(r"(^|_)(CAN|LIN)\d*(_?(H|L|HI|LO|HIGH|LOW|BUS))?$", re.I)
+
+
+def is_network_pin(r: PortPinPlan) -> bool:
+    """A bus wire (CAN_H / CAN_L, a LIN bus line): it belongs to a transceiver, never to Dio."""
+    return any(_NETWORK.search(re.sub(r"[\s-]+", "_", t.strip())) for t in (r.label, r.signal) if t)
+
+
+def pad_port(*names: str) -> tuple[int, int, str] | None:
+    """(port, bit, port label) of a pad by its port name: PTA0 (S32K), P00.0 / P00_0 (AURIX). None when
+    the pad is known only by its package ball (A11): the package table (ball -> Pxx.y) is needed."""
+    for n in names:
+        m = re.fullmatch(r"PT([A-E])(\d+)", (n or "").strip(), re.I)
+        if m:
+            return ord(m.group(1).upper()) - 65, int(m.group(2)), f"PT{m.group(1).upper()}"
+        m = re.fullmatch(r"P(\d{1,2})[._](\d{1,2})", (n or "").strip(), re.I)
+        if m:
+            return int(m.group(1)), int(m.group(2)), f"P{int(m.group(1)):02d}"
+    return None
+
+
+def dio_channels(plan: list[PortPinPlan]) -> list[dict]:
+    """Every GPIO pad in use as one Dio channel, named per pad. A signal on several pads (a motor
+    driver's enable, select and feedback) gets one channel per pad, the pad in its name. Bus wires
+    are left out. The port and the channel id come from the pad's port name (PTA0 -> port 0, bit 0;
+    P00.3 -> port 0, bit 3); a pad known only by its ball has port None until the package table is in."""
+    rows = [r for r in plan if r.used and r.mode == "GPIO" and not is_network_pin(r)]
+    # S32K pads (PTxx) carry the engineer's signal name; on a board from an HSIS K-Stack names each
+    # channel after the board signal of its pad (DioChannel_DO_uC_SEL_M4), so the same name is used here
+    bases = [_c_name(r.label or r.signal) if re.fullmatch(r"PT[A-E]\d+", r.pad) else _c_name(r.signal or r.label or r.pad)
+             for r in rows]
+    names = _unique(bases, [r.pad for r in rows])
+    out: list[dict] = []
+    for r, n in zip(rows, names):
+        pp = pad_port(r.pad, r.mcuPin)
+        out.append({"name": n, "port": pp[0] if pp else None, "bit": pp[1] if pp else None,
+                    "portName": pp[2] if pp else "", "pad": r.pad, "direction": r.direction, "signal": r.signal})
+    return out
+
+
+def dio_pending(plan: list[PortPinPlan]) -> list[dict]:
+    """The Dio channels that cannot be written yet: their pad's port is not known."""
+    return [c for c in dio_channels(plan) if c["port"] is None]
+
+
 def dio_xml(plan: list[PortPinPlan]) -> str:
+    """Dio with one DioPort per MCU port in use and a channel per GPIO pad under its own port.
+    Channels whose port is not known yet (see dio_pending) are not written."""
     ports: dict[int, list[dict]] = {}
     for ch in dio_channels(plan):
-        ports.setdefault(ch["port"], []).append(ch)
+        if ch["port"] is not None:
+            ports.setdefault(ch["port"], []).append(ch)
+    base = "/AUTOSAR/EcucDefs/Dio/DioConfig"
     subs = ""
     for port in sorted(ports):
         chans = ""
         for ch in sorted(ports[port], key=lambda c: c["bit"]):
             chans += ("            <ContainerDto>\n"
                       f"              <ShortName>DioChannel_{ch['name']}</ShortName>\n"
-                      "              <DefinitionPath />\n              <IsList>true</IsList>\n"
+                      f"              <DefinitionPath>{base}/DioPort/DioChannel</DefinitionPath>\n"
+                      "              <IsList>true</IsList>\n"
                       f"              <Badge>{ch['pad']}</Badge>\n"
                       f"              <Description>{escape(ch['signal'])} on {ch['pad']} "
                       f"({'output' if ch['direction'] == 'OUT' else 'input'}).</Description>\n"
-                      "              <LowerMult>0</LowerMult>\n              <UpperMult>1</UpperMult>\n"
+                      "              <LowerMult>0</LowerMult>\n              <UpperMult>2147483647</UpperMult>\n"
                       "              <Params>\n"
                       + _param("DioChannelId", 1, str(ch["bit"]), "uint8", None, "Dio Channel Id",
                                ind="                ")
                       + "              </Params>\n              <Refs />\n              <Subs />\n"
                         "            </ContainerDto>\n")
+        label = ports[port][0]["portName"]
+        short = f"DioPort_{port}" if label.startswith("PT") else f"DioPort_{label}"
         subs += ("        <ContainerDto>\n"
-                 f"          <ShortName>DioPort_{port}</ShortName>\n          <DefinitionPath />\n"
-                 "          <IsList>true</IsList>\n          <LowerMult>0</LowerMult>\n"
-                 "          <UpperMult>1</UpperMult>\n          <Params>\n"
+                 f"          <ShortName>{short}</ShortName>\n"
+                 f"          <DefinitionPath>{base}/DioPort</DefinitionPath>\n"
+                 "          <IsList>true</IsList>\n"
+                 f"          <Badge>{label}</Badge>\n          <LowerMult>0</LowerMult>\n"
+                 "          <UpperMult>2147483647</UpperMult>\n          <Params>\n"
                  + _param("DioPortId", 1, str(port), "uint8", None, "Dio Port Id")
                  + f"          </Params>\n          <Refs />\n          <Subs>\n{chans}          </Subs>\n"
                    "        </ContainerDto>\n")
     return (_header("Dio")
             + _general("DioGeneral", [("DioDevErrorDetect", "True"), ("DioFlipChannelApi", "True"),
                                       ("DioMaskedWritePortApi", "False"), ("DioVersionInfoApi", "False")])
-            + "    <ContainerDto>\n      <ShortName>DioConfig</ShortName>\n      <DefinitionPath />\n"
+            + "    <ContainerDto>\n      <ShortName>DioConfig</ShortName>\n"
+              f"      <DefinitionPath>{base}</DefinitionPath>\n"
               "      <IsList>false</IsList>\n      <LowerMult>0</LowerMult>\n      <UpperMult>1</UpperMult>\n"
-              "      <Params />\n      <Refs />\n      <Subs>\n"
-            + subs + "      </Subs>\n    </ContainerDto>\n  </Containers>\n</ModuleDto>\n")
+              "      <Params />\n      <Refs />\n"
+            + (f"      <Subs>\n{subs}      </Subs>\n" if subs else "      <Subs />\n")
+            + "    </ContainerDto>\n  </Containers>\n</ModuleDto>\n")
 
 
 def pin_map_csv(plan: list[PortPinPlan]) -> str:

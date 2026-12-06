@@ -47,8 +47,13 @@ def dbc(text: str, node: str) -> dict:
         notes.append(f"Node {node} is not in the node list of the database ({', '.join(nodes) or 'none'}).")
     if not out and heads:
         notes.append(f"No message of the database is sent or received by {node or 'this ECU'}.")
+    if not heads:
+        notes.append("No message could be read from the database, so which CAN messages belong to this ECU is not known.")
     return {"bitrate": int(baud.group(1)) if baud else None, "busType": bustype.group(1) if bustype else "",
-            "messages": out, "notes": notes}
+            "messages": out, "notes": notes,
+            # what the page needs to tell a PDU K-Stack added from one it could not place
+            "readable": bool(heads), "nodeListed": bool(node) and node in nodes,
+            "ids": sorted({int(h.group(1)) & 0x1FFFFFFF for h in heads})}
 
 
 def ldf(text: str, node: str) -> dict:

@@ -196,9 +196,11 @@ def test_verify_hardware_api(tmp_path, monkeypatch):
         assert all(f["severity"] in ("error", "warning", "fixed") for f in fixed["findings"])
         again = c.post(f"/api/projects/{p.id}/workspace/verify-hardware", json={}).json()
         assert not [f for f in again["findings"] if f.get("fix")]                                 # every certain value is set now
-        # the IoHwAb module was missing: it is added (K-Stack's project lists it) with one entry per signal
-        assert any(f["severity"] == "fixed" and f["parameter"] == "module" for f in fixed["findings"])
+        # IoHwAb is made with the project now (auto-configuration): nothing to add, it is listed in the .kpa
+        assert not any(f["severity"] == "fixed" and f["parameter"] == "module" for f in fixed["findings"])
         kpa = next((tmp_path / "w").rglob("*.kpa"))
-        assert '"IoHwAb"' in kpa.read_text(encoding="utf-8") and len([f for f in fixed["findings"] if f["severity"] == "fixed"]) == 6
+        assert '"IoHwAb"' in kpa.read_text(encoding="utf-8")
+        # ...with an entry per digital signal that the check finds as it should be
+        assert not [f for f in own["findings"] if f["module"] == "IoHwAb"]
     finally:
         app.dependency_overrides.clear()

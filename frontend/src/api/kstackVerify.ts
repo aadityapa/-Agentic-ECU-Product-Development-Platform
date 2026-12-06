@@ -5,8 +5,9 @@
 import type { KStackAgent } from "./kstackAgent";
 
 export interface Finding {
-  /** error: differs from the requirement and could not be corrected. warning: unclear, to be checked. fixed: corrected to the requirement. */
-  severity: "error" | "warning" | "fixed";
+  /** error: differs from the requirement and could not be corrected. refused: a value AI Studio sent that K-Stack did not take
+   *  (listed once, on its own). warning: unclear, to be checked. fixed: corrected to the requirement. */
+  severity: "error" | "refused" | "warning" | "fixed";
   module: string;
   /** The message, signal, channel, pin … it is about. */
   item: string;
@@ -23,6 +24,8 @@ interface ExpFrame { name: string; id: number; publisher: string; length: number
 interface ExpNetwork {
   kind: "can" | "lin"; channel: string; file: string; node: string; fd?: boolean; bitrate: number | null;
   messages?: ExpMessage[]; frames?: ExpFrame[]; notes: string[];
+  /** false: no message could be read from the file. nodeListed false: the ECU's node is not in its node list. */
+  readable?: boolean; nodeListed?: boolean; ids?: number[];
 }
 interface Node { path: string; shortName: string; type?: string; children?: Node[] }
 export interface SentValue { path: string; name: string; value: string; refused?: string }
@@ -158,9 +161,20 @@ export async function verifyAgainstRequirements(
           note: "The identifier type differs from the database. Correct it in K-Stack." });
       }
     }
-    for (const g of got) if (g.id !== null && !wantIds.has(`${g.tx}:${g.id}`))
-      findings.push({ severity: "warning", module: "CanIf", item: `${g.node.shortName} (${hex(g.id)})`, parameter: g.tx ? "transmit PDU" : "receive PDU", expected: "not in the databases for this ECU", actual: "configured",
+    // a PDU no database gives to this ECU: only a finding when the databases say which messages are the ECU's
+    const unsure = can.filter((n) => n.readable === false || n.nodeListed === false);
+    const inUnsure = (id: number) => unsure.some((n) => n.readable === false || (n.ids ?? []).includes(id));
+    const extra = got.filter((g) => g.id !== null && !wantIds.has(`${g.tx}:${g.id}`));
+    const placed = extra.filter((g) => !inUnsure(g.id!));
+    const unplaced = extra.filter((g) => inUnsure(g.id!));
+    for (const g of placed)
+      findings.push({ severity: "warning", module: "CanIf", item: `${g.node.shortName} (${hex(g.id!)})`, parameter: g.tx ? "transmit PDU" : "receive PDU", expected: "not in the databases for this ECU", actual: "configured",
         note: "K-Stack has this PDU, and no CAN database of the project gives this identifier to this ECU in this direction (diagnostic and network-management PDUs K-Stack adds itself can be such)." });
+    if (unplaced.length) {
+      const why = unsure.map((n) => n.readable === false ? `${n.file}: no message could be read` : `${n.file}: ${n.node || "this ECU"} is not in its node list`).join("; ");
+      findings.push({ severity: "warning", module: "CanIf", item: `${unplaced.length} PDU${unplaced.length === 1 ? "" : "s"}`, parameter: "direction", expected: "the messages of this ECU", actual: "not known",
+        note: `Which messages this ECU sends and receives cannot be told from the databases (${why}), so these PDUs were not checked one by one. Give the databases a node list with this ECU, or choose the ECU's node for each database.` });
+    }
 
     // ---- CAN: the signals and the cycle times ----
     say?.("Reading every signal and cycle time K-Stack has.", 0.4);
@@ -237,8 +251,9 @@ export async function verifyAgainstRequirements(
 
   // ---- what AI Studio sent (pins, peripheral settings): is it what K-Stack has now? ----
   say?.("Reading back the pin and peripheral settings.", 0.9);
+  // a value K-Stack refused is listed once, as refused: not again as an error or as "not set"
   for (const s of sent.filter((x) => x.refused))
-    findings.push({ severity: "error", module: s.path.split("/")[0], item: s.path.split("/").slice(1).join("/") || s.path, parameter: s.name, expected: s.value, actual: "not set", note: `K-Stack refused it: ${s.refused}` });
+    findings.push({ severity: "refused", module: s.path.split("/")[0], item: s.path.split("/").slice(1).join("/") || s.path, parameter: s.name, expected: s.value, actual: "not set", note: `K-Stack refused it: ${s.refused}` });
   const kept = sent.filter((x) => !x.refused);
   await each([...new Set(kept.map((x) => x.path))], async (path) => {
     const p = await params(path);
@@ -255,13 +270,14 @@ export async function verifyAgainstRequirements(
   try {
     const hw = await verifyHardware(k, id, projectId, flat, say);
     checked += hw.checked;
-    findings.push(...hw.findings);
+    const refusedHere = new Set(sent.filter((x) => x.refused).map((x) => `${x.path.split("/")[0]}|${x.path.split("/").pop()}|${x.name}`.toLowerCase()));
+    findings.push(...hw.findings.filter((f) => !refusedHere.has(`${f.module}|${f.item.split(" (")[0]}|${f.parameter}`.toLowerCase())));
   } catch (e) {
     findings.push({ severity: "warning", module: "Mcu", item: "hardware modules", parameter: "", expected: "", actual: "",
       note: `The hardware modules could not be checked: ${e instanceof Error ? e.message : String(e)}` });
   }
 
-  const order = { error: 0, warning: 1, fixed: 2 } as const;
+  const order = { error: 0, refused: 1, warning: 2, fixed: 3 } as const;
   findings.sort((a, b) => order[a.severity] - order[b.severity] || a.module.localeCompare(b.module) || a.item.localeCompare(b.item));
   return { checked, findings };
 }

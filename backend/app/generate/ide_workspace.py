@@ -344,6 +344,10 @@ def io_map_header(name: str, sel: EcuSelection, plan: list[PortPinPlan]) -> str:
              f"#ifndef {guard}", f"#define {guard}", "",
              "/* Digital channels (same names as Config/Dio.xml in the K-Stack project) */"]
     for ch in dio_channels(plan):
+        if ch["port"] is None:
+            lines.append(f"/* IO_{ch['name'].upper()}: pad {ch['pad']} - its port is not known yet "
+                         "(the package table ball -> Pxx.y is needed) */")
+            continue
         lines.append(f"#define IO_{ch['name'].upper()}_PORT  {ch['port']}u")
         lines.append(f"#define IO_{ch['name'].upper()}_PIN   {ch['bit']}u   "
                      f"/* {ch['pad']}, {'output' if ch['direction'] == 'OUT' else 'input'} */")

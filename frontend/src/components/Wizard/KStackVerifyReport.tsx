@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { findingsCsv, type Finding, type Verification } from "../../api/kstackVerify";
 
 const SHOWN = 150;
-const label = { error: "Error", warning: "Warning", fixed: "Corrected" } as const;
+const label = { error: "Error", refused: "Refused", warning: "Warning", fixed: "Corrected" } as const;
 
 function Rows({ items }: { items: Finding[] }) {
   return (
@@ -35,8 +35,8 @@ function download(findings: Finding[]) {
 
 export function KStackVerifyReport({ result, finished, title = "K-Stack against the requirements" }: { result: Verification; finished: boolean; title?: string }) {
   const by = (s: Finding["severity"]) => result.findings.filter((f) => f.severity === s);
-  const errors = by("error"), warnings = by("warning"), fixed = by("fixed");
-  const open = [...errors, ...warnings];
+  const errors = by("error"), refused = by("refused"), warnings = by("warning"), fixed = by("fixed");
+  const open = [...errors, ...refused, ...warnings];
   const [popup, setPopup] = useState(false);
   // once, when the run has ended with points nobody has settled
   useEffect(() => { if (finished && open.length > 0) setPopup(true); }, [finished]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,10 +45,11 @@ export function KStackVerifyReport({ result, finished, title = "K-Stack against 
     <section className="ksv" aria-label={title}>
       <h4>{title}</h4>
       <p className="ksv__sum" role="status">
-        {result.checked} value{result.checked === 1 ? "" : "s"} compared: {fixed.length} corrected, {errors.length} error{errors.length === 1 ? "" : "s"}, {warnings.length} warning{warnings.length === 1 ? "" : "s"}.
+        {result.checked} value{result.checked === 1 ? "" : "s"} compared: {fixed.length} corrected, {errors.length} error{errors.length === 1 ? "" : "s"}, {warnings.length} warning{warnings.length === 1 ? "" : "s"}{refused.length > 0 && `, ${refused.length} refused by K-Stack`}.
         {result.findings.length === 0 && " Every value K-Stack has is the one the requirements state."}
       </p>
       {errors.length > 0 && <details className="ksa__findings" open><summary>{errors.length} error{errors.length === 1 ? "" : "s"}: differ from the requirement and could not be corrected</summary><Rows items={errors} /></details>}
+      {refused.length > 0 && <details className="ksa__findings"><summary>{refused.length} value{refused.length === 1 ? "" : "s"} K-Stack refused: AI Studio sent {refused.length === 1 ? "it" : "them"} and K-Stack did not take {refused.length === 1 ? "it" : "them"} (each listed once, here only)</summary><Rows items={refused} /></details>}
       {warnings.length > 0 && <details className="ksa__findings"><summary>{warnings.length} warning{warnings.length === 1 ? "" : "s"}: not clear, check these</summary><Rows items={warnings} /></details>}
       {fixed.length > 0 && <details className="ksa__findings"><summary>{fixed.length} value{fixed.length === 1 ? "" : "s"} corrected to the requirement</summary><Rows items={fixed} /></details>}
       {result.findings.length > 0 && (
@@ -65,7 +66,7 @@ export function KStackVerifyReport({ result, finished, title = "K-Stack against 
               <p>{fixed.length > 0 ? `${fixed.length} value${fixed.length === 1 ? " was" : "s were"} corrected to the requirement. ` : ""}
                 These are left: K-Stack did not take the requirement's value, has nothing configured for it, or the requirement itself is not clear.
                 Settle them in the K-Stack app, or change the requirement files and run the configuration again.</p>
-              {(["error", "warning"] as const).map((s) => by(s).length > 0 && (
+              {(["error", "refused", "warning"] as const).map((s) => by(s).length > 0 && (
                 <section key={s}>
                   <h3>{label[s]}s ({by(s).length})</h3>
                   <Rows items={by(s)} />

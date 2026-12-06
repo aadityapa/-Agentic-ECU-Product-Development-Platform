@@ -18,6 +18,25 @@ from pathlib import Path
 _BO = re.compile(r"^(BO_\s+\d+\s+)(\w+)(\s*:)", re.M)
 
 
+def db_text(data: bytes) -> tuple[str, bool]:
+    """(text, packed) of a CAN database. K-Stack's own .kdbc is the DBC text gzip-compressed: read as it
+    is, nothing in it would be found (no node list, no messages, no repeated names)."""
+    from app.extract.extractor import unwrap
+
+    plain = unwrap(data)
+    return plain.decode("latin-1"), plain is not data
+
+
+def db_bytes(text: str, packed: bool) -> bytes:
+    """The database as K-Stack reads it: compressed again when it came compressed."""
+    data = text.encode("latin-1")
+    if not packed:
+        return data
+    import gzip
+
+    return gzip.compress(data, mtime=0)
+
+
 def unique_messages(files: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
     """[(channel, dbc text)] in channel order -> (texts, notes). A message name that an earlier
     database already has gets "_<channel>" in the later one."""
@@ -49,20 +68,21 @@ def unique_copies(input_dir: Path, channel_of: dict[str, str]) -> tuple[dict[str
     """{file name: path K-Stack shall read} for the .dbc files whose message names had to be made
     unique. The copies go to Input/_kstack: the files in Input itself stay as the engineer has them
     (they are kept in step with 01_User_Data, so they must not be changed here)."""
-    paths = sorted((input_dir / n for n in channel_of if n.lower().endswith(".dbc") and (input_dir / n).is_file()),
+    paths = sorted((input_dir / n for n in channel_of if n.lower().endswith((".dbc", ".kdbc")) and (input_dir / n).is_file()),
                    key=lambda p: (channel_of[p.name], p.name))
     out_dir = input_dir / "_kstack"
     if len(paths) < 2:
         return {}, []
-    texts = [p.read_bytes().decode("latin-1") for p in paths]          # bytes: line ends stay as they are
+    read = [db_text(p.read_bytes()) for p in paths]                     # bytes: line ends stay as they are
+    texts = [t for t, _ in read]
     new, notes = unique_messages([(channel_of[p.name], t) for p, t in zip(paths, texts)])
     out: dict[str, Path] = {}
-    for p, old, t in zip(paths, texts, new):
+    for p, old, t, (_, packed) in zip(paths, texts, new, read):
         if t == old:
             continue
         out_dir.mkdir(parents=True, exist_ok=True)
         target = out_dir / p.name
-        data = t.encode("latin-1")
+        data = db_bytes(t, packed)
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
         out[p.name] = target

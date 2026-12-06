@@ -34,7 +34,7 @@ export function ConfigCheck({ projectId }: { projectId: string }) {
       if (r.status === 404) { setState("none"); return; }
       if (!r.body) throw new Error(`AI Studio answered ${r.status}`);
       const out = r.body;
-      const order = { error: 0, warning: 1, fixed: 2 } as const;
+      const order = { error: 0, refused: 1, warning: 2, fixed: 3 } as const;
       const findings = out.findings.map(({ fix: _fix, ...f }) => f)
         .sort((a, b) => order[a.severity] - order[b.severity] || a.module.localeCompare(b.module) || a.item.localeCompare(b.item));
       setResult({ checked: out.checked, findings });

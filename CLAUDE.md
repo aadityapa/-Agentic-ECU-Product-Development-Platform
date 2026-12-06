@@ -5,7 +5,7 @@
 > goes to *Decisions*. Update *Last updated* each time. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-06 · latest commit on `main`: `d9e2f26` · live on AWS: `ea4742e` (deploy pending)
+**Last updated:** 2026-12-06 · latest commit on `main`: `a17d247`, plus the uncommitted K-Stack push fixes, the wizard step swap and the K-Stack auto-configuration stages 1–4 below (not committed, not pushed) · live on AWS: `a17d247` (deployed 2026-12-06; the push fixes are not deployed)
 
 ---
 
@@ -16,9 +16,9 @@ platform. An engineer describes an ECU in plain language and uploads the require
 (signal matrices, feature lists, DBC/LDF network databases, HSIS board documents). The tool then:
 
 1. Extracts the requirements and the hardware signals from the documents.
-2. Chooses an ECU and a Karnex Open ECU board (or a board added from an HSIS document).
-3. Finalizes the hardware signals (merges duplicates) and maps every signal and network bus to a
-   connector pin, within the limits the HSIS sets for each pin.
+2. Chooses an ECU, then finalizes the hardware signals (merges duplicates) and the I/O counts.
+3. Chooses a Karnex Open ECU board (or a board added from an HSIS document) that fits those signals,
+   and maps every signal and network bus to a connector pin, within the limits the HSIS sets for each pin.
 4. Prepares the **K-Stack** (AUTOSAR configurator) project: modules, parameters, MCU peripherals.
 5. After the project is created, checks every module parameter against the requirements
    (Port, Dio, Adc, IoHwAb, Mcu, clock references, CAN timing), fixes what is certain and lists
@@ -39,7 +39,7 @@ engineer's PC).
 | AI | OpenAI (key in `backend/.env`, server side only); `AI_PROVIDER=mock` for tests and offline |
 | K-Stack | K-Stack Configurator 2.0.50 workspace in `KStack/` (Config XML, Input, `.kpa`); local agent (`tools/setup-kstack-agent.bat`) |
 | Shared | `shared/` JSON schemas and TypeScript types |
-| Deploy | Docker Compose (`deploy/`): web container + nginx, on AWS EC2 |
+| Deploy | Docker Compose (`deploy/docker-compose.yml`) on AWS EC2: `app` (FastAPI, 8009) → `nginx` (web pages, `/api` to the app) → `web` (Caddy 2, ports 80/443, HTTPS certificate) |
 
 ### Layout
 
@@ -52,9 +52,9 @@ backend/app/
   models/      ecu_select.py (EcuSelection, HardwareSetup incl. signals, crystalHz)
 backend/tests/ pytest
 frontend/src/components/Wizard/
-  SetupWizard.tsx   the project wizard (name → domain → ECU → requirements → functions → board
-                    → inputs/outputs → networks → pins → K-Stack/IDE → review)
-  HwSignals.tsx, hwSignals.ts      H/W Signals finalization tab
+  SetupWizard.tsx   the project wizard (name → domain → ECU → requirements → functions → inputs/outputs
+                    (H/W Signals) → board → networks → pins → K-Stack/IDE → review)
+  HwSignalsTab.tsx, hwSignals.ts   H/W Signals finalization tab (not HwSignals.tsx: on Windows that name collides with hwSignals.ts and the page loads blank)
   PinMapping.tsx, signalPins.ts    final pin mapping with HSIS pin limits
   ConfigCheck.tsx, KStackVerifyReport.tsx, ClockPlanView.tsx   post-creation checks
 frontend/src/components/__tests__/  Vitest tests
@@ -74,8 +74,11 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 
 - Site: https://aistudio.karnexgroup.com — EC2 `ecu-ai-server` (i-0ad04d96d52467e0f, ap-south-1), app in `/opt/karnex/app`.
 - Deploy: push to GitHub `aadityapa/-Agentic-ECU-Product-Development-Platform` (`main`), then in the
-  EC2 Session Manager terminal: `sudo karnex-pull`, `sudo docker restart karnex-web-1`,
-  check `sudo git -C /opt/karnex/app log -1` and `sudo docker ps`, open the site.
+  EC2 Session Manager terminal: `sudo karnex-pull` (rebuilds and recreates `karnex-app-1` and `karnex-nginx-1`),
+  check `sudo git -C /opt/karnex/app log -1 --oneline` and `sudo docker ps` (three containers up), open the site.
+- Containers: `karnex-app-1` (backend + built web pages), `karnex-nginx-1` (serves the pages, passes `/api`),
+  `karnex-web-1` (Caddy: HTTPS in front, `/opt/karnex/Caddyfile` → `nginx:80`). `docker restart karnex-web-1`
+  restarts only Caddy, not the app.
 - A restart keeps projects and accounts. Wiping data is a separate, explicit decision.
 
 ## Rules
@@ -92,14 +95,22 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 ## Decisions
 
 - **Duplicate signals:** the engineer marks duplicates per signal (multi-select, same direction only), picks or types a common name, and confirms before anything is removed. Merges can be undone. Continue is held while a marked group is not merged.
+- **Wizard order:** inputs and outputs (H/W Signals finalized, counts) come before the hardware board, so the board is matched against the finalized signals. On that step no board is chosen yet: every board's fit is shown and the H/W Signals pin panel only counts. MCU peripherals are asked on the board step (or the pin step when the board was left to decide after the networks).
 - **Redundant pairs** (HW_APS1_Volt / HW_APS2_Volt) are flagged as probably two wires, not suggested as duplicates.
 - **Pin mapping:** one row per signal with an editable name and a pin list; the connector is drawn beside it. Only pins whose HSIS function fits are offered (an ADC pin never drives an output). More signals than pins is a warning; the engineer may go on. Every pin is confirmed or set aside ("Do not consider") before Continue.
 - **Network pins** (CAN H/L, LIN) are mapped on the same screen, to transceivers of the right kind only.
 - **Pins of another harness** named in the documents (e.g. X1.15 on a board without X1) are reported once, not per row; those signals are placed by function.
 - **Parameter check after creation:** values that follow directly from the requirement are written to the project's own Config XML; everything else is reported for the engineer. A missing IoHwAb module is added and registered in the `.kpa`.
 - **Clock plan:** CAN clocks prefer 80/40/20 MHz (CiA 601-3), sample point 87.5 % up to 500 kbit/s, one shared prescaler for CAN FD; LIN baud error ≤ 0.5 %; ADC within its maximum clock. The AI review runs only with a real provider.
-- **Crystal frequency:** taken from the HSIS when it states one; otherwise the engineer is asked (wizard Board/Pins step, or the clock view) and it is saved with the project. Without either, a family default is used and marked "assumed" with a warning.
+- **Crystal frequency:** taken from the HSIS when it states one; otherwise the engineer is asked (wizard Hardware board or Pins step, or the clock view) and it is saved with the project. Without either, a family default is used and marked "assumed" with a warning.
 - **Requirement files** can be added or changed after the project is created.
+- **K-Stack push (agent):** only AUTOSAR parameters are sent (the name starts with the module's name); anything else is listed as "not sent". Every container with something to send is inserted first, parents before children; a container written at a module's top but defined deeper is sent under its real parents. Module files of ours hold only the AUTOSAR top containers (empty), K-Stack's device data fills them.
+- **Port and Dio names follow K-Stack** (seen in K-Stack's own Port.xml / Dio.xml of the Renesas Open ECU board): a pin is `PortPin_<board signal of its pad from the HSIS>` (`PortPin_DO_uC_SEL_M4`, badge = the pad), a Dio channel `DioChannel_<board signal>` under `DioPort_P<port>`. Pads known only by their BGA ball get no `PortPinId` (K-Stack's device data sets it) and no Dio channel from us. Mode is written as K-Stack lists it: GPIO, ANALOG or PERIPHERAL. S32K (PTxx) pads keep their old names. One channel per pad; bus wires (CAN_H/L, LIN) never get a Dio channel.
+- **Refused values** are listed once, in their own "refused" list, not again as errors or "differs from the requirement".
+- **Mcu clock reference at 0 Hz** is an error only when a driver takes its clock from it; otherwise a warning.
+- **CanIf PDUs not in the databases** are checked one by one only when the databases say which messages are the ECU's; otherwise one warning says why.
+- **K-Stack's .kdbc** is gzip-compressed DBC text: it is unpacked before it is read, and the copy K-Stack reads is packed again after repeated message names get `_<channel>`.
+- **Auto-configuration (K-Stack):** after creation every finalized H/W signal gets its MCAL channel (Dio per GPIO pad, Adc by K-Stack's device naming ADCn_SEm / ADCn_ANIm, PwmChannel, IcuChannel; CAN and LIN by K-Stack's sync), then an IoHwAb entry in K-Stack's own layout (layer ECU Abstraction, one top container per signal: IoHwAbDigitalInput/Output → PortPin via `IoHwAbDioChannelRef`, IoHwAbAnalogInput → `IoHwAbAdcGroupRef` + `IoHwAbAdcChannelRef`). IoHwAb is client-server (K-Stack generates the service component): each feature becomes `<Feature>_SWC` with a client port per hardware signal (IoHwAb_DigitalInput / _DigitalOutput / _AnalogInput), a sender-receiver port per network or feature-to-feature signal, `<Feature>_Init` and `<Feature>_MainFunction` (fastest input sampling, else 10 ms). A channel whose K-Stack name is not known (TC4x analog, ball-only pads, IoHwAb PWM) is listed as pending, never invented. SWCs changed or made in K-Stack are kept.
 
 ## Made
 
@@ -111,29 +122,36 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - K-Stack parameter verification after creation (Port, Dio, Adc, IoHwAb, Mcu, clock references, CAN timing), own-file fixes, report popup.
 - K-Stack network checks (DBC/LDF expectations).
 - MCU clock planning for TC4x, S32K14x, RH850/F1K, SAM E5x with datasheet limits; crystal from HSIS or engineer.
-- AWS deployment (Docker + nginx) and the deploy script `karnex-pull`.
+- AWS deployment (Docker Compose: app, nginx, Caddy for HTTPS) and the deploy script `karnex-pull`.
+- K-Stack push fixes from the TC4D7 run (steps 1–6, uncommitted): no made-up parameters (`kstack_hw_project.skeleton_xml`, `kstack_agent_ops.is_autosar_param`); containers created before their values, under their real parents (`kstack_agent_ops`, `peripheral_settings.ModuleFile.add_container`); Dio per pad, per port, without bus wires (`kstack_port.dio_channels/dio_xml`); refused values listed once (`kstackVerify.ts` severity `refused`, its own section in `KStackVerifyReport`, the push counts every refusal and says why a container was not added); Mcu clock-ref and CanIf checks (`hw_verify._clock`, `kstack_expect.dbc` readable/nodeListed/ids); `.kdbc` read and made unique per bus (`kstack_inputs_fix.db_text/db_bytes`). Tests: `tests/test_kstack_refused_fixes.py` and the updated agent/report tests.
+
+- K-Stack auto-configuration stages 1–4 (uncommitted): `generate/kstack_autoconfig.py` (channel plan, Pwm/Icu channels, IoHwAb module, IoHwAb service interfaces, one SWC per feature with ports and runnables, port name and single-writer checks, merge into the `.kpa` Composition); `build_kstack_project(..., apps)` writes them; `GET /api/projects/{id}/workspace/autoconfig` shows the plan; samples from the engineer in project files `kstack-samples/renesas/`. Tests: `tests/test_kstack_autoconfig.py`.
+
+- Wizard: inputs and outputs (H/W Signals) before the hardware board (uncommitted); MCU peripherals moved to the board step; long Source names in the H/W Signals table wrap instead of running under the Mark duplicates button.
 
 ## Remaining
 
-- **K-Stack push of pins and peripherals is refused (from the real TC4D7 run, 2026-12-06, 1,005 errors):**
-  about 1,000 of the errors are values K-Stack refused, not wrong values. Causes:
-  - Port pins are named by BGA ball (`PortPin_A11`, `PortPinId` 0…45 in plan order). K-Stack's TC4 Port names pins by port (P00.0 …), so no container matches. A ball → `Pxx.y` table for the TC4D7 package is needed.
-  - Containers are set but never created (`DioPort_0`, `GptChannel_Main`, `PwmChannel_*`, `SpiExternalDevice_0`, `AdcGeneralConfiguration`, `WdgGeneralConfiguration`). The push must add container instances, using K-Stack's real definition paths.
-  - Made-up parameters are pushed (`Mcu Device`/`ClockSource`, `Adc Channels/ChannelCount/Resolution`, `Pwm Channels/Polarity/IdleState`, `Gpt OsTickMs`, `Wdg Mode`, `Spi Signals`), from `kstack_hw_project.module_set` `_generic(...)`. Stop pushing them.
-  - Dio: one channel name per signal for several pads (HW_Drl → 3 ids), all channels in one `DioPort_0`, and a Dio channel for a CAN pin. Name channels per pad, group by port, skip network pins.
-  - The verify report repeats every refused value as an error: report refused writes once, separately.
-- **Real findings from the same run:** no Adc channels for the 6 analog inputs; Mcu reference points `BACKUP_HSCT/PLL1/PLL2` at 0 Hz (only an error if a driver uses them); CAN clock 48 MHz vs planned 80 MHz (both exact); `.kdbc` files show no node list, so the 91 CanIf "not in the databases" warnings are probably false; K-Stack's own errors: LinIf mandatory values unset, an Rte init value outside its range (VCU_DCDC_VoltSetpt), duplicate CanIf PDU names for diagnostic PDUs on two buses.
-- **Deploy:** AWS still runs `ea4742e`; deploy `d9e2f26` (the browser tools cannot open the AWS console, so the owner runs the deploy commands).
+- **Confirm Port/Dio naming on TC4D7:** the K-Stack files the engineer sent (2026-12-06) are from the Renesas Open ECU project, not TC4D7. The naming now follows them (board signal of each pad); check on the next TC4D7 run that K-Stack's TC4D7 Port uses the same names. Dio channels of ball-only pads are still left to K-Stack until a ball → Pxx.y table or the TC4D7 Port/Dio files arrive.
+- **Check the push fixes against the real TC4D7 project:** run the configuration again through the agent; expect the made-up values gone, Gpt/Pwm/Spi/Wdg containers created, and the duplicate diagnostic PDU names gone if the `.kdbc` files are gzip-compressed DBC text (if they are another format, renaming does not apply yet).
+- **Still open from the same run:** no Adc channels for the 6 analog inputs (HW_KL30_Volt, HW_APS1/2_Volt, HW_SensSup1_Volt, HW_SideStand_Volt, HW_CoolantTemp); K-Stack's own errors: LinIf mandatory values unset (`LinIfMaxFrameCnt`, frame buffer type and size), Rte init value of VCU_DCDC_VoltSetpt outside its range (0 = 10 V, range 12–15 V); CAN clock 48 MHz vs planned 80 MHz (both exact, warning only).
 - **Real K-Stack test:** run the parameter check against a real K-Stack 2.0.50 project through the agent; confirm the TC4x Mcu and CAN segment parameter names.
 - **More checks:** Port pull-up/down and drive strength; Gpt, Pwm and Icu channel settings (today only their clock reference is checked).
 - **Real crystal values** for the existing Karnex boards (their HSIS documents name only the XTAL pins).
 - **Pin/peripheral parameter mapping** for K-Stack 2.0.50.
-- **SWC creation:** decide how SWCs are created.
-- **Infrastructure:** HTTPS in nginx; optional RDS database (needs approval).
+- **Auto-configuration, still to do:** stage 5 connections (feature ports to IoHwAb, to `NetworkSignals.MappedPort`, feature to feature) needs a `.kpa` saved by K-Stack with one connector; IoHwAb PWM output container name (needs an IoHwAb.xml with a PWM output); sender-receiver interfaces and data types (K-Stack's format unknown, all samples empty); runnable-to-Os task mapping; wizard view of the channel plan; check how K-Stack stores a runnable period (`MinimumStartInterval` assumed); confirm `PwmChannelId` / `IcuChannelId` are accepted.
+- **Infrastructure:** optional RDS database (needs approval). HTTPS is done by Caddy in front of nginx.
 - **Open question:** whether "start all fresh" on deploy should wipe projects and accounts (today: restart only).
 
 ## Change log
 
+- 2026-12-06 — (uncommitted) K-Stack auto-configuration stages 1–4: channel per signal, IoHwAb in K-Stack's layout, IoHwAb service interfaces, one application SWC per feature. `test_hw_verify` now expects IoHwAb to exist after creation. Backend 372 tests pass (1 needing a C compiler deselected).
+- 2026-12-06 — (uncommitted) Wizard: Inputs and outputs (H/W Signals) now come before Hardware board (`SetupWizard.tsx` step order, `EDIT_STEPS`, `boardOpen`); MCU peripherals moved to the board step; the I/O tab is now "Counts". `wizard.css`: `.hws__src` breaks long file names, the Duplicates cell does not wrap. `SetupWizard.test.tsx` updated for the new order.
+- 2026-12-06 — (uncommitted) Port pins and Dio channels named as K-Stack names them (`PortPin_<board signal>`, `DioChannel_<board signal>`, modes GPIO/ANALOG/PERIPHERAL; no PortPinId for ball-only pads), from K-Stack's Port.xml/Dio.xml of the Renesas board. Backend 364 tests, frontend 208 pass.
+- 2026-12-06 — (uncommitted) `HwSignals.tsx` renamed to `HwSignalsTab.tsx`: on Windows Vite resolved `./HwSignals` to `hwSignals.ts` (case-insensitive file system), so localhost:4114 showed a blank page.
+- 2026-12-06 — (uncommitted) K-Stack push fixes, steps 1–6: no made-up parameters, containers created first, Dio per pad and port without bus wires, refused values listed once, smarter Mcu clock-ref and CanIf checks, `.kdbc` read so diagnostic PDUs get one name per bus. Backend 363 tests (1 needing a C compiler deselected) and frontend 208 tests pass; tsc clean.
+
+- 2026-12-06 — deployed `a17d247` to AWS (`karnex-pull`; app, nginx and Caddy up). CLAUDE.md: deploy steps and container layout corrected.
+- 2026-12-06 — `a17d247`: CLAUDE.md added to the repository.
 - 2026-12-06 — `d9e2f26`: fixes to match the mock: unmerged groups hold Continue, Clear the marks, redundant-pair note, pin-step summary and Not placed list, other-harness note, peripherals below the mapping, readable connector pins.
 - 2026-12-05 — `29ff986`: H/W signal finalization, pin mapping with HSIS limits, parameter verification, clock planning, crystal from HSIS or engineer.
 - `ea4742e`: requirement files editable after project creation (live on AWS).

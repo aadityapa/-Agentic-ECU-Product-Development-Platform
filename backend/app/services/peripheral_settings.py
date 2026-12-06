@@ -118,6 +118,11 @@ class ModuleFile:
                 out.append(e)
         return out
 
+    @staticmethod
+    def _kind_of(e) -> str:
+        dp = (e.findtext("DefinitionPath") or "").strip()
+        return dp.rsplit("/", 1)[-1] if dp else (e.findtext("ShortName") or "").strip().split("_")[0]
+
     def container_named(self, kind: str, short: str):
         return next((c for c in self.containers(kind) if c.findtext("ShortName") == short), None)
 
@@ -174,14 +179,36 @@ class ModuleFile:
         self._append(ps, el)
         return el
 
+    def _subs(self, container):
+        subs = container.find("Subs")
+        if subs is None:
+            subs = etree.SubElement(container, "Subs")
+        return subs
+
     def add_container(self, parent_kind: str, short: str, path: str, label: str, note: str):
+        """A new list entry under its parent. A parent the file does not have yet (GptChannelConfigSet in a
+        Gpt.xml that only has its general part) is added first, with its AUTOSAR definition, so the entry
+        sits where K-Stack expects it and the agent can create it there."""
         parent = None
         if parent_kind:
             found = self.containers(parent_kind)
             if found:
-                parent = found[0].find("Subs")
-                if parent is None:
-                    parent = etree.SubElement(found[0], "Subs")
+                parent = self._subs(found[0])
+            else:
+                parts = [p for p in (path or "").split("/") if p]
+                chain = parts[parts.index(self.module) + 1:-1] if self.module in parts else [parent_kind]
+                where = self.root.find("Containers")
+                for i, kind in enumerate(chain):
+                    have = next((c for c in where.findall("ContainerDto") if self._kind_of(c) == kind), None)
+                    if have is None:
+                        dp = "/AUTOSAR/EcucDefs/" + "/".join([self.module] + chain[:i + 1])
+                        xml = (f"<ContainerDto><ShortName>{kind}</ShortName><DefinitionPath>{dp}</DefinitionPath>"
+                               "<IsList>false</IsList><LowerMult>0</LowerMult><UpperMult>1</UpperMult>"
+                               "<Params/><Refs/><Subs/></ContainerDto>")
+                        have = self._fragment(xml, len(list(where.iterancestors())) + 1)
+                        self._append(where, have)
+                    where = self._subs(have)
+                parent = where
         if parent is None:
             parent = self.root.find("Containers")
         xml = (f"<ContainerDto><ShortName>{short}</ShortName><DefinitionPath>{path}</DefinitionPath>"

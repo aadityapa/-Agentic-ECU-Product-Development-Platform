@@ -38,7 +38,7 @@ import { buildIssues } from "./requirementIssues";
 import { choicesOf, defaultNodes } from "./networkNodes";
 import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
-import { HwSignals } from "./HwSignals";
+import { HwSignals } from "./HwSignalsTab";
 import { applyMerges, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
 import { PinMapping, type BusRow } from "./PinMapping";
 import { boardChannels, deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
@@ -115,12 +115,15 @@ interface Props {
 }
 
 type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "review";
+// The hardware signals are finalized (inputs and outputs) before the board is chosen:
+// the board is matched against the finalized signals and counts, not the other way round.
+const EDIT_STEPS: StepId[] = ["domain", "ecu", "fns", "io", "board", "net", "pins", "review"];
 const STEP_LABEL: Record<StepId, string> = {
   name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "Inputs and outputs",
   net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", review: "Review",
 };
 const STEP_VIEW: Record<StepId, StageView> = {
-  // before the board is chosen, the views are about the functions; from the board on, about the hardware
+  // before the inputs and outputs, the views are about the functions; from them on, about the hardware
   name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", review: "3d",
 };
 // What the 3D model shows at each step: the closed unit, the board with the
@@ -175,10 +178,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   // K-Stack and the IDE are chosen once the Open ECU is configured, so the
   // platform can match the board's MCU. Editing changes them on the Dashboard.
   const steps: StepId[] = editing
-    ? ["domain", "ecu", "fns", "board", "io", "net", "pins", "review"]
+    ? EDIT_STEPS
     : options
-      ? ["name", "domain", "ecu", "reqs", "fns", "board", "io", "net", "pins", "tools", "review"]
-      : ["name", "domain", "ecu", "reqs", "fns", "board", "io", "net", "pins", "review"];
+      ? ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "review"]
+      : ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "review"];
 
   const [catalog, setCatalog] = useState<CatalogEcu[]>([]);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
@@ -382,7 +385,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           setEdits(editsFromSetup(vars.find((v) => v.id === sel.variantId), sel.hardware.pins));
           setSavedPlaced(placementsFromSetup(vars.find((v) => v.id === sel.variantId), completeRequirement(sel.requirement), sel.hardware.pins));
           setPeriph(peripheralsFromSetup(sel.hardware.peripherals));
-          setStep(4); // domain, ECU, functions, board are known: straight to inputs and outputs
+          setStep(EDIT_STEPS.indexOf("io")); // domain, ECU and functions are known: straight to inputs and outputs
         }
       })
       .catch((e) => alive && setLoadError(errText(e)));
@@ -542,8 +545,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const match = result?.matches.find((m) => m.variantId === variantId) ?? null;
   const sure = result?.matches.find((m) => m.recommended)?.status === "full";
   const later = !editing && choice === null && (laterPick ?? (result ? !sure : false));
-  /** The board is still open: steps 4 and 5 show every board's fit, the pin step asks first. */
+  /** The board is still open: the networks step shows every board's fit, the pin step asks first. */
   const pending = later && !confirmed;
+  /** On the inputs and outputs step the board is not chosen yet (it comes next), unless the
+   *  engineer already chose one and came back: every board's fit is shown, no board's limits. */
+  const boardOpen = pending || (stepId === "io" && !editing && choice === null && !confirmed);
   // the H/W Signals tab and the pin mapping need the whole width: the 3D view steps aside
   const wide = showHw || (stepId === "pins" && !pending && !!variant);
   // ---- the crystal on the board: the HSIS states it, or the engineer is asked ----
@@ -1048,7 +1054,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   };
 
   const cap = (key: string): number | null => {
-    if (!variant || pending) return null;        // no board yet: nothing to count against
+    if (!variant || boardOpen) return null;      // no board yet: nothing to count against
     const have = variant.resources[key] ?? 0;
     return key === "pwmOut" && !variant.pwmDedicated ? Math.max(0, have - (req?.hbridge ?? 0)) : have;
   };
@@ -1123,7 +1129,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     // no documents: nothing to analyse; with documents: analysed and synced first
     reqs: !!ecu && (reqDocs.length === 0 || reqPhase === "issues"),
     board: !!ecu,
-    io: !!req && !!variant && hwPending === 0,
+    io: !!req && hwPending === 0,
     net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
     tools: !!variant,
@@ -1546,9 +1552,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               <h3 className="wiz__h3">Board</h3>
               <p className="wiz__hint">
                 {scan && scan.evidence.length > 0 && reqDocs.length > 0
-                  ? "Chosen from what your requirement documents ask for, with the typical needs of this ECU for the rest."
-                  : "Chosen from the inputs, outputs and networks this ECU needs."}
-                {" "}It is checked again as you change the counts in the next steps.
+                  ? "Chosen from the inputs and outputs you finalized and what your requirement documents ask for, with the typical needs of this ECU for the rest."
+                  : "Chosen from the inputs and outputs you entered and the networks this ECU needs."}
+                {" "}It is checked again as you change the networks in the next step.
               </p>
               <div className="wiz__boards" role="radiogroup" aria-label="Karnex board">
                 {(result?.matches ?? []).map((m) => (
@@ -1590,16 +1596,25 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                       checked={later}
                       onChange={() => { setLaterPick(true); setChoice(null); setConfirmed(false); }}
                     />
-                    <span className="wiz__boardopt-name">Decide after inputs, outputs and networks{!sure && laterPick === null ? " (suggested)" : ""}</span>
+                    <span className="wiz__boardopt-name">Decide after the networks{!sure && laterPick === null ? " (suggested)" : ""}</span>
                     <span className="wiz__boardopt-why">
                       {sure
-                        ? "The next two steps show which boards fit as you enter the counts. You confirm the board before the pins."
-                        : "No board covers the typical needs outright. Enter your real counts first, then confirm the board before the pins."}
+                        ? "The next step shows which boards fit as you set the networks. You confirm the board before the pins."
+                        : "No board covers your inputs and outputs outright. Set the networks first, then confirm the board before the pins."}
                     </span>
                   </label>
                 )}
               </div>
               {!later && variant && crystalField()}
+              {!later && variant && (
+                <div className="wiz__section periph__section">
+                  <h3 className="wiz__h3">MCU peripherals</h3>
+                  <p className="wiz__hint">
+                    Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
+                  </p>
+                  <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
+                </div>
+              )}
               {!editing && <HsisBoard onAdded={(id) => boardAdded(id, true)} />}
               {designCard(true)}
             </div>
@@ -1630,7 +1645,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   H/W Signals ({hwRaw.length})
                 </button>
                 <button type="button" role="tab" aria-selected={ioTab === "counts"} className={ioTab === "counts" ? "is-on" : ""} onClick={() => setIoTab("counts")}>
-                  Counts and peripherals
+                  Counts
                 </button>
               </div>
             )}
@@ -1640,7 +1655,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   The documents name some wires more than once. Mark the duplicates of each signal, give the group one name and merge it.
                   The pin counts follow the merged list.
                 </p>
-                <HwSignals signals={hwRaw} merges={merges} onMerges={setMerges} links={hwLinks} onLinks={setHwLinks} resources={pending ? null : variant?.resources ?? null}
+                <HwSignals signals={hwRaw} merges={merges} onMerges={setMerges} links={hwLinks} onLinks={setHwLinks} resources={boardOpen ? null : variant?.resources ?? null}
                   boardName={variant?.name ?? "the board"}
                   onUseCounts={(c) => { setReq({ ...req, ...c }); setIoTab("counts"); }} />
               </>
@@ -1672,19 +1687,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 Reset to typical values
               </button>
             )}
-            {pending && (
-              <p className="wiz__hint">MCU peripherals (SPI, I2C, timers) depend on the board. They are asked for once the board is confirmed.</p>
-            )}
-            {variant && !pending && (
-              <div className="wiz__section periph__section">
-                <h3 className="wiz__h3">MCU peripherals</h3>
-                <p className="wiz__hint">
-                  Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
-                </p>
-                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
-              </div>
-            )}
-            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
+            <p className="wiz__hint">MCU peripherals (SPI, I2C, timers) depend on the board. They are asked for once the board is chosen.</p>
+            {boardOpen ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
             </>
             )}
           </>
@@ -1802,7 +1806,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         return (
           <>
             {pending && result ? (() => {
-              // the board was left open: choose it now, from the counts entered in the last two steps
+              // the board was left open: choose it now, from the inputs, outputs and networks entered
               const picked = pendingBoard && result.matches.some((m) => m.variantId === pendingBoard && m.status !== "not_applicable")
                 ? pendingBoard : result.recommendedVariantId;
               return (
@@ -2180,11 +2184,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           view={view}
           onView={setView}
           scene3d={STEP_SCENE[stepId]}
-          provisional={pending}
+          provisional={boardOpen}
           selectedKey={selectedKey}
           onSelectKey={selectFromStage}
           apps={fnApps}
-          hardwareTabs={steps.indexOf(stepId) >= steps.indexOf("board") || editing}
+          hardwareTabs={steps.indexOf(stepId) >= steps.indexOf("io") || editing}
           focus={fnFocus}
           onFocus={setFnFocus}
           onEditFn={editing ? undefined : (id, focus) => setFnEditing({ id, focus })}

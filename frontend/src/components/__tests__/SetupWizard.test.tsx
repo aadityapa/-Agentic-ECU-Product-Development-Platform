@@ -46,7 +46,9 @@ const analyse = async (files: File[]) => {
   // the sync starts by itself
   await screen.findByText(/^Sync finished/, {}, { timeout: 8000 });
 };
-const toBoard = async () => { await cont(); await cont(); await cont(); };
+// from the ECU list: requirements (none), functions, inputs and outputs, then the board
+const toIo = async () => { await cont(); await cont(); await cont(); };
+const toBoard = async () => { await toIo(); await cont(); };
 
 describe("SetupWizard", () => {
   it("asks for the name first and will not continue without one", async () => {
@@ -113,11 +115,11 @@ describe("SetupWizard", () => {
     await cont();
     expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
     await cont();
-    expect(screen.getByText("Which hardware board?")).toBeInTheDocument();
-    await cont();
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
     await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(
       0, expect.objectContaining({ can: 1, di: 0 }), expect.objectContaining({ name: "Tipper control unit" })));
+    await cont();
+    expect(screen.getByText("Which hardware board?")).toBeInTheDocument();
   });
 
   it("walks name, domain, ECU, requirements, functions, board, I/O, networks, pins and creates the project", async () => {
@@ -152,17 +154,22 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByLabelText("Include Central locking"));
     await userEvent.type(screen.getByLabelText("Add a function"), "Horn control{enter}");
     await cont(true);
-    // then the hardware board
+    // then the inputs and outputs: the board is not chosen yet, so every board's fit is shown
+    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
+    expect(screen.getByText(/asked for once the board is chosen/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More Digital inputs" }));
+    await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ di: 3 }), null));
+    expect(await screen.findByRole("status", { name: "Boards that fit" })).toBeInTheDocument();
+    await cont();
+
+    // then the hardware board, matched against the inputs and outputs just entered
     expect(screen.getByText("Which hardware board?")).toBeInTheDocument();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
     // the HSIS doesn't state the crystal, so the engineer is asked for it
     await userEvent.type(screen.getByLabelText("Crystal frequency in MHz"), "20");
-    await cont();
-
-    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "More Digital inputs" }));
-    await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ di: 3 }), null));
     // MCU peripherals: counts for the listed ones, and one typed in by hand
     await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
     await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
@@ -352,12 +359,12 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    // before the board step only the function views are offered
+    // before the inputs and outputs only the function views are offered
     expect(screen.queryByRole("tab", { name: "Pin map" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Flow diagram" })).toHaveAttribute("aria-selected", "true");
     await toBoard();
     expect(await screen.findByText("Fits")).toBeInTheDocument();
-    // from the board step on, 3D is the default view; the test browser has no WebGL, so it says so
+    // from the inputs and outputs on, 3D is the default view; the test browser has no WebGL, so it says so
     expect(await screen.findByText(/3D view cannot be drawn/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Block diagram" }));
     const diagram = screen.getByRole("img", { name: /Block diagram of the .*Low variant/ });
@@ -438,8 +445,9 @@ describe("SetupWizard", () => {
     await cont();
     expect(screen.getByDisplayValue("Lamp outage detection")).toBeInTheDocument();
     expect(screen.getAllByDisplayValue(/central locking/i)).toHaveLength(1);
+    await cont();                       // inputs and outputs
     await cont();
-    expect(await screen.findByText(/Chosen from what your requirement documents ask for/)).toBeInTheDocument();
+    expect(await screen.findByText(/Chosen from the inputs and outputs you finalized and what your requirement documents ask for/)).toBeInTheDocument();
     expect(screen.getByText(/Using 2 counts from your requirement documents \(7 high-side outputs, 2 CAN channels\)/)).toBeInTheDocument();
 
     // removing the documents drops what they added: back to the typical counts
@@ -461,32 +469,33 @@ describe("SetupWizard", () => {
     await cont();
   });
 
-  it("lets the board be decided after inputs, outputs and networks", async () => {
+  it("lets the board be decided after the networks", async () => {
     render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await toBoard();
+    await toIo();
+
+    // the inputs and outputs come before the board: every board's fit is shown, no board-specific limits or peripherals yet
+    const fit = await screen.findByRole("status", { name: "Boards that fit" });
+    expect(within(fit).getByText(/Low variant/)).toBeInTheDocument();
+    expect(within(fit).getByText("Karnex high")).toBeInTheDocument();
+    expect(screen.queryByText(/on this board/)).not.toBeInTheDocument();
+    expect(screen.getByText(/asked for once the board is chosen/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
+    expect(screen.getByText("Best fit so far, not confirmed")).toBeInTheDocument();
+    await cont();
+
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     // a board that fits outright stays pre-selected; deciding later is one click
     expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
-    const later = within(boards).getByRole("radio", { name: /Decide after inputs, outputs and networks/ });
+    const later = within(boards).getByRole("radio", { name: /Decide after the networks/ });
     expect(later).not.toBeChecked();
     await userEvent.click(later);
     expect(later).toBeChecked();
     expect(within(boards).getByRole("radio", { name: /Low variant/ })).not.toBeChecked();
-    await cont();
-
-    // step 4: every board's fit is shown, no board-specific limits or peripherals yet
-    const fit = screen.getByRole("status", { name: "Boards that fit" });
-    expect(within(fit).getByText(/Low variant/)).toBeInTheDocument();
-    expect(within(fit).getByText("Karnex high")).toBeInTheDocument();
-    expect(screen.queryByText(/on this board/)).not.toBeInTheDocument();
-    expect(screen.getByText(/asked for once the board is confirmed/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
-    expect(screen.getByText("Best fit so far, not confirmed")).toBeInTheDocument();
     await cont();
     expect(screen.getByRole("status", { name: "Boards that fit" })).toBeInTheDocument();
     await cont();
@@ -522,7 +531,7 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await toBoard();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
-    expect(within(boards).getByRole("radio", { name: /Decide after inputs, outputs and networks \(suggested\)/ })).toBeChecked();
+    expect(within(boards).getByRole("radio", { name: /Decide after the networks \(suggested\)/ })).toBeChecked();
     // a board that does not cover the requirements is not called recommended
     expect(within(boards).queryByRole("radio", { name: /\(recommended\)/ })).not.toBeInTheDocument();
     expect(within(boards).getByRole("radio", { name: /closest, does not cover your requirements/ })).toBeInTheDocument();
@@ -552,6 +561,12 @@ describe("SetupWizard", () => {
     expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await cont();
+    expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
+    // back on the inputs and outputs, the chosen board's limits are shown
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
     expect(screen.getAllByText(/on this board/).length).toBeGreaterThan(0);
   });
@@ -674,8 +689,9 @@ describe("SetupWizard", () => {
     await cont();
     await analyse([new File(["a"], "loads.xlsx")]);
     await cont(); await cont();
+    await cont();                       // inputs and outputs
     await screen.findByRole("radiogroup", { name: "Karnex board" });
-    await cont(); await cont(); await cont();
+    await cont(); await cont();
 
     const section = await screen.findByLabelText("Signals from your documents");
     const door = within(section).getByRole("combobox", { name: "Pin for Door switch" }) as HTMLSelectElement;
@@ -717,8 +733,9 @@ describe("SetupWizard", () => {
     await cont();
     await analyse([new File(["a"], "loads.xlsx")]);
     await cont(); await cont();
+    await cont();                       // inputs and outputs
     await screen.findByRole("radiogroup", { name: "Karnex board" });
-    await cont(); await cont(); await cont();
+    await cont(); await cont();
     const section = await screen.findByLabelText("Signals from your documents");
     await userEvent.click(within(section).getByRole("button", { name: "Do not consider Door switch" }));
     expect(within(section).getByText("Not considered")).toBeInTheDocument();
@@ -754,8 +771,9 @@ describe("SetupWizard", () => {
     await cont();
     await analyse([new File(["a"], "loads.xlsx")]);
     await cont(); await cont();
+    await cont();                       // inputs and outputs
     await screen.findByRole("radiogroup", { name: "Karnex board" });
-    await cont(); await cont(); await cont();
+    await cont(); await cont();
     const section = await screen.findByLabelText("Signals from your documents");
     const oil = within(section).getByRole("combobox", { name: "Pin for Oil pressure" }) as HTMLSelectElement;
     expect(oil.value).toBe("ai:AN_IN_1");
@@ -815,17 +833,16 @@ describe("H/W Signals", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont();
     await analyse([new File(["a"], "VCU_2W_Signal_Matrix.xlsx")]);
-    await cont(); await cont();
-    await screen.findByRole("radiogroup", { name: "Karnex board" });
-    await cont();
+    await cont(); await cont();         // functions, then inputs and outputs: before the board
 
     expect(screen.getByRole("tab", { name: "H/W Signals (7)" })).toHaveAttribute("aria-selected", "true");
     const table = screen.getByRole("table", { name: "Hardware signals" });
     expect(within(table).getByText("Looks like the same wire as FrontBrakeSwitch")).toBeInTheDocument();
     expect(within(table).queryByText(/Looks like the same wire as HW_APS2_Volt/)).not.toBeInTheDocument();   // two sensors, not one
     expect(within(table).getByText(/A numbered pair with HW_APS2_Volt: usually a redundant sensor/)).toBeInTheDocument();
-    // 5 digital inputs and 2 analog ones against 3 and 1 on the board: a warning, and Continue stays open
-    expect(screen.getByRole("alert")).toHaveTextContent(/need more pins than Karnex Open ECU — Low variant has \(2 digital inputs, 1 analog input\)\. You can go on/);
+    // the board is chosen after this step: the pins needed are counted, not compared with a board yet
+    expect(screen.getByText("The board is chosen later: the counts are compared then.")).toBeInTheDocument();
+    expect(screen.queryByText(/need more pins than/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
 
     await userEvent.click(within(table).getByRole("button", { name: "Duplicates of HW_BrkSwF" }));
@@ -847,12 +864,15 @@ describe("H/W Signals", () => {
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge and remove 1 duplicate" }));
     expect(within(table).getByText("Merged: FrontBrakeSwitch removed")).toBeInTheDocument();
     expect(screen.getByText(/signals after the merge/).closest("p")).toHaveTextContent("6 signals after the merge");
-    expect(screen.getByRole("alert")).toHaveTextContent(/\(1 digital input, 1 analog input\)/);
+    expect(screen.queryByText(/need more pins than/)).not.toBeInTheDocument();
 
     // the counts follow the merged list
     await userEvent.click(screen.getByRole("button", { name: "Set the counts to these" }));
-    expect(screen.getByRole("tab", { name: "Counts and peripherals" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Counts" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
+    await cont();
+    // the board comes after the finalized signals
+    await screen.findByRole("radiogroup", { name: "Karnex board" });
     await cont(); await cont();
 
     // on the pins: more signals than pins; those without a pin are a warning, not a stop
@@ -1095,8 +1115,8 @@ describe("network nodes", () => {
     await cont();
     await analyse([new File(["a"], "VCU_Body_CAN.dbc"), new File(["b"], "VCU_Diagnostic_CAN.dbc"), new File(["c"], "VCU_LIN1.ldf"), new File(["d"], "VCU_UDS.kdd")]);
     await cont();                       // functions
-    await cont();                       // board
     await cont();                       // inputs and outputs
+    await cont();                       // board
     await cont();                       // networks
     expect(await screen.findByText("Which networks does it connect to?")).toBeInTheDocument();
     const note = screen.getByRole("group", { name: "Networks from your requirement documents" });
@@ -1189,6 +1209,7 @@ describe("network nodes", () => {
     await cont();
     await cont();                       // requirements: none
     await cont();                       // functions
+    await cont();                       // inputs and outputs
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     await userEvent.click(within(boards).getByRole("radio", { name: /Small board/ }));
     // a warning with what is missing; it does not stop the engineer

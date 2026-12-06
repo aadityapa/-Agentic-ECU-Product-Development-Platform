@@ -294,14 +294,14 @@ describe("K-Stack on this PC", () => {
       "error CanIf CAN0 CLU_Req (0x400) CanIfRxPduDataLength 8<-4",                          // K-Stack refused the correction
       "error CanIf CAN0 Missing (0x555) receive PDU received by VCU, 8 bytes<-not configured",
       "error Com CAN0 VCU_Clu1.Gone signal bit 8, 4 bit<-not configured",
-      "error Port P2 Nope 1<-not set",
+      "refused Port P2 Nope 1<-not set",                                                      // once, on its own
       "warning Port P1 PortPinDirection PORT_PIN_OUT<-PORT_PIN_IN",
       "fixed Can CAN0 (B) CanControllerBaudRate 500<-250",
       "fixed Com CAN0 VCU_Clu1 (0x300) ComTxModeTimePeriod 0.1<-0.01",
     ]);
     expect(values["Can/S/CanController_CAN0/B"].CanControllerBaudRate).toBe("500");
     expect(run.steps.find((s) => s.name === "Verify")).toMatchObject({ ok: false });
-    expect(run.steps.find((s) => s.name === "Verify")!.detail).toContain("2 corrected, 4 could not be corrected, 1 to check");
+    expect(run.steps.find((s) => s.name === "Verify")!.detail).toContain("2 corrected, 3 could not be corrected, 1 to check; 1 value(s) K-Stack refused are listed on their own");
   });
 
   it("checks Port, Dio, Adc, IoHwAb and Mcu against the requirement: reads what the check needs, corrects in K-Stack, checks again", async () => {
@@ -384,6 +384,41 @@ describe("K-Stack on this PC", () => {
     const pct = seen.map((s) => s.percent);
     expect(pct.every((p, i) => i === 0 || p >= pct[i - 1] - 6)).toBe(true);              // it moves forward
     expect(run.progress!.percent).toBe(100);
+  });
+
+  it("lists a refused value once, says why its container was not added, and does not check PDUs of a database it cannot read one by one", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    plan = { modules: ["Gpt"], truncated: false, linNad: "", operations: [
+      { op: "insert", parent: "Gpt/GptChannelConfigSet", type: "GptChannelConfiguration", name: "GptChannel_Main" },
+      { op: "set", path: "Gpt/GptChannelConfigSet/GptChannel_Main", name: "GptChannelMode", value: "GPT_CH_MODE_CONTINUOUS" }] };
+    (plan as { skipped?: string[] }).skipped = ["Gpt/GptGeneralConfiguration/OsTickMs"];
+    expected = { networks: [{ kind: "can", channel: "CAN1", file: "Diag.kdbc", node: "VCU", fd: false, bitrate: null, notes: [], messages: [], readable: false, nodeListed: false, ids: [] }] };
+    hwAnswer = () => ({ checked: 1, need: [], findings: [                                               // the same value again: dropped
+      { severity: "error", module: "Gpt", item: "GptChannel_Main", parameter: "GptChannelMode", expected: "GPT_CH_MODE_CONTINUOUS", actual: "", note: "" }] });
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.endsWith("/batch")) return json({ results: [{ index: 0, ok: false, message: "GptChannelConfigSet is full" },
+        { index: 1, ok: false, message: "'Gpt/GptChannelConfigSet' has no container 'GptChannel_Main'." }] });
+      if (c.url.includes("/tree?path=CanIf&")) return json(node("CanIf", "module", [node("CanIf/I/CanIfTxPduCfg_Diag_TCU_PhysResp_0x7EF", "CanIfTxPduCfg"),
+        node("CanIf/I/CanIfRxPduCfg_ABS_Sts_0x1C1", "CanIfRxPduCfg")]));
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.includes("/container?path=CanIf")) return json({ parameters: [{ name: c.url.includes("Tx") ? "CanIfTxPduCanId" : "CanIfRxPduCanId", value: c.url.includes("7EF") ? "0x7EF" : "0x1C1" }] });
+      if (c.url.includes("/container?path=")) return json({ parameters: [] });
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    const hw = run.steps.find((s) => s.name === "Pins and peripherals")!;
+    expect(hw.detail).toContain("0 value(s) set, 1 refused by K-Stack");
+    expect(hw.detail).toContain("(adding GptChannel_Main was refused: GptChannelConfigSet is full)");
+    expect(hw.detail).toContain("1 value(s) that are not AUTOSAR parameters were not sent (first: Gpt/GptGeneralConfiguration/OsTickMs)");
+    const f = run.verification!.findings;
+    expect(f.filter((x) => x.parameter === "GptChannelMode").map((x) => x.severity)).toEqual(["refused"]);
+    const canIf = f.filter((x) => x.module === "CanIf");
+    expect(canIf).toHaveLength(1);
+    expect(canIf[0]).toMatchObject({ severity: "warning", item: "2 PDUs", parameter: "direction" });
+    expect(canIf[0].note).toContain("Diag.kdbc: no message could be read");
   });
 
   it("sends the pins and peripheral settings, and completes what K-Stack's import leaves open", async () => {
