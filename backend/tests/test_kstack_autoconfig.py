@@ -104,7 +104,15 @@ def test_iohwab_entries_reference_the_mcal_channels_as_k_stack_writes_them(tmp_p
     tops = {c.findtext("ShortName"): c for c in root.findall("./Containers/ContainerDto")}
     # named after the Dio channel of the pad (as K-Stack names them); every Dio channel has one, the
     # driver's select pad too
-    assert list(tops) == ["IoHwAbGeneral", "DI_uC_IP1", "DO_uC_SEL_M2", "WindowLhMotorSense", "SEL_uC_M2"]
+    assert list(tops) == ["IoHwAbGeneral", "DI_uC_IP1", "DO_uC_SEL_M2", "WindowLhMotorSense", "WiperPwm", "SEL_uC_M2"]
+    # a PWM output as K-Stack 0209 stores it: named after its Pwm channel, duty 0..0x8000, no delay
+    pwm = tops["WiperPwm"]
+    assert pwm.findtext("DefinitionPath") == "/AUTOSAR/EcucDefs/IoHwAb/IoHwAbPwmOutput"
+    assert {p.findtext("Name"): p.findtext("Value") for p in pwm.findall("./Params/ParamDto")} == {
+        "IoHwAbPwmDutyMin": "0", "IoHwAbPwmDutyMax": "32768", "IoHwAbDelay": "0"}
+    ref = pwm.find("./Refs/RefDto")
+    assert (ref.findtext("Name"), ref.findtext("Dest"), ref.findtext("Target")) == (
+        "IoHwAbPwmChannelRef", "PwmChannel", "./KSTACK/Ecuc/Pwm/PwmChannelConfigSet/PwmChannel/PwmChannel_WiperPwm")
     fog = tops["DI_uC_IP1"]
     assert fog.findtext("DefinitionPath") == "/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalInput"
     params = {p.findtext("Name"): p.findtext("Value") for p in fog.findall("./Params/ParamDto")}
@@ -137,7 +145,8 @@ def test_one_swc_per_feature_with_client_ports_to_iohwab_and_runnables():
     fog, win = comps
     assert fog["Name"] == "Front_Fog_Lamp_SWC" and win["Name"] == "Power_Window_SWC"
     req = {p["Name"]: p for p in fog["Requires"]}
-    assert req["FogSwitch"]["InterfaceName"] == "IoHwAb_DigitalInput"
+    assert req["FogSwitch"]["InterfaceName"] == "IoHwAb_DigitalInput" and req["FogSwitch"]["IoHwAb"] == "DI_uC_IP1"
+    assert req["Vehicle_speed"]["TypeName"] == "uint16" and {p["Name"]: p for p in win["Requires"]}["WindowLhMotorSense"]["TypeName"] == "sint32"
     assert req["LHFogLamp"]["InterfaceName"] == "IoHwAb_DigitalOutput" and req["LHFogLamp"]["Direction"] == 1
     assert req["Vehicle_speed"]["InterfaceName"] == "" and req["Vehicle_speed"]["Direction"] == 1
     assert [p["Name"] for p in fog["Provides"]] == ["FogLampActive"]
@@ -146,9 +155,17 @@ def test_one_swc_per_feature_with_client_ports_to_iohwab_and_runnables():
     assert win["Runnables"][1]["MinimumStartInterval"] == "0.005 s"      # its analog input is sampled every 5 ms
     assert fog["Pims"] and not win["Pims"]                               # a state machine keeps its state
     assert {p["Name"]: p["InterfaceName"] for p in win["Requires"]}["WindowLhMotorSense"] == "IoHwAb_AnalogInput"
-    assert [i["Name"] for i in interfaces] == ["IoHwAb_DigitalInput", "IoHwAb_DigitalOutput", "IoHwAb_AnalogInput"]
+    assert [i["Name"] for i in interfaces] == ["IoHwAb_DigitalInput", "IoHwAb_DigitalOutput", "IoHwAb_AnalogInput", "IoHwAb_PwmOutput"]
+    # a PWM output is an IoHwAb client port (K-Stack 0209), the duty a uint16 with 0x8000 = 100 %
+    wiper = {p["Name"]: p for p in win["Requires"]}["WiperPwm"]
+    assert (wiper["InterfaceName"], wiper["IoHwAb"], wiper["TypeName"], wiper["Direction"]) == ("IoHwAb_PwmOutput", "WiperPwm", "uint16", 1)
+    pwm_if = next(i for i in interfaces if i["Name"] == "IoHwAb_PwmOutput")
+    assert [(o["Name"], o["Args"][0]["Name"], o["Args"][0]["TypeName"]) for o in pwm_if["Operations"]] == [("Write", "DutyCycle", "uint16"), ("Read", "DutyCycle", "uint16")]
+    # a network signal carries where it comes from, for signal.map; the .kpa does not
+    assert (req["Vehicle_speed"]["Via"], req["Vehicle_speed"]["Signal"]) == ("can", "Vehicle speed")
+    assert "Via" not in {p["Name"]: p for p in ac.kpa_component(fog)["Requires"]}["Vehicle_speed"]
     texts = {f["port"]: f["text"] for f in findings}
-    assert "PWM output" in texts["WiperPwm"] and "not one of the finalized" in texts["Unknown_lamp"]
+    assert "WiperPwm" not in texts and "not one of the finalized" in texts["Unknown_lamp"]
 
 
 def test_port_validation_flags_bad_names_and_two_writers():
@@ -166,6 +183,9 @@ def test_the_kpa_gets_the_swcs_and_keeps_what_k_stack_changed(tmp_path):
     kpa = json.loads(res["kpa"].read_text(encoding="utf-8"))
     names = [c["Name"] for c in kpa["Composition"]["Components"]]
     assert names == ["Front_Fog_Lamp_SWC", "Power_Window_SWC"]
+    # only K-Stack's own port keys go into the project file
+    assert all(set(p) <= {"Name", "Direction", "InterfaceName", "InitValue"}
+               for c in kpa["Composition"]["Components"] for p in c["Provides"] + c["Requires"])
     assert {"ShortName": "IoHwAb", "File": "Config/IoHwAb.xml"} in kpa["ModuleRefs"]
     # the engineer changes one SWC in K-Stack and adds one of their own; K-Stack synced network signals
     comp = kpa["Composition"]

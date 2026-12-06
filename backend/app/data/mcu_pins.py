@@ -436,7 +436,7 @@ MCU_PINS: dict[str, list[tuple[str, str, str, str, str]]] = {
         ('Y11', 'DO_uC_M2_2', 'GPIO', 'Motor Drive Output', 'Output'),
         ('Y12', 'DO_uC_M3_2', 'GPIO', 'Motor Drive Output', 'Output'),
         ('Y13', 'DO_uC_M4_2', 'GPIO', 'Motor Drive Output', 'Output'),
-        ('Y14', 'LIN0_TXD', 'ASCLIN4_ATX', 'LIN0 Tx pin', 'Output'),
+        ('Y14', 'LIN0_TXD', 'ASCLIN2_TX', 'LIN0 Tx pin', 'Output'),
         ('Y15', 'DI_uC_IP4', 'GPIO', 'Digital Input for Input-4', 'Input'),
         ('Y16', 'DI_uC_IP6', 'GPIO', 'Digital Input for Input-6', 'Input'),
         ('Y17', 'VAGATE1N', 'GPIO', 'Gate Drive Output', 'Output'),

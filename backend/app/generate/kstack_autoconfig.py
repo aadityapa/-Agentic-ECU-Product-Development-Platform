@@ -31,6 +31,7 @@ from app.generate.kstack_port import _c_name, _header, _param, dio_channels, is_
 from app.models.workspace import PortPinPlan
 
 DIGITAL_IN, DIGITAL_OUT, ANALOG_IN = "IoHwAbDigitalInput", "IoHwAbDigitalOutput", "IoHwAbAnalogInput"
+PWM_OUT = "IoHwAbPwmOutput"          # K-Stack 0209: one per Pwm channel, IoHwAbPwmChannelRef, duty 0..0x8000
 OUT_KINDS = ("hsOut", "lsOut")
 PWM_KINDS = ("pwmOut", "hbridge")
 DEFAULT_PERIOD_MS = 10
@@ -46,7 +47,12 @@ SERVICE_INTERFACES = {
     ANALOG_IN: {"Name": "IoHwAb_AnalogInput", "Kind": 1, "IsService": True, "Elements": [], "Operations": [
         {"Name": "Read", "ReturnType": "Std_ReturnType", "Args": [{"Name": "Value", "Direction": 1, "TypeName": "sint32"},
                                                                   {"Name": "Quality", "Direction": 1, "TypeName": "uint8"}]}]},
+    # K-Stack 0209: svc:IoHwAb P_<Signal>, Write(DutyCycle:in:uint16) / Read(DutyCycle:out:uint16), 0x8000 = 100 %
+    PWM_OUT: {"Name": "IoHwAb_PwmOutput", "Kind": 1, "IsService": True, "Elements": [], "Operations": [
+        {"Name": "Write", "ReturnType": "Std_ReturnType", "Args": [{"Name": "DutyCycle", "Direction": 0, "TypeName": "uint16"}]},
+        {"Name": "Read", "ReturnType": "Std_ReturnType", "Args": [{"Name": "DutyCycle", "Direction": 1, "TypeName": "uint16"}]}]},
 }
+PWM_DUTY_MAX = 0x8000
 
 
 def _norm(text: str) -> str:
@@ -141,9 +147,11 @@ def channel_plan(sel, plan: list[PortPinPlan]) -> list[dict]:
             row["refs"] = {"IoHwAbAdcGroupRef": f"./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcGroup/AdcGroup_ADC{unit}",
                            "IoHwAbAdcChannelRef": f"./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcChannel/{name}"}
         elif s.kind in PWM_KINDS:
-            row.update(module="Pwm", channel=f"PwmChannel_{c_ident(s.name)}",
-                       note="IoHwAb has a PWM output in K-Stack, but its container is not known yet: the feature drives it "
-                            "through a sender-receiver port until an IoHwAb.xml with a PWM output is in.")
+            # IoHwAb stores a PWM output as an IoHwAbPwmOutput named after its Pwm channel (K-Stack 0209)
+            name = c_ident(s.name)
+            row.update(module="Pwm", channel=f"PwmChannel_{name}", iohwab=PWM_OUT, iohwabName=name,
+                       values={"IoHwAbPwmDutyMin": "0", "IoHwAbPwmDutyMax": str(PWM_DUTY_MAX), "IoHwAbDelay": "0"},
+                       refs={"IoHwAbPwmChannelRef": f"./KSTACK/Ecuc/Pwm/PwmChannelConfigSet/PwmChannel/PwmChannel_{name}"})
         elif s.kind == "wss":
             row.update(module="Icu", channel=f"IcuChannel_{c_ident(s.name)}",
                        note="K-Stack's IoHwAb has no frequency input: the feature reads it from Icu.")
@@ -209,8 +217,11 @@ _IOHWAB_PARAMS = {
     DIGITAL_OUT: (("IoHwAbActiveLevel", 4, "enum", ["IOHWAB_ACTIVE_HIGH", "IOHWAB_ACTIVE_LOW"]),
                   ("IoHwAbInitValue", 4, "enum", ["IOHWAB_ACTIVE", "IOHWAB_INACTIVE"])),
     ANALOG_IN: (("IoHwAbRawMin", 1, "integer · 0..65535", None), ("IoHwAbRawMax", 1, "integer · 0..65535", None)),
+    PWM_OUT: (("IoHwAbPwmDutyMin", 1, "integer · 0..32768", None), ("IoHwAbPwmDutyMax", 1, "integer · 0..32768", None),
+              ("IoHwAbDelay", 2, "float · s", None)),
 }
-_REF_DEST = {"IoHwAbDioChannelRef": "PortPin", "IoHwAbAdcGroupRef": "AdcGroup", "IoHwAbAdcChannelRef": "AdcChannel"}
+_REF_DEST = {"IoHwAbDioChannelRef": "PortPin", "IoHwAbAdcGroupRef": "AdcGroup", "IoHwAbAdcChannelRef": "AdcChannel",
+             "IoHwAbPwmChannelRef": "PwmChannel"}
 
 
 def iohwab_rows(rows: list[dict]) -> list[dict]:
@@ -281,14 +292,23 @@ def components(apps: list, sel, rows: list[dict]) -> tuple[list[dict], list[dict
             r = by_row.get(_norm(hw.name)) if hw else None
             if r and r["iohwab"] and r in iohwab_rows(rows):
                 used.add(r["iohwab"])
+                # IoHwAb: the IoHwAb entry it is served by (for the connector), and the type the service hands over
                 requires.append({"Name": pname, "Direction": 1, "InterfaceName": SERVICE_INTERFACES[r["iohwab"]]["Name"],
-                                 "InitValue": "0"})
+                                 "InitValue": "0", "IoHwAb": r["iohwabName"],
+                                 "TypeName": {ANALOG_IN: "sint32", PWM_OUT: "uint16"}.get(r["iohwab"], "uint8")})
                 resolved[pname] = r
                 return
             init = "0"
             if hw is not None and out and starts_on(hw):
                 init = "1"
-            entry = {"Name": pname, "Direction": 0 if out else 1, "InterfaceName": "", "InitValue": init}
+            # the data type of a sender-receiver port: the IoHwAb type of a wired signal; a network or
+            # feature-to-feature signal is a uint16 until the database's type is read (stage 5)
+            kind = hw.kind if hw is not None else ""
+            ttype = "sint32" if kind == "ai" else "uint16" if kind in PWM_KINDS or sig.via != "hw" else "uint8"
+            entry = {"Name": pname, "Direction": 0 if out else 1, "InterfaceName": "", "InitValue": init, "TypeName": ttype}
+            if sig.via in ("can", "lin", "net"):
+                # a network signal: mapped to its Com signal in K-Stack (signal.map, K-Stack 0209)
+                entry.update(Via=sig.via, Signal=sig.name)
             (provides if out else requires).append(entry)
             if sig.via == "hw":
                 why = ("is not one of the finalized H/W signals" if hw is None
@@ -311,7 +331,7 @@ def components(apps: list, sel, rows: list[dict]) -> tuple[list[dict], list[dict
             "Pims": [{"Name": f"{base}_State", "TypeName": "uint8", "InitValue": "0"}] if getattr(app, "states", None) else [],
         })
     findings += validate(comps)
-    interfaces = [SERVICE_INTERFACES[k] for k in (DIGITAL_IN, DIGITAL_OUT, ANALOG_IN) if k in used]
+    interfaces = [SERVICE_INTERFACES[k] for k in (DIGITAL_IN, DIGITAL_OUT, ANALOG_IN, PWM_OUT) if k in used]
     return comps, interfaces, findings
 
 
@@ -341,6 +361,15 @@ def _sha(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+KPA_PORT_KEYS = ("Name", "Direction", "InterfaceName", "InitValue")
+
+
+def kpa_component(c: dict) -> dict:
+    """A component as the .kpa holds it: the planning keys of its ports (IoHwAb, TypeName) left out."""
+    return {**c, "Provides": [{k: p[k] for k in KPA_PORT_KEYS if k in p} for p in c["Provides"]],
+            "Requires": [{k: p[k] for k in KPA_PORT_KEYS if k in p} for p in c["Requires"]]}
+
+
 def merge_composition(old: dict, comps: list[dict], interfaces: list[dict], owned: dict[str, str],
                       notes: list[str]) -> tuple[dict, dict[str, str]]:
     """Our components into the .kpa Composition. A component someone changed in K-Stack since we wrote
@@ -348,7 +377,7 @@ def merge_composition(old: dict, comps: list[dict], interfaces: list[dict], owne
     Returns (composition, {component: sha of what we wrote})."""
     comp = dict(old)
     have = {c.get("Name"): c for c in old.get("Components", []) if isinstance(c, dict)}
-    ours = {c["Name"]: c for c in comps}
+    ours = {c["Name"]: kpa_component(c) for c in comps}
     new_owned: dict[str, str] = {}
     result = []
     for name, c in have.items():

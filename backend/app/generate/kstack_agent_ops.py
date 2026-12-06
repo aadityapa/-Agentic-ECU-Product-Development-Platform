@@ -115,7 +115,13 @@ def port_pins(cfg_dir: Path, plan: list | None = None) -> list[dict]:
         rename = name
         if r is not None and r.used and r.label:
             rename = f"{PIN_PREFIX}{_c_name(r.label)}" + (f"_{_c_name(r.signal or pad)}" if shared[r.label] > 1 else "")
-        out.append({"name": name, "rename": rename, "pad": pad, "port": port, "keys": list(dict.fromkeys(k for k in keys if k))})
+        # what the pad is for, so the page can route it with K-Stack's device knowledge (the pad's own functions)
+        use = ""
+        if r is not None and r.used:
+            use = "analog" if r.kind == "ai" or r.mode == "ANALOG" else ("gpio" if r.mode == "GPIO" else "peripheral")
+        out.append({"name": name, "rename": rename, "pad": pad, "port": port, "keys": list(dict.fromkeys(k for k in keys if k)),
+                    "use": use, "function": (r.muxSignal or r.function) if r is not None and use == "peripheral" else "",
+                    "direction": (r.direction if r is not None else "")})
     return out
 
 

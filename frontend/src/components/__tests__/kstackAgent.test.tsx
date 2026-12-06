@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KStackAgent, buildInKStack, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
+import { KStackAgent, buildInKStack, keepToSwcSchema, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
 import type { ProjectWorkspace } from "../../api/workspaceClient";
 import { KStackAgentPanel } from "../Wizard/KStackAgentPanel";
 
@@ -113,9 +113,9 @@ describe("K-Stack on this PC", () => {
     });
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
     expect(calls.map((c) => `${c.method} ${c.url}`).filter((c) => !c.includes("/tree") && !c.includes("/candidates"))).toEqual(["POST /api/projects",
-      "POST /api/projects/k9/networks", "POST /api/projects/k9/diagnostics", "POST /api/projects/k9/validate", "POST /api/projects/k9/generate"]);
+      "GET /api/hello", "POST /api/projects/k9/networks", "POST /api/projects/k9/diagnostics", "POST /api/projects/k9/validate", "POST /api/projects/k9/generate"]);
     expect(calls[0].body).toMatchObject({ name: "VCU", part: "TC4D7XP", modules: ["Mcu", "Can", "CanIf"], ecuNode: "VCU" });
-    expect(calls[1].body).toMatchObject({ name: "Body", channel: "CAN0", node: "VCU", database: { fileName: "Body.dbc", contentBase64: btoa("BO") } });
+    expect(calls.find((c) => c.url.endsWith("/networks"))!.body).toMatchObject({ name: "Body", channel: "CAN0", node: "VCU", database: { fileName: "Body.dbc", contentBase64: btoa("BO") } });
     expect(calls.every((c) => c.auth === "Bearer tok-1")).toBe(true);
     expect(run.steps.map((s) => [s.name, s.ok])).toEqual([["Project", true], ["Pins and peripherals", true], ["Network CAN0", true], ["Diagnostics", true], ["Classic CAN", true], ["Verify", true], ["Validate", false], ["Generate", false]]);
     expect(run.steps[7].detail).toContain("1 module(s) generated, 1 not: LinTp");
@@ -392,7 +392,7 @@ describe("K-Stack on this PC", () => {
     fakeFetch(agent);
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
     const stages = run.progress!.stages.map((s) => s.name);
-    expect(stages.slice(0, 3)).toEqual(["Project", "Application SWCs", "Pins and peripherals"]);
+    expect(stages.slice(stages.indexOf("Application SWCs") - 1, stages.indexOf("Application SWCs") + 2)).toEqual(["Classic CAN", "Application SWCs", "Verify"]);
     const swcStep = run.steps.find((s) => s.name === "Application SWCs")!;
     expect(swcStep.ok).toBe(true);
     expect(swcStep.detail).toContain("Added 1 SWC(s): FogLamp_SWC; 1 already in K-Stack.");
@@ -414,6 +414,219 @@ describe("K-Stack on this PC", () => {
     const again = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
     expect(written.length).toBe(1);
     expect(again.steps.find((s) => s.name === "Application SWCs")!.detail).toMatch(/^All 2 SWCs are in K-Stack with their 2 ports and 2 runnables/);
+  });
+
+  it("with an agent that has SWC calls: adds interfaces, SWCs, ports and runnables in one batch, connects them to IoHwAb and to each other", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const swcPlan = {
+      components: [
+        { Name: "FogLamp_SWC", Provides: [{ Name: "FogLampActive", Direction: 0, InterfaceName: "", InitValue: "0", TypeName: "uint16" }],
+          Requires: [{ Name: "FogSwitch", Direction: 1, InterfaceName: "IoHwAb_DigitalInput", InitValue: "0", IoHwAb: "DI_uC_IP1", TypeName: "uint8" },
+            { Name: "WiperPwm", Direction: 1, InterfaceName: "IoHwAb_PwmOutput", IoHwAb: "PWM_1" }],
+          Runnables: [{ Symbol: "FogLamp_Init", EventText: "InitEvent" }, { Symbol: "FogLamp_MainFunction", EventText: "TimingEvent", MinimumStartInterval: "0.005 s" }] },
+        { Name: "Window_SWC", Provides: [], Requires: [{ Name: "FogLampActive", Direction: 1, InterfaceName: "", InitValue: "0", TypeName: "uint16" }],
+          Runnables: [{ Symbol: "Window_Init", EventText: "InitEvent" }] },
+      ],
+      interfaces: [], findings: [],
+    };
+    studio = (url) => (url.endsWith("/workspace/autoconfig") ? json(swcPlan) : undefined);
+    const made: Record<string, { name: string; direction: string; interface: string; connectedTo: string[] }[]> = {};
+    const runs: Record<string, string[]> = {};
+    let batch: { op: string; [k: string]: unknown }[] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/hello") return json({ product: "KStack", version: "2.0.52", api: 1, paired: true, licensed: true, features: ["bsw", "swc"] });
+      if (c.url === "/api/projects" && c.method === "POST") return json({ project: { ...docsProject, id: "k1" } }, 201);
+      if (c.url === "/api/projects/k1/swc") return json({ components: [{ name: "IoHwAb", generated: true }], interfaces: [{ name: "IoHwAb_DigitalInput" }], connectors: [] });
+      if (c.url === "/api/projects/k1/swc/components/IoHwAb")
+        return json({ name: "IoHwAb", generated: true, ports: [{ name: "DI_uC_IP1", direction: "Provide", interface: "IoHwAb_DigitalInput" }], runnables: [] });
+      const m = c.url.match(/^\/api\/projects\/k1\/swc\/components\/(\w+)$/);
+      if (m) return made[m[1]] ? json({ name: m[1], ports: made[m[1]], runnables: (runs[m[1]] ?? []).map((symbol) => ({ symbol })) }) : json({ error: "No such component" }, 400);
+      if (c.url === "/api/projects/k1/swc/batch") {
+        batch = c.body.operations;
+        for (const o of batch) {
+          if (o.op === "component.add") { made[String(o.name)] = []; runs[String(o.name)] = []; }
+          if (o.op === "port.add") made[String(o.swc)].push({ name: String(o.name), direction: String(o.direction), interface: String(o.interface), connectedTo: [] });
+          if (o.op === "runnable.add") runs[String(o.swc)].push(String(o.name));
+          if (o.op === "connect") { const [sw, port] = String(o.require).split("."); made[sw].find((p) => p.name === port)!.connectedTo.push(String(o.provide)); }
+        }
+        return json({ done: batch.length, results: batch.map((o, index) => ({ index, op: o.op, ok: true })) });
+      }
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      if (c.url.endsWith("/generate")) return json({ success: true, output: "x", modules: [], log: [] });
+      return json({ log: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
+    expect(batch.map((o) => o.op)).toEqual(["interface.add", "component.add", "port.add", "port.add", "runnable.add", "runnable.add",
+      "component.add", "port.add", "runnable.add", "connect", "connect"]);
+    expect(batch[0]).toEqual({ op: "interface.add", name: "If_FogLampActive", kind: "SenderReceiver", element: "Value", elementType: "uint16", elementInit: "0" });
+    expect(batch).toContainEqual({ op: "port.add", swc: "FogLamp_SWC", name: "FogSwitch", direction: "Require", interface: "IoHwAb_DigitalInput" });
+    expect(batch).toContainEqual({ op: "runnable.add", swc: "FogLamp_SWC", name: "FogLamp_MainFunction", trigger: "TimingEvent", period: 5 });
+    expect(batch).toContainEqual({ op: "connect", provide: "IoHwAb.DI_uC_IP1", require: "FogLamp_SWC.FogSwitch" });
+    expect(batch).toContainEqual({ op: "connect", provide: "FogLamp_SWC.FogLampActive", require: "Window_SWC.FogLampActive" });
+    expect(calls.some((c) => c.url.endsWith("/download") || c.url === "/api/projects/open")).toBe(false);     // no file rewrite
+    const swcStep = run.steps.find((s) => s.name === "Application SWCs")!;
+    expect(swcStep.ok).toBe(false);                                     // the PWM port has no IoHwAb interface in K-Stack yet
+    expect(swcStep.detail).toContain("2 SWCs in K-Stack (2 added now) with 3 ports and 3 runnables; 2 of 3 require ports connected.");
+    expect(swcStep.detail).toContain("Missing: FogLamp_SWC (port WiperPwm).");
+    expect(swcStep.detail).toContain("K-Stack has no interface IoHwAb_PwmOutput");
+  });
+
+  it("with K-Stack's SWC knowledge (0207): reads the rules and the project first, keeps every edit to them, connects IoHwAb by its service ports and open ports from K-Stack's candidates, and checks the RTE", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const swcPlan = {
+      components: [
+        { Name: "FogLamp_SWC", Category: "ApplicationSwComponentType",
+          Provides: [{ Name: "FogLampActive", Direction: 0, InterfaceName: "", InitValue: "0", TypeName: "uint16" }],
+          Requires: [{ Name: "FogSwitch", Direction: 1, InterfaceName: "IoHwAb_DigitalInput", InitValue: "0", IoHwAb: "DI_uC_IP1", TypeName: "uint8" },
+            { Name: "Ignition", Direction: 1, InterfaceName: "If_Ignition", InitValue: "0" },
+            { Name: "Gear", Direction: 1, InterfaceName: "If_Gear", InitValue: "0" }],
+          Runnables: [{ Symbol: "FogLamp_Init", EventText: "InitEvent" }, { Symbol: "FogLamp_MainFunction", EventText: "TimingEvent", MinimumStartInterval: "0.01 s" }] },
+        { Name: "Window_SWC", Category: "NotACategory", Provides: [], Requires: [{ Name: "FogLampActive", Direction: 1, InterfaceName: "", InitValue: "0", TypeName: "float128" }],
+          Runnables: [{ Symbol: "Window_MainFunction", EventText: "TimingEvent", MinimumStartInterval: "0.02 s" }] },
+      ],
+      interfaces: [], findings: [],
+    };
+    studio = (url) => (url.endsWith("/workspace/autoconfig") ? json(swcPlan) : undefined);
+    const schema = {
+      operations: [
+        { op: "interface.add", fields: [{ name: "name", required: true }, { name: "kind", values: ["SenderReceiver", "ClientServer"] }, { name: "element" }, { name: "elementType", type: "type" }, { name: "elementInit" }] },
+        { op: "component.add", fields: [{ name: "name", required: true }, { name: "category", type: "enum", values: ["ApplicationSwComponentType", "SensorActuatorSwComponentType"] }, { name: "implementation" }] },
+        { op: "port.add", fields: [{ name: "swc", required: true }, { name: "name", required: true }, { name: "direction", required: true, values: ["Provide", "Require"] }, { name: "interface", required: true }, { name: "initValue" }] },
+        { op: "runnable.add", fields: [{ name: "swc", required: true }, { name: "name", required: true }, { name: "trigger", values: ["TimingEvent", "InitEvent"] }, { name: "period" }] },
+        { op: "connect", fields: [{ name: "provide", required: true }, { name: "require", required: true }] },
+      ],
+      platformTypes: ["boolean", "uint8", "uint16", "sint32"], rteRules: ["Each TimingEvent period is one RTE bucket, Rte_MainFunction_<period>ms."],
+    };
+    let knowCalls = 0;
+    const batches: { op: string; [k: string]: unknown }[][] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/hello") return json({ product: "KStack", version: "2.0.53", api: 1, paired: true, licensed: true, features: ["bsw", "swc", "device-knowledge", "swc-knowledge"] });
+      if (c.url === "/api/projects" && c.method === "POST") return json({ project: { ...docsProject, id: "k1" } }, 201);
+      if (c.url === "/api/swc/schema") return json(schema);
+      if (c.url === "/api/projects/k1/swc/knowledge") {
+        knowCalls += 1;
+        const svc = [{ name: "IoHwAb.DI_uC_IP1", direction: "Provide", interface: "IoHwAb_DigitalInput" }, { name: "IoHwAb.DI_uC_IP2", direction: "Provide", interface: "IoHwAb_DigitalInput" }];
+        const ifs = [{ name: "IoHwAb_DigitalInput", kind: "ClientServer", isService: true }, { name: "If_Ignition" }, { name: "If_Gear" }];
+        if (knowCalls === 1) return json({ interfaces: ifs, components: [{ name: "IoHwAb", generated: true }], servicePorts: svc, unconnected: [], osTasks: [], rteBuckets: [], notes: [] });
+        return json({ interfaces: ifs, servicePorts: svc, osTasks: ["OsTask_Rte_10ms"],
+          unconnected: [{ require: "FogLamp_SWC.Ignition", interface: "If_Ignition", provide: ["Body_SWC.Ignition"] },
+            { require: "FogLamp_SWC.Gear", interface: "If_Gear", provide: ["Gbx_SWC.Gear", "Tcu_SWC.Gear"] }],
+          rteBuckets: [{ periodMs: 10, mainFunction: "Rte_MainFunction_10ms", runnables: ["FogLamp_SWC.FogLamp_MainFunction"], osTask: "OsTask_Rte_10ms" }],
+          notes: ["The project has no Os module: the RTE buckets get no OS task until Os is added."] });
+      }
+      if (c.url === "/api/projects/k1/swc") return json({ components: [{ name: "IoHwAb", generated: true }], interfaces: [], connectors: [] });
+      if (c.url === "/api/projects/k1/swc/components/IoHwAb") return json({ name: "IoHwAb", generated: true, ports: [], runnables: [] });
+      const m = c.url.match(/^\/api\/projects\/k1\/swc\/components\/(\w+)$/);
+      if (m) return json({ name: m[1], ports: [], runnables: [] });
+      if (c.url === "/api/projects/k1/swc/batch") {
+        batches.push(c.body.operations);
+        return json({ done: c.body.operations.length, results: c.body.operations.map((o: { op: string }, index: number) => ({ index, op: o.op, ok: true })) });
+      }
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      if (c.url.endsWith("/generate")) return json({ success: true, output: "x", modules: [], log: [] });
+      return json({ log: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
+    const urls = calls.map((c) => c.url);
+    expect(urls.indexOf("/api/swc/schema")).toBeLessThan(urls.indexOf("/api/projects/k1/swc/batch"));
+    expect(urls.indexOf("/api/projects/k1/swc/knowledge")).toBeLessThan(urls.indexOf("/api/projects/k1/swc/batch"));
+    const [first, second] = batches;
+    // kept to the rules: a category K-Stack does not list and a type it does not know are dropped, its defaults apply
+    expect(first).toContainEqual({ op: "component.add", name: "FogLamp_SWC", category: "ApplicationSwComponentType", implementation: "FogLamp_SWC_Impl" });
+    expect(first).toContainEqual({ op: "component.add", name: "Window_SWC", implementation: "Window_SWC_Impl" });
+    expect(first.find((o) => o.op === "interface.add")).toEqual({ op: "interface.add", name: "If_FogLampActive", kind: "SenderReceiver", element: "Value", elementType: "uint16", elementInit: "0" });
+    // IoHwAb by the service port K-Stack lists for the entry
+    expect(first).toContainEqual({ op: "connect", provide: "IoHwAb.DI_uC_IP1", require: "FogLamp_SWC.FogSwitch" });
+    // an open port with one candidate is connected; one with several is left to the engineer
+    expect(second).toEqual([{ op: "connect", provide: "Body_SWC.Ignition", require: "FogLamp_SWC.Ignition" }]);
+    const swcStep = run.steps.find((s) => s.name === "Application SWCs")!;
+    expect(swcStep.detail).toContain("FogLamp_SWC.Gear: 2 possible sources (Gbx_SWC.Gear, Tcu_SWC.Gear), pick one in K-Stack");
+    expect(swcStep.detail).toContain("category NotACategory is not one of ApplicationSwComponentType, SensorActuatorSwComponentType, K-Stack's default is kept");
+    expect(swcStep.detail).toContain("RTE: Rte_MainFunction_10ms (1 runnable(s), OS task OsTask_Rte_10ms).");
+    expect(swcStep.detail).toContain("Not in the RTE: Window_SWC.Window_MainFunction is in no Rte_MainFunction_20ms.");
+    expect(swcStep.detail).toContain("K-Stack notes: The project has no Os module");
+    expect(swcStep.ok).toBe(false);
+  });
+
+  it("with K-Stack 0209: IoHwAb ports (PWM too) by iohwab.port, a sender-receiver PWM port swapped, network ports mapped to their signal, the state as per-instance memory", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const swcPlan = {
+      components: [{ Name: "FogLamp_SWC", Category: "ApplicationSwComponentType", Provides: [],
+        Requires: [{ Name: "FogSwitch", Direction: 1, InterfaceName: "IoHwAb_DigitalInput", InitValue: "0", IoHwAb: "DI_uC_IP1", TypeName: "uint8" },
+          { Name: "WiperPwm", Direction: 1, InterfaceName: "IoHwAb_PwmOutput", InitValue: "0", IoHwAb: "WiperPwm", TypeName: "uint16" },
+          { Name: "Vehicle_speed", Direction: 1, InterfaceName: "", InitValue: "0", TypeName: "uint16", Via: "can", Signal: "Vehicle speed" }],
+        Runnables: [{ Symbol: "FogLamp_Init", EventText: "InitEvent" }], Pims: [{ Name: "FogLamp_State", TypeName: "uint8", InitValue: "0" }] }],
+      interfaces: [], findings: [],
+    };
+    studio = (url) => (url.endsWith("/workspace/autoconfig") ? json(swcPlan) : undefined);
+    const f = (...names: string[]) => names.map((name) => ({ name }));
+    const schema = { operations: [
+      { op: "interface.add", fields: f("name", "kind", "element", "elementType", "elementInit") },
+      { op: "component.add", fields: f("name", "category", "implementation") },
+      { op: "port.add", fields: f("swc", "name", "direction", "interface", "initValue") },
+      { op: "runnable.add", fields: f("swc", "name", "trigger", "period") },
+      { op: "connect", fields: f("provide", "require") },
+      { op: "iohwab.port", fields: [{ name: "swc", required: true }, { name: "signal", required: true }, { name: "name" }, { name: "replace" }] },
+      { op: "signal.map", fields: [{ name: "name", required: true }, { name: "port" }, { name: "element" }, { name: "field" }] },
+      { op: "pim.add", fields: f("swc", "name", "type", "initValue", "storage") },
+    ] };
+    let knowCalls = 0;
+    const batches: { op: string; [k: string]: unknown }[][] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/hello") return json({ product: "KStack", version: "2.0.55", api: 1, paired: true, licensed: true,
+        features: ["bsw", "swc", "swc-knowledge", "swc-signals", "swc-pim", "iohwab-ports"] });
+      if (c.url === "/api/projects" && c.method === "POST") return json({ project: { ...docsProject, id: "k1" } }, 201);
+      if (c.url === "/api/swc/schema") return json(schema);
+      if (c.url === "/api/projects/k1/swc/knowledge") {
+        knowCalls += 1;
+        const base = { interfaces: [{ name: "IoHwAb_DigitalInput" }, { name: "IoHwAb_PwmOutput" }, { name: "If_Vehicle_speed" }],
+          ioHwAbSignals: [{ signal: "DI_uC_IP1", interface: "IoHwAb_DigitalInput", servicePort: "IoHwAb.P_DI_uC_IP1" },
+            { signal: "WiperPwm", kind: "PWM output", interface: "IoHwAb_PwmOutput", channel: "PwmChannel_WiperPwm", servicePort: "IoHwAb.P_WiperPwm" }],
+          servicePorts: [], pims: [], rteBuckets: [], notes: [] };
+        if (knowCalls === 1) return json(base);
+        return json({ ...base, unconnected: [{ require: "FogLamp_SWC.Vehicle_speed", interface: "If_Vehicle_speed", provide: [] }],
+          networkSignals: [{ name: "Sig_CAN0_ESP_Vehicle_speed", direction: "Rx", mappedPort: "" }, { name: "Sig_CAN0_ESP_Yaw", direction: "Rx", mappedPort: "" },
+            { name: "Sig_CAN0_BCM_Vehicle_speed_Tx", direction: "Tx", mappedPort: "" }] });
+      }
+      if (c.url === "/api/projects/k1/swc") return json({ components: [{ name: "IoHwAb", generated: true }, { name: "FogLamp_SWC" }], interfaces: [], connectors: [] });
+      if (c.url === "/api/projects/k1/swc/components/IoHwAb") return json({ name: "IoHwAb", generated: true, ports: [], runnables: [] });
+      if (c.url === "/api/projects/k1/swc/components/FogLamp_SWC")     // an earlier run made the PWM a sender-receiver port
+        return json({ name: "FogLamp_SWC", ports: [{ name: "WiperPwm", direction: "Require", interface: "If_WiperPwm", connectedTo: [] }], runnables: [{ symbol: "FogLamp_Init" }] });
+      if (c.url === "/api/projects/k1/swc/batch") {
+        batches.push(c.body.operations);
+        return json({ done: c.body.operations.length, results: c.body.operations.map((o: { op: string }, index: number) => ({ index, op: o.op, ok: true })) });
+      }
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      if (c.url.endsWith("/generate")) return json({ success: true, output: "x", modules: [], log: [] });
+      return json({ log: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
+    const [first, second] = batches;
+    expect(first).toContainEqual({ op: "iohwab.port", swc: "FogLamp_SWC", signal: "DI_uC_IP1", name: "FogSwitch" });
+    expect(first).toContainEqual({ op: "iohwab.port", swc: "FogLamp_SWC", signal: "WiperPwm", replace: "WiperPwm" });
+    expect(first).toContainEqual({ op: "pim.add", swc: "FogLamp_SWC", name: "FogLamp_State", type: "uint8", initValue: "0", storage: "RAM" });
+    expect(first.some((o) => (o.op === "port.add" || o.op === "connect") && /FogSwitch|WiperPwm/.test(String(o.name ?? o.require)))).toBe(false);
+    expect(first.some((o) => o.op === "component.add" || o.op === "runnable.add")).toBe(false);          // K-Stack has them
+    // the received speed goes to the one Rx network signal named like it, not to the Tx one
+    expect(second).toEqual([{ op: "signal.map", name: "Sig_CAN0_ESP_Vehicle_speed", port: "FogLamp_SWC.Vehicle_speed" }]);
+    const swcStep = run.steps.find((s) => s.name === "Application SWCs")!;
+    expect(swcStep.detail).toContain("1 network signal(s) mapped to their ports.");
+    expect(swcStep.detail).toContain("2 IoHwAb port(s) made by K-Stack and connected to svc:IoHwAb.");
+    expect(swcStep.detail).toContain("1 per-instance memory(ies) added.");
+    expect(swcStep.detail).not.toContain("Still open");
+  });
+
+  it("keeps SWC edits to K-Stack's rules: unknown operations and fields, and missing or disallowed required values", () => {
+    const schema = { operations: [{ op: "port.add", fields: [{ name: "swc", required: true }, { name: "name", required: true }, { name: "direction", required: true, values: ["Provide", "Require"] }, { name: "interface", required: true }] }] };
+    const r = keepToSwcSchema([
+      { op: "port.add", swc: "A", name: "P", direction: "Provide", interface: "If_P", colour: "red" },
+      { op: "port.add", swc: "A", name: "Q", direction: "Sideways", interface: "If_Q" },
+      { op: "port.add", swc: "A", name: "R", direction: "Require" },
+      { op: "port.fly", swc: "A", name: "S" },
+    ], schema);
+    expect(r.operations).toEqual([{ op: "port.add", swc: "A", name: "P", direction: "Provide", interface: "If_P" }]);
+    expect(r.dropped).toEqual(["port.add A.P: K-Stack takes no field colour", "port.add A.Q: direction Sideways is not one of Provide, Require",
+      "port.add A.R: needs interface", "port.fly A.S: K-Stack has no operation port.fly"]);
   });
 
   it("lists the SWCs to add by hand when K-Stack keeps the project where the page cannot write", async () => {
@@ -574,6 +787,43 @@ describe("K-Stack on this PC", () => {
       { op: "set", path: `${S}/PortContainer_P01/PortPins/PortPin_HW_TurnL`, name: "PortPinDirection", value: "PORT_PIN_OUT" },
       { op: "ref", path: "IoHwAb/IoHwAbDigitalOutput_HW_BrakeLamp", name: "IoHwAbDioChannelRef", target: "./KSTACK/Ecuc/Port/PortConfigSet/PortContainer/PortPin/PortPin_HW_BrakeLamp" }]);
     expect(run.steps.find((s) => s.name === "Pins and peripherals")!.detail).toContain("(1 renamed to the requirement's name, 1 K-Stack did not have added under the container of their port).");
+  });
+
+  it("learns K-Stack's device knowledge first: routes each pin from its pad's functions and generates only family modules", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    plan = { modules: ["Port"], truncated: false, linNad: "", operations: [
+      { op: "set", path: "Port/PortConfigSet/PortPin_CAN1_TXD", name: "PortPinMode", value: "PERIPHERAL" },
+      { op: "set", path: "Port/PortConfigSet/PortPin_CAN1_TXD", name: "PortPinDirection", value: "PORT_PIN_OUT" }] };
+    (plan as { portPins?: object[] }).portPins = [
+      { name: "PortPin_CAN1_TXD", rename: "PortPin_CAN1_TXD", pad: "F1", port: "P02_0", keys: ["CAN1_TXD", "F1", "P02_0"], use: "peripheral", function: "CAN00_TXD", direction: "OUT" }];
+    const C = "Port/PortConfigSet/PortContainer_P02";
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const batches: object[][] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", package: "LFBGA292", modules: ["Port", "Spi"], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url === "/api/hello") return json({ product: "KStack", api: 1, features: ["bsw", "swc", "device-knowledge"] });
+      if (c.url.startsWith("/api/devices/TC4D7/knowledge")) return json({
+        device: { modules: [{ name: "Port", generation: "family" }, { name: "Spi", generation: "none" }] },
+        pins: { pins: [{ pad: "P02_0", port: "P02", container: "PortContainer_P02", pinId: 0,
+          functions: [{ signal: "CAN0_TXD00", dir: "OUT", portPinMode: "ALT5", muxSignal: "CAN0#CAN0_TXD00" }],
+          fields: [{ name: "PortPinMode", default: "ALT0", literals: ["ALT0", "ALT5"] }] }] }, schemas: {} });
+      if (c.url.includes("/tree?path=Port&")) return json(node("Port", "module", [node("Port/PortConfigSet", "PortConfigSet", [node(C, "PortContainer", [node(`${C}/PortPin_P02_0`, "PortPin")])])]));
+      if (c.url.endsWith("/rename")) return json({ ok: true });
+      if (c.url.endsWith("/batch")) { batches.push(c.body.operations); return json({ results: c.body.operations.map((_: object, index: number) => ({ index, ok: true })) }); }
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, true);
+    expect(calls.some((c) => c.url === "/api/devices/TC4D7/knowledge?modules=mcal&package=LFBGA292")).toBe(true);
+    expect(batches[0]).toEqual([
+      { op: "set", path: `${C}/PortPin_CAN1_TXD`, name: "PortPinMode", value: "ALT5" },
+      { op: "set", path: `${C}/PortPin_CAN1_TXD`, name: "PortPinInitialMode", value: "ALT5" },
+      { op: "set", path: `${C}/PortPin_CAN1_TXD`, name: "PortPinMuxSignal", value: "CAN0#CAN0_TXD00" },
+      { op: "set", path: `${C}/PortPin_CAN1_TXD`, name: "PortPinDirection", value: "PORT_PIN_OUT" }]);
+    expect(calls.find((c) => c.url.endsWith("/generate"))!.body).toEqual({ modules: ["Port"] });
+    expect(run.steps.find((s) => s.name === "Pins and peripherals")!.detail).toContain("Device knowledge: 1 pin(s) routed from their pad's functions.");
+    expect(run.steps.find((s) => s.name === "Generate")!.detail).toContain("Not generated: Spi (K-Stack has no generator for them on TC4D7).");
   });
 
   it("puts each Dio channel on the port of its pin: renames K-Stack's channel, else creates it there, the port first", async () => {

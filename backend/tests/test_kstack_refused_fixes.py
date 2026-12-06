@@ -151,7 +151,7 @@ def test_the_page_gets_what_identifies_each_assigned_pin(tmp_path):
     pins = kstack_agent_ops.port_pins(tmp_path, plan)
     # K-Stack's default pin of the ball's port pin (A6 = P13.3), renamed to the requirement's name
     assert pins[0] == {"name": "PortPin_DO_uC_SEL_M4", "rename": "PortPin_HW_Drl", "pad": "A6", "port": "P13_3",
-                       "keys": ["DO_uC_SEL_M4", "A6", "HW_Drl", "P13_3"]}
+                       "keys": ["DO_uC_SEL_M4", "A6", "HW_Drl", "P13_3"], "use": "gpio", "function": "", "direction": "OUT"}
     assert pins[1]["keys"] == ["DO_uC_7", "P02.5", "HW_Horn", "P02_5"] and pins[1]["rename"] == "PortPin_HW_Horn"
 
 

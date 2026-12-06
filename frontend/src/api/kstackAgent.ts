@@ -7,11 +7,12 @@
 // always the one of the PC in front of the engineer.
 import { verifyAgainstRequirements, type SentValue, type Verification } from "./kstackVerify";
 import type { DbcFile, ProjectWorkspace } from "./workspaceClient";
+import { keepToSchema, loadKnowledge, notGenerated, routePins, type Knowledge } from "./kstackKnowledge";
 
 const TOKEN = "kstack.agent.token";
 const store = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 
-export interface AgentHello { product: string; version: string; api: number; paired: boolean; licensed: boolean; license?: { headline?: string; message?: string } }
+export interface AgentHello { product: string; version: string; api: number; paired: boolean; licensed: boolean; license?: { headline?: string; message?: string }; features?: string[] }
 export interface AgentProject { id: string; name: string; file: string; workspace: string; genFolder: string; part: string; package?: string; modules: string[]; networks: { name: string }[] }
 /** A part of the device packs installed in K-Stack on this PC, with the packages K-Stack has data for. */
 export interface AgentDevice { vendor: string; family: string; part: string; packages: string[] }
@@ -501,10 +502,21 @@ async function placeAdcChannels(k: KStackAgent, id: string, ops: AgentOp[], asks
 }
 
 async function sendHardware(k: KStackAgent, id: string, projectId: string,
-  onPart?: (fraction: number, note: string) => void): Promise<{ detail: string; ok: boolean; linNad: string; canFd: string[] | null; sent: SentValue[] }> {
+  onPart?: (fraction: number, note: string) => void, kn: Knowledge | null = null): Promise<{ detail: string; ok: boolean; linNad: string; canFd: string[] | null; sent: SentValue[] }> {
   const r = await fetch(`/api/projects/${projectId}/workspace/agent-ops`);
   if (!r.ok) throw new Error(`The pin and peripheral setup could not be read from the project (${r.status}).`);
   const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string; canFd?: string[]; skipped?: string[]; portPins?: PortPinAsk[]; dioChannels?: DioAsk[]; adcChannels?: AdcAsk[] };
+  // K-Stack's device knowledge first: each pin routed from its pad's own functions, every value kept to what the part allows
+  let knowNote = "";
+  if (kn) {
+    onPart?.(0.03, "Routing the pins from K-Stack's device knowledge and checking every value against what the part allows.");
+    const routed = routePins(plan.operations, plan.portPins ?? [], kn);
+    const kept = keepToSchema(routed.operations, kn);
+    plan.operations = kept.operations;
+    const left = [...routed.notes, ...kept.dropped];
+    knowNote = ` Device knowledge: ${routed.routed} pin(s) routed from their pad's functions`
+      + (left.length ? `; ${left.length} value(s) not sent because the part does not allow them (first: ${left[0]}).` : ".");
+  }
   const port = await placePortPins(k, id, plan.operations, plan.portPins ?? [], (note) => onPart?.(0.04, note));
   plan.operations = port.operations;
   const dio = await placeDioChannels(k, id, plan.operations, plan.dioChannels ?? [], port.origin, (note) => onPart?.(0.05, note));
@@ -547,8 +559,8 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
   const adcNote = !adc.done ? "" : ` Adc: ${adc.found.length} analog input(s) on K-Stack's own channels, ${adc.created.length} channel(s) added${adc.created.length ? ` (${adc.created.slice(0, 3).join(", ")}${adc.created.length > 3 ? " …" : ""}; their channel id is K-Stack's to set, check it)` : ""}${adc.remapped ? `, ${adc.remapped} IoHwAb channel reference(s) pointed at K-Stack's channel names` : ""}`
     + (adc.unplaced.length ? `; ${adc.unplaced.length} not added (first: ${adc.unplaced[0].ask.signal}: ${adc.unplaced[0].why}).` : ".");
   const skipped = plan.skipped?.length ? ` ${plan.skipped.length} value(s) that are not AUTOSAR parameters were not sent (first: ${plan.skipped[0]}).` : "";
-  const detail = plan.operations.length === 0 ? `${port.matched || dio.done || adc.done ? "No values to send." : "Nothing to send: the project has no pin or peripheral setup yet."}${pinNote}${dioNote}${adcNote}${skipped}`
-    : `${plan.modules.join(", ")}: ${set} value(s) set${refusedCount ? `, ${refusedCount} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.${pinNote}${dioNote}${adcNote}${skipped}`;
+  const detail = plan.operations.length === 0 ? `${port.matched || dio.done || adc.done ? "No values to send." : "Nothing to send: the project has no pin or peripheral setup yet."}${knowNote}${pinNote}${dioNote}${adcNote}${skipped}`
+    : `${plan.modules.join(", ")}: ${set} value(s) set${refusedCount ? `, ${refusedCount} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.${knowNote}${pinNote}${dioNote}${adcNote}${skipped}`;
   return { detail, ok: refusedCount === 0 && port.unplaced.length === 0 && dio.unplaced.length === 0 && adc.unplaced.length === 0, linNad: plan.linNad, canFd: plan.canFd ?? null, sent };
 }
 
@@ -596,9 +608,12 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
 }
 
 /** An application SWC as AI Studio plans it: one per feature, in the shape of the .kpa's Composition. */
+/** A planned port. `IoHwAb`: the IoHwAb entry that serves it (a client port); `TypeName`: its data type. */
+export interface PlannedPort { Name: string; Direction?: number; InterfaceName?: string; InitValue?: string; IoHwAb?: string; TypeName?: string; Via?: string; Signal?: string }
 export interface PlannedSwc {
-  Name: string; Provides: { Name: string; InterfaceName?: string }[]; Requires: { Name: string; InterfaceName?: string }[];
-  Runnables: { Symbol: string; EventText?: string; MinimumStartInterval?: string }[]; [key: string]: unknown;
+  Name: string; Provides: PlannedPort[]; Requires: PlannedPort[];
+  Runnables: { Symbol: string; EventText?: string; MinimumStartInterval?: string }[];
+  Pims?: { Name: string; TypeName?: string; InitValue?: string }[]; [key: string]: unknown;
 }
 export interface SwcPlan { components: PlannedSwc[]; interfaces: { Name: string; [key: string]: unknown }[]; findings: { level: string; swc: string; port: string; text: string }[] }
 
@@ -623,7 +638,9 @@ export function withSwcs(kpa: Kpa, plan: SwcPlan): { file: Kpa; added: string[];
   const comp: Record<string, unknown> = { Name: `${String(kpa.Name ?? "Project")}_Composition`, DataTypes: [], Interfaces: [], Components: [], Connectors: [], NetworkSignals: [],
     ...(kpa.Composition ?? {}) };
   const have = new Set(listOf(comp, "Components").map((c) => String(c.Name)));
-  const added = plan.components.filter((c) => !have.has(c.Name));
+  const kpaPort = ({ Name, Direction, InterfaceName, InitValue }: PlannedPort) => ({ Name, Direction, InterfaceName, InitValue });
+  const added = plan.components.filter((c) => !have.has(c.Name))
+    .map((c) => ({ ...c, Provides: c.Provides.map(kpaPort), Requires: c.Requires.map(kpaPort) }));
   const present = plan.components.filter((c) => have.has(c.Name)).map((c) => c.Name);
   const ifaces = new Set(listOf(comp, "Interfaces").map((i) => String(i.Name)));
   comp.Components = [...listOf(comp, "Components"), ...added];
@@ -653,6 +670,298 @@ async function projectFile(k: KStackAgent, id: string): Promise<Kpa> {
   if (file instanceof Blob) { try { file = JSON.parse((await file.text()).replace(/^\uFEFF/, "")); } catch { file = null; } }
   if (!file || typeof file !== "object") throw new Error("K-Stack did not hand out the project file.");
   return file as Kpa;
+}
+
+interface SwcView { components: { name: string; generated?: boolean }[]; interfaces: { name: string }[]; connectors: { provide: string; require: string }[] }
+interface SwcDetail { name: string; generated?: boolean; ports: { name: string; direction: string; interface: string; connectedTo?: string[] }[]; runnables: { symbol: string }[] }
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** The sender-receiver interface of a port that has none planned: one per signal, shared by its writer and its readers. */
+export const srInterface = (port: string) => `If_${port}`;
+const periodMs = (r: PlannedSwc["Runnables"][number]) => Math.round(parseFloat(String(r.MinimumStartInterval ?? "0")) * 1000) || 10;
+
+/** K-Stack's SWC rules (agent feature "swc-knowledge", K-Stack 0207: GET /api/swc/schema): every operation's fields and allowed values. */
+export interface SwcSchema {
+  operations: { op: string; fields: { name: string; type?: string; required?: boolean; values?: string[] | null; rule?: string }[] }[];
+  platformTypes?: string[]; serviceInterfaces?: Record<string, string[]>; rteRules?: string[];
+}
+type KPort = { name: string; direction: string; interface: string; connected?: boolean; connectedTo?: string | null };
+/** What this project's SWC edits can refer to (0207: GET /api/projects/{id}/swc/knowledge). */
+export interface SwcKnowledge {
+  interfaces?: { name: string; kind?: string; isService?: boolean }[];
+  dataTypes?: { name: string }[];
+  components?: { name: string; generated?: boolean; ports?: KPort[]; runnables?: { symbol: string; trigger?: string | null; periodMs?: number | null; task?: string }[] }[];
+  servicePorts?: KPort[];
+  unconnected?: { require: string; interface: string; provide: string[] }[];
+  osTasks?: string[];
+  rteBuckets?: { periodMs: number; mainFunction: string; runnables: string[]; osTask?: string | null }[];
+  notes?: string[];
+  // K-Stack 0209
+  networkSignals?: { name: string; direction: string; comSignal?: string; mappedPort?: string; resolved?: boolean }[];
+  ioHwAbSignals?: { signal: string; kind?: string; interface: string; channel?: string; servicePort?: string; usedBy?: string[] }[];
+  pims?: { component: string; name: string }[];
+}
+/** What K-Stack's agent can do for the SWCs (features in GET /api/hello). */
+export interface SwcAbilities { knowledge?: boolean; iohwabPorts?: boolean; signals?: boolean; pims?: boolean }
+
+/**
+ * The SWC operations kept to K-Stack's SWC rules: an operation K-Stack does not know, or one whose required field is
+ * missing or not one of its allowed values, is left out; a field it does not take, or an optional value that is not
+ * allowed, is dropped so K-Stack's default applies. `types` are the data types an element can have in this project.
+ */
+export function keepToSwcSchema(ops: Record<string, unknown>[], schema: SwcSchema, types: string[] = []): { operations: Record<string, unknown>[]; dropped: string[] } {
+  const rules = new Map((schema.operations ?? []).map((o) => [o.op, new Map(o.fields.map((f) => [f.name.toLowerCase(), f]))]));
+  const typeSet = new Set([...(schema.platformTypes ?? []), ...types]);
+  const dropped: string[] = [];
+  const out: Record<string, unknown>[] = [];
+  const what = (o: Record<string, unknown>) => `${String(o.op)} ${o.swc ? `${String(o.swc)}.` : ""}${String(o.name ?? o.require ?? "")}`;
+  next: for (const o of ops) {
+    const fields = rules.get(String(o.op));
+    if (!fields) { dropped.push(`${what(o)}: K-Stack has no operation ${String(o.op)}`); continue; }
+    const kept: Record<string, unknown> = { op: o.op };
+    for (const [key, value] of Object.entries(o)) {
+      if (key === "op") continue;
+      const f = fields.get(key.toLowerCase());
+      if (!f) { dropped.push(`${what(o)}: K-Stack takes no field ${key}`); continue; }
+      const allowed = f.values && f.values.length ? f.values : /^type$/i.test(f.type ?? "") && typeSet.size ? [...typeSet] : null;
+      if (allowed && !allowed.some((v) => v.toLowerCase() === String(value).toLowerCase())) {
+        if (f.required) { dropped.push(`${what(o)}: ${key} ${String(value)} is not one of ${allowed.slice(0, 5).join(", ")}${allowed.length > 5 ? " …" : ""}`); continue next; }
+        dropped.push(`${what(o)}: ${key} ${String(value)} is not one of ${allowed.slice(0, 5).join(", ")}${allowed.length > 5 ? " …" : ""}, K-Stack's default is kept`);
+        continue;
+      }
+      kept[key] = value;
+    }
+    const lacking = [...fields.values()].filter((f) => f.required && kept[f.name] === undefined && !Object.keys(kept).some((k) => k.toLowerCase() === f.name.toLowerCase()));
+    if (lacking.length) { dropped.push(`${what(o)}: needs ${lacking.map((f) => f.name).join(", ")}`); continue; }
+    out.push(kept);
+  }
+  return { operations: out, dropped };
+}
+
+/** K-Stack's IoHwAb signal of an IoHwAb entry (0209 knowledge): the signal of that name, or of a channel ending in it. */
+function ioHwAbSignalFor(know: SwcKnowledge | null, entry: string, iface?: string) {
+  const want = plain(entry);
+  const list = (know?.ioHwAbSignals ?? []).filter((x) => !iface || !x.interface || x.interface === iface);
+  return list.find((x) => plain(x.signal) === want) ?? list.find((x) => plain(x.channel ?? "").endsWith(want)) ?? null;
+}
+
+/** The IoHwAb service port that serves an IoHwAb entry: same interface, named after the entry. */
+function servicePortFor(ports: KPort[], iface: string | undefined, entry: string): string | null {
+  const want = plain(entry);
+  const name = (p: KPort) => plain(p.name.slice(p.name.lastIndexOf(".") + 1));
+  const c = ports.filter((p) => /^p/i.test(p.direction) && (!iface || p.interface === iface));
+  return (c.find((p) => name(p) === want) ?? c.find((p) => name(p).endsWith(want)) ?? c.find((p) => name(p).includes(want)))?.name ?? null;
+}
+
+/**
+ * The SWC operations for K-Stack's agent (0204/0205): what the plan has and K-Stack's project lacks is
+ * added (interfaces, components, ports, runnables), then every IoHwAb client port is connected to the
+ * IoHwAb service component's port of its entry, and every feature-to-feature port to its writer. Nothing
+ * K-Stack has is changed or deleted. `notes` gets what cannot be done.
+ */
+export function swcOperations(plan: SwcPlan, view: SwcView, detail: Map<string, SwcDetail>, io: SwcDetail | null, notes: string[],
+  know: SwcKnowledge | null = null, can: SwcAbilities = {}): Record<string, unknown>[] {
+  const ops: Record<string, unknown>[] = [];
+  const haveIf = new Set([...view.interfaces.map((i) => i.name), ...(know?.interfaces ?? []).map((i) => i.name)]);
+  const haveComp = new Set(view.components.map((c) => c.name));
+  const wired = new Set(view.connectors.map((c) => c.require));
+  const ports = (c: PlannedSwc) => [...c.Provides.map((p) => ({ ...p, provide: true })), ...c.Requires.map((p) => ({ ...p, provide: false }))];
+  // sender-receiver interfaces first: a port needs its interface
+  for (const c of plan.components) for (const p of ports(c)) {
+    if (p.InterfaceName) continue;
+    const name = srInterface(p.Name);
+    if (haveIf.has(name)) continue;
+    haveIf.add(name);
+    ops.push({ op: "interface.add", name, kind: "SenderReceiver", element: "Value", elementType: p.TypeName || "uint8", elementInit: p.InitValue ?? "0" });
+  }
+  const skipped = new Set<string>();
+  const viaIoHwAb = new Set<string>();                    // ports made and connected by iohwab.port (K-Stack 0209)
+  for (const c of plan.components) {
+    const has = detail.get(c.Name);
+    if (!haveComp.has(c.Name)) ops.push({ op: "component.add", name: c.Name, ...(typeof c.Category === "string" && c.Category ? { category: c.Category } : {}), implementation: `${c.Name}_Impl` });
+    const havePorts = new Set((has?.ports ?? []).map((p) => p.name));
+    for (const p of ports(c)) {
+      // K-Stack 0209: an IoHwAb port is made by iohwab.port, typed and connected to svc:IoHwAb by K-Stack;
+      // a port K-Stack has for the same pin with another interface (a sender-receiver PWM port of an earlier run) is swapped
+      const sig = can.iohwabPorts && p.IoHwAb ? ioHwAbSignalFor(know, p.IoHwAb, p.InterfaceName) : null;
+      if (sig) {
+        const old = (has?.ports ?? []).find((x) => x.name === p.Name);
+        viaIoHwAb.add(`${c.Name}.${p.Name}`);
+        if (!old) ops.push({ op: "iohwab.port", swc: c.Name, signal: sig.signal, name: p.Name });
+        else if (old.interface !== sig.interface) ops.push({ op: "iohwab.port", swc: c.Name, signal: sig.signal, replace: p.Name });
+        else viaIoHwAb.delete(`${c.Name}.${p.Name}`);     // already typed: connected below if it is open
+        continue;
+      }
+      if (havePorts.has(p.Name)) continue;
+      const iface = p.InterfaceName || srInterface(p.Name);
+      if (p.InterfaceName && !haveIf.has(iface)) {
+        skipped.add(`${c.Name}.${p.Name}`);
+        notes.push(`${c.Name} / ${p.Name}: K-Stack has no interface ${iface} (it makes it from the IoHwAb module)`);
+        continue;
+      }
+      ops.push({ op: "port.add", swc: c.Name, name: p.Name, direction: p.provide ? "Provide" : "Require", interface: iface,
+        ...(p.InitValue !== undefined && !p.InterfaceName ? { initValue: p.InitValue } : {}) });
+    }
+    const haveRuns = new Set((has?.runnables ?? []).map((r) => r.symbol));
+    for (const r of c.Runnables) {
+      if (haveRuns.has(r.Symbol)) continue;
+      const timing = r.EventText !== "InitEvent";
+      ops.push({ op: "runnable.add", swc: c.Name, name: r.Symbol, trigger: timing ? "TimingEvent" : "InitEvent", ...(timing ? { period: periodMs(r) } : {}) });
+    }
+    // K-Stack 0209: the feature's state as per-instance memory (RAM)
+    if (can.pims) for (const m of c.Pims ?? []) {
+      if ((know?.pims ?? []).some((x) => x.component === c.Name && x.name === m.Name)) continue;
+      ops.push({ op: "pim.add", swc: c.Name, name: m.Name, type: m.TypeName || "uint8", initValue: m.InitValue ?? "0", storage: "RAM" });
+    }
+  }
+  // connectors: IoHwAb client ports to the service component, feature-to-feature ports to their writer
+  const ioPorts = (io?.ports ?? []).filter((p) => /^p/i.test(p.direction));
+  for (const c of plan.components) for (const p of c.Requires) {
+    const req = `${c.Name}.${p.Name}`;
+    if (wired.has(req) || skipped.has(req) || viaIoHwAb.has(req)) continue;
+    if (p.IoHwAb && know?.servicePorts) {
+      // K-Stack 0207 lists the BSW's service ports: the one of this IoHwAb entry, with the port's interface
+      const hit = servicePortFor(know.servicePorts, p.InterfaceName, p.IoHwAb);
+      if (hit) ops.push({ op: "connect", provide: hit, require: req });
+      else notes.push(`${req}: K-Stack's IoHwAb has no ${p.InterfaceName ?? ""} service port for ${p.IoHwAb}`);
+      continue;
+    }
+    if (p.IoHwAb) {
+      const want = plain(p.IoHwAb);
+      const hit = ioPorts.find((x) => plain(x.name) === want && x.interface === p.InterfaceName)
+        ?? ioPorts.find((x) => plain(x.name).includes(want) && x.interface === p.InterfaceName);
+      if (hit && io) ops.push({ op: "connect", provide: `${io.name}.${hit.name}`, require: req });
+      else notes.push(`${req}: no port of ${io?.name ?? "the IoHwAb service component"} serves ${p.IoHwAb}`);
+      continue;
+    }
+    if (p.InterfaceName) continue;
+    const writer = plan.components.find((w) => w.Name !== c.Name && w.Provides.some((x) => x.Name === p.Name && !x.InterfaceName));
+    if (writer) ops.push({ op: "connect", provide: `${writer.Name}.${p.Name}`, require: req });
+  }
+  return ops;
+}
+
+/** The SWCs through K-Stack's agent (features "swc"): added in one batch, then read back port by port. */
+export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, say: (note: string, fraction: number) => void,
+  opts: SwcAbilities = {}): Promise<{ ok: boolean; detail: string }> {
+  say("Reading K-Stack's application software.", 0.1);
+  // K-Stack 0207: its SWC rules and what this project's edits can refer to, read before anything is sent
+  let schema: SwcSchema | null = null, know: SwcKnowledge | null = null;
+  const learn = () => k.get<SwcKnowledge>(`/api/projects/${id}/swc/knowledge`);
+  if (opts.knowledge) {
+    say("Reading K-Stack's SWC rules and this project's interfaces, service ports, OS tasks and RTE.", 0.15);
+    try { schema = await k.get<SwcSchema>("/api/swc/schema"); } catch { schema = null; }
+    try { know = await learn(); } catch { know = null; }
+  }
+  const view = await k.get<SwcView>(`/api/projects/${id}/swc`);
+  const comp = (name: string) => k.get<SwcDetail>(`/api/projects/${id}/swc/components/${encodeURIComponent(name)}`);
+  const detail = new Map<string, SwcDetail>();
+  for (const c of plan.components) if (view.components.some((x) => x.name === c.Name)) detail.set(c.Name, await comp(c.Name));
+  const ioName = view.components.find((c) => c.generated && /iohwab/i.test(c.name))?.name;
+  const io = ioName ? await comp(ioName) : null;
+  const notes: string[] = [];
+  const planned = swcOperations(plan, view, detail, io, notes, know, know ? opts : {});
+  const types = (know?.dataTypes ?? []).map((t) => t.name);
+  const kept = schema ? keepToSwcSchema(planned, schema, types) : { operations: planned, dropped: [] };
+  const ops = kept.operations;
+  const leftOut = [...kept.dropped];
+  const refused: string[] = [], refusedOps: string[] = [];
+  const sentLater: Record<string, unknown>[] = [];
+  const send = async (batch: Record<string, unknown>[]) => {
+    if (!batch.length) return;
+    const out = await k.post<{ results: { index: number; ok: boolean; message?: string }[] }>(`/api/projects/${id}/swc/batch`, { operations: batch, stopOnError: false });
+    for (const r of out.results ?? []) if (!r.ok) {
+      const o = batch[r.index] ?? {};
+      refusedOps.push(String(o.op));
+      refused.push(`${String(o.op)} ${String(o.swc ? `${o.swc}.` : "")}${String(o.name ?? o.require ?? "")}: ${r.message ?? "refused"}`);
+    }
+  };
+  if (ops.length) say(`Sending ${ops.length} SWC edit(s): interfaces, components, ports, runnables and connectors.`, 0.4);
+  await send(ops);
+  // K-Stack 0207: every require port of ours still open is connected to the one provide port K-Stack lists for it;
+  // then the RTE buckets and OS tasks of our runnables are checked
+  const ours = new Set(plan.components.map((c) => c.Name));
+  const rteMiss: string[] = [], rteUsed: string[] = [], open: string[] = [], unmapped: string[] = [];
+  let after: SwcKnowledge | null = null;
+  if (know) {
+    say("Connecting the ports K-Stack still lists as open, from its candidates.", 0.6);
+    try { after = await learn(); } catch { after = null; }
+    const second: Record<string, unknown>[] = [];
+    for (const u of after?.unconnected ?? []) {
+      const [swc, port] = [u.require.slice(0, u.require.lastIndexOf(".")), u.require.slice(u.require.lastIndexOf(".") + 1)];
+      if (!ours.has(swc)) continue;
+      const want = plan.components.find((c) => c.Name === swc)?.Requires.find((p) => p.Name === port);
+      if (want?.Via && opts.signals && !u.provide.length) continue;   // a received network signal: mapped below, no connector
+      const byEntry = want?.IoHwAb ? servicePortFor(u.provide.map((name) => ({ name, direction: "Provide", interface: u.interface })), undefined, want.IoHwAb) : null;
+      const pick = byEntry ?? (u.provide.length === 1 ? u.provide[0] : null);
+      if (pick) second.push({ op: "connect", provide: pick, require: u.require });
+      else open.push(u.provide.length ? `${u.require}: ${u.provide.length} possible sources (${u.provide.slice(0, 3).join(", ")}${u.provide.length > 3 ? " …" : ""}), pick one in K-Stack`
+        : `${u.require}: nothing in K-Stack provides ${u.interface}`);
+    }
+    // K-Stack 0209: each network port of ours mapped to the one network signal (from the DBC / LDF) named like it,
+    // Rx to a require port, Tx to a provide port
+    if (opts.signals) for (const c of plan.components) for (const [p, rx] of [...c.Requires.map((x) => [x, true] as const), ...c.Provides.map((x) => [x, false] as const)]) {
+      if (!p.Via || p.InterfaceName) continue;
+      const at = `${c.Name}.${p.Name}`;
+      const sigs = after?.networkSignals ?? [];
+      if (sigs.some((x) => x.mappedPort === at)) continue;
+      const want = plain(p.Signal ?? p.Name);
+      const fit = sigs.filter((x) => !x.mappedPort && /^rx/i.test(x.direction) === rx
+        && (plain(x.name).endsWith(want) || plain(x.comSignal ?? "").endsWith(want) || plain(x.name).includes(want)));
+      if (fit.length === 1) second.push({ op: "signal.map", name: fit[0].name, port: at });
+      else unmapped.push(fit.length ? `${at}: ${fit.length} network signals fit (${fit.slice(0, 3).map((x) => x.name).join(", ")}), map one in K-Stack`
+        : `${at}: no ${rx ? "received" : "sent"} network signal named like ${p.Signal ?? p.Name}`);
+    }
+    const secondKept = schema ? keepToSwcSchema(second, schema, types) : { operations: second, dropped: [] };
+    leftOut.push(...secondKept.dropped);
+    sentLater.push(...secondKept.operations);
+    await send(secondKept.operations);
+    for (const c of plan.components) for (const r of c.Runnables) {
+      if (r.EventText === "InitEvent") continue;
+      const ms = periodMs(r);
+      const b = (after?.rteBuckets ?? []).find((x) => x.periodMs === ms);
+      if (!b || !b.runnables.includes(`${c.Name}.${r.Symbol}`)) rteMiss.push(`${c.Name}.${r.Symbol} is in no Rte_MainFunction_${ms}ms`);
+      else if (!rteUsed.includes(b.mainFunction)) rteUsed.push(b.mainFunction);
+    }
+  }
+  say("Reading the SWCs back from K-Stack.", 0.8);
+  const lacks: string[] = [];
+  let ports = 0, runs = 0, linked = 0;
+  for (const c of plan.components) {
+    let got: SwcDetail;
+    try { got = await comp(c.Name); } catch { lacks.push(c.Name); continue; }
+    const have = new Map(got.ports.map((p) => [p.name, p]));
+    const runSet = new Set(got.runnables.map((r) => r.symbol));
+    const miss = [...[...c.Provides, ...c.Requires].filter((p) => !have.has(p.Name)).map((p) => `port ${p.Name}`),
+      ...c.Runnables.filter((r) => !runSet.has(r.Symbol)).map((r) => `runnable ${r.Symbol}`)];
+    ports += [...c.Provides, ...c.Requires].filter((p) => have.has(p.Name)).length;
+    runs += c.Runnables.filter((r) => runSet.has(r.Symbol)).length;
+    linked += c.Requires.filter((p) => (have.get(p.Name)?.connectedTo ?? []).length).length;
+    if (miss.length) lacks.push(`${c.Name} (${miss.join(", ")})`);
+  }
+  const requires = plan.components.reduce((n, c) => n + c.Requires.length, 0);
+  const added = ops.filter((o) => o.op === "component.add").length;
+  const errors = plan.findings.filter((f) => f.level === "error");
+  const buckets = (after?.rteBuckets ?? []).filter((b) => rteUsed.includes(b.mainFunction));
+  const sent = [...ops, ...sentLater];
+  const count = (op: string) => sent.filter((o) => o.op === op).length - refusedOps.filter((o) => o === op).length;
+  const mapped = count("signal.map"), iohwabPorts = count("iohwab.port"), pims = count("pim.add");
+  const rteText = !after ? "" : (buckets.length ? ` RTE: ${buckets.map((b) => `${b.mainFunction} (${b.runnables.filter((r) => ours.has(r.slice(0, r.lastIndexOf(".")))).length} runnable(s), ${b.osTask ? `OS task ${b.osTask}` : "no OS task yet"})`).join(", ")}.` : "")
+    + (rteMiss.length ? ` Not in the RTE: ${rteMiss.slice(0, 3).join("; ")}${rteMiss.length > 3 ? " …" : ""}.` : "")
+    + ((after.notes ?? []).length ? ` K-Stack notes: ${(after.notes ?? []).join(" ")}` : "");
+  const detailText = `${plan.components.length} SWCs in K-Stack (${added} added now) with ${ports} ports and ${runs} runnables; `
+    + `${linked} of ${requires} require ports connected.`
+    + (lacks.length ? ` Missing: ${lacks.join("; ")}.` : "")
+    + (refused.length ? ` K-Stack refused ${refused.length}: ${refused.slice(0, 4).join("; ")}${refused.length > 4 ? " …" : ""}.` : "")
+    + (notes.length ? ` Not connected: ${notes.slice(0, 4).join("; ")}${notes.length > 4 ? " …" : ""}.` : "")
+    + (open.length ? ` Still open: ${open.slice(0, 4).join("; ")}${open.length > 4 ? " …" : ""}.` : "")
+    + (mapped ? ` ${mapped} network signal(s) mapped to their ports.` : "")
+    + (unmapped.length ? ` Not mapped: ${unmapped.slice(0, 4).join("; ")}${unmapped.length > 4 ? " …" : ""}.` : "")
+    + (iohwabPorts ? ` ${iohwabPorts} IoHwAb port(s) made by K-Stack and connected to svc:IoHwAb.` : "")
+    + (pims ? ` ${pims} per-instance memory(ies) added.` : "")
+    + (leftOut.length ? ` Kept to K-Stack's SWC rules, left out: ${leftOut.slice(0, 4).join("; ")}${leftOut.length > 4 ? " …" : ""}.` : "")
+    + rteText
+    + (errors.length ? ` ${errors.length} port error(s): ${errors.slice(0, 3).map((f) => `${f.swc} / ${f.port}: ${f.text}`).join("; ")}.` : "");
+  return { ok: !lacks.length && !refused.length && !errors.length && !rteMiss.length, detail: detailText };
 }
 
 /**
@@ -719,14 +1028,21 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   const netFiles = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));
   const diagFiles = ws.dbcFiles.filter((x) => x.kind === "cdd");
   const swcs = await swcPlanOf(ws.projectId);                // one SWC per feature, planned by AI Studio
+  const swcFeatures = swcs ? ((await k.detect())?.features ?? []) : [];
+  const swcAgent = swcFeatures.includes("swc");             // K-Stack 0204/0205: SWC calls
+  const swcKnow = swcAgent && swcFeatures.includes("swc-knowledge");   // K-Stack 0207: SWC rules, service ports, RTE
+  const swcCan: SwcAbilities = { knowledge: swcKnow, iohwabPorts: swcKnow && swcFeatures.includes("iohwab-ports"),   // K-Stack 0209
+    signals: swcKnow && swcFeatures.includes("swc-signals"), pims: swcKnow && swcFeatures.includes("swc-pim") };
   const stages: AgentStage[] = [
     { name: "Project", what: place ? `Create the K-Stack project in ${place.workspace}, for the device and package, with the BSW modules`
       : "Create the K-Stack project for the device and package, with the BSW modules, in K-Stack's own projects folder", state: "wait", note: "" },
-    ...(swcs ? [{ name: "Application SWCs", what: `Add ${swcs.components.length} SWC(s), one per feature, with their ports (IoHwAb client ports, network and feature-to-feature ports) and their Init and cyclic MainFunction runnables; read them back from K-Stack`, state: "wait" as const, note: "" }] : []),
     { name: "Pins and peripherals", what: device?.noMcal ? "Left out: no device data for this package" : "Send the pin and peripheral settings; K-Stack checks every value", state: "wait", note: "" },
     ...netFiles.map((d) => ({ name: `Network ${d.channel}`, what: `Import ${d.name}${d.node ? ` as node ${d.node}` : ""}: messages, signals, PDUs`, state: "wait" as const, note: "" })),
     ...diagFiles.map((d) => ({ name: "Diagnostics", what: `Import the diagnostic description ${d.name}`, state: "wait" as const, note: "" })),
     ...(netFiles.some((d) => d.kind === "dbc") ? [{ name: "Classic CAN", what: "Set CAN FD back to classic CAN where the set-up does not ask for FD (K-Stack turns it on when the chip can do FD)", state: "wait" as const, note: "" }] : []),
+    ...(swcs ? [{ name: "Application SWCs", what: `Add ${swcs.components.length} SWC(s), one per feature, with their ports (IoHwAb client ports, network and feature-to-feature ports) and their Init and cyclic MainFunction runnables`
+      + (swcAgent ? ", connect them to IoHwAb and to each other" : "") + (swcKnow ? ", kept to K-Stack's SWC rules, with the RTE buckets and OS tasks checked" : "")
+      + (swcCan.signals ? ", network signals mapped to their ports" : "") + "; read them back from K-Stack", state: "wait" as const, note: "" }] : []),
     { name: "Verify", what: "Read every parameter back from K-Stack and compare it with the requirements (databases, LIN description, pin set-up); correct what differs", state: "wait", note: "" },
     { name: "Validate", what: "Check the whole configuration, complete what needs no decision, check again", state: "wait", note: "" },
     ...(generate ? [{ name: "Generate", what: "Generate the code of every module", state: "wait" as const, note: "" }] : []),
@@ -822,28 +1138,22 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
         + (elsewhere && place ? ` The earlier K-Stack project in ${elsewhere} was left as it is.` : ""));
     } catch (e) { fail("Project", e); stop(); return run; }
   }
-  // 2. the application SWCs: one per feature with its ports and runnables, read back from K-Stack
-  if (swcs) {
-    try {
-      const r = await addSwcs(k, run.project, swcs, place, (note, f) => doing("Application SWCs", note, f));
-      if (r.project.id !== run.project.id) store()?.setItem(KEY(ws.projectId), r.project.id);
-      run.project = r.project;
-      step("Application SWCs", r.ok, r.detail);
-    } catch (e) { fail("Application SWCs", e); stop(); return run; }
-  }
-  const id = run.project.id;
+  let id = run.project.id;
 
   // 2. the pins and the peripheral settings from the hardware setup
   let linNad = "";
   let sent: SentValue[] = [];                               // what was sent for pins and peripherals, with K-Stack's answer
   let canFd: string[] | null = null;                        // the channels the set-up has as CAN FD; null: not known
+  let kn: Knowledge | null = null;                          // K-Stack's device knowledge of the part, when the agent offers it
   if (device?.noMcal) {
     const left = ws.modules.filter((m) => MCAL_HARDWARE.includes(m));
     step("Pins and peripherals", true, `Not configured by K-Stack: it has no data for package ${device.package}. Left out: ${left.join(", ") || "no MCAL module"}. Configure the MCAL with the vendor's tool.`);
   } else {
     doing("Pins and peripherals", "Reading the pin and peripheral setup from AI Studio.");
     try {
-      const hw = await sendHardware(k, id, ws.projectId, (f, note) => doing("Pins and peripherals", note, f));
+      doing("Pins and peripherals", `Reading K-Stack's device knowledge of ${run.project.part}${run.project.package ? ` (${run.project.package})` : ""}: pads, their functions, allowed values and limits.`, 0.01);
+      kn = await loadKnowledge(k, run.project.part, run.project.package);
+      const hw = await sendHardware(k, id, ws.projectId, (f, note) => doing("Pins and peripherals", note, f), kn);
       linNad = hw.linNad;
       sent = hw.sent;
       canFd = hw.canFd;
@@ -889,6 +1199,23 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
       } catch (e) { fail("Classic CAN", e); }
     }
   }
+  // 4b. the application SWCs: one per feature with its ports and runnables (IoHwAb is configured by now,
+  // so its service ports are there to connect to), read back from K-Stack
+  if (swcs) {
+    doing("Application SWCs", "Reading K-Stack's application software.", 0.05);
+    try {
+      if (swcAgent) {
+        const r = await addSwcsByAgent(k, id, swcs, (note, f) => doing("Application SWCs", note, f), swcCan);
+        step("Application SWCs", r.ok, r.detail);
+      } else {
+        const r = await addSwcs(k, run.project, swcs, place, (note, f) => doing("Application SWCs", note, f));
+        if (r.project.id !== run.project.id) store()?.setItem(KEY(ws.projectId), r.project.id);
+        run.project = r.project;
+        id = r.project.id;
+        step("Application SWCs", r.ok, r.detail + (/^Added/.test(r.detail) ? " (This K-Stack's agent has no SWC calls: the project file was edited and opened again.)" : ""));
+      }
+    } catch (e) { fail("Application SWCs", e); stop(); return run; }
+  }
   // 4c. every parameter against the requirements: corrected where K-Stack takes the value, listed where not
   doing("Verify", "Reading the requirements from the project files.", 0.02);
   try {
@@ -919,9 +1246,13 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   if (generate) {
     doing("Generate", `K-Stack generates the code of ${run.project.modules.length || ws.modules.length} modules. A module that still has errors is left out.`, 0.2);
     try {
-      run.generated = await k.post<AgentGenerate>(`/api/projects/${id}/generate`);
+      // only what K-Stack generates for this family: a module without a generator would only write an #error
+      const all = run.project.modules.length ? run.project.modules : ws.modules;
+      const without = notGenerated(kn, all);
+      run.generated = await k.post<AgentGenerate>(`/api/projects/${id}/generate`, without.length ? { modules: all.filter((m) => !without.includes(m)) } : {});
       const ok = run.generated.modules.filter((m) => m.success).length, bad = run.generated.modules.length - ok;
-      step("Generate", bad === 0, `${ok} module(s) generated${bad ? `, ${bad} not: ${run.generated.modules.filter((m) => !m.success).map((m) => m.module).join(", ")}` : ""}. Output: ${run.generated.output}`);
+      step("Generate", bad === 0, `${ok} module(s) generated${bad ? `, ${bad} not: ${run.generated.modules.filter((m) => !m.success).map((m) => m.module).join(", ")}` : ""}. Output: ${run.generated.output}`
+        + (without.length ? ` Not generated: ${without.join(", ")} (K-Stack has no generator for them on ${run.project.part}).` : ""));
     } catch (e) { fail("Generate", e); }
   }
   stop();
