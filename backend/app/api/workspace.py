@@ -280,7 +280,33 @@ def agent_ops(project_id: str, svc: WorkspaceService = Depends(get_service)):
     dio = (kstack_agent_ops.dio_asks(svc.plan(project_id), {p["pad"]: p["name"] for p in pins})
            if "Dio" in out["modules"] or "Port" in out["modules"] else [])
     adc = kstack_agent_ops.adc_asks(svc.plan(project_id), {p["pad"]: p["name"] for p in pins}) if "Adc" in (ws.modules or []) else []
-    return {**out, "linNad": nad, "canFd": fd, "portPins": pins, "dioChannels": dio, "adcChannels": adc}
+    hsis = ""
+    try:                                   # the updated HSIS pin table, kept beside the K-Stack project
+        from app.generate.kstack_port import hsis_csv
+
+        f = Path(ws.kstack) / "HSIS_Requirement_Pins.csv"
+        f.write_text(hsis_csv(svc.plan(project_id)), encoding="utf-8-sig")
+        hsis = str(f)
+    except OSError:
+        pass
+    return {**out, "linNad": nad, "canFd": fd, "portPins": pins, "dioChannels": dio, "adcChannels": adc, "hsisTable": hsis}
+
+
+@router.get("/projects/{project_id}/workspace/hsis-pins")
+def hsis_pins(project_id: str, format: str = "json", svc: WorkspaceService = Depends(get_service)):
+    """The HSIS MCU pin table with the requirement's signal names written in, and the port pin of each
+    ball (from the package table). format=csv gives it as a file."""
+    from fastapi.responses import Response
+
+    from app.generate.kstack_port import hsis_with_requirement
+
+    rows = hsis_with_requirement(svc.plan(project_id))
+    if format != "csv":
+        return {"rows": rows, "portsKnown": sum(1 for r in rows if r["portPin"])}
+    from app.generate.kstack_port import hsis_csv
+
+    return Response(hsis_csv(svc.plan(project_id)), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="hsis-requirement-pins.csv"'})
 
 
 class VerifyHardwareBody(BaseModel):

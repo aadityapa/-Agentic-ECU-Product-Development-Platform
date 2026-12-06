@@ -74,11 +74,16 @@ def _walk(c, parent: str, depth: int, module: str, ops: list[dict], skipped: lis
         ops += before + [{"op": "insert", "parent": parent, "type": kind, "name": name}] + mine
 
 
+PIN_PREFIX = "PortPin_"                      # engineer's choice: keep K-Stack's prefix (PortPin_HW_BrakeLamp)
+
+
 def port_pins(cfg_dir: Path, plan: list | None = None) -> list[dict]:
     """The Port pins AI Studio assigned, with what identifies each one's pad: the page finds K-Stack's own
     pin for that pad (K-Stack creates every pin of the MCU when the device is chosen, and a port takes no
     more pins than it has), renames it to the assignment and configures it, instead of adding a pin.
-    [{"name": "PortPin_DO_uC_SEL_M4", "pad": "A6", "keys": ["DO_uC_SEL_M4", "A6", …]}]"""
+    [{"name": "PortPin_DO_uC_SEL_M4", "rename": "PortPin_HW_Drl", "pad": "A6", "port": "P00_0" | "", "keys": […]}]"""
+    from app.generate.kstack_port import _c_name, port_pin_of
+
     f = cfg_dir / "Port.xml"
     if not f.is_file():
         return []
@@ -87,6 +92,10 @@ def port_pins(cfg_dir: Path, plan: list | None = None) -> list[dict]:
     except (ET.ParseError, OSError):
         return []
     by_pad = {r.pad: r for r in plan or []}
+    shared: dict[str, int] = {}                     # a signal on several pads: each pin also carries its board signal
+    for r in plan or []:
+        if r.used and r.label:
+            shared[r.label] = shared.get(r.label, 0) + 1
     out = []
     for c in root.iter("ContainerDto"):
         name = _text(c, "ShortName")
@@ -99,7 +108,14 @@ def port_pins(cfg_dir: Path, plan: list | None = None) -> list[dict]:
             keys += [r.mcuPin, r.signal]
             if r.used and r.label:
                 keys.append(r.label)
-        out.append({"name": name, "pad": pad, "keys": list(dict.fromkeys(k for k in keys if k))})
+        port = port_pin_of(pad, r.mcuPin if r is not None else "")
+        if port:
+            keys.append(port)                       # K-Stack's own pin of this pad: PortPin_P00_0
+        # the pin is renamed to the requirement's name of its signal (PortPin_HW_BrakeLamp, engineer's rule)
+        rename = name
+        if r is not None and r.used and r.label:
+            rename = f"{PIN_PREFIX}{_c_name(r.label)}" + (f"_{_c_name(r.signal or pad)}" if shared[r.label] > 1 else "")
+        out.append({"name": name, "rename": rename, "pad": pad, "port": port, "keys": list(dict.fromkeys(k for k in keys if k))})
     return out
 
 

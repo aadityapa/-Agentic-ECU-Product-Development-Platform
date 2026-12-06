@@ -389,9 +389,38 @@ def is_network_pin(r: PortPinPlan) -> bool:
     return any(_NETWORK.search(re.sub(r"[\s-]+", "_", t.strip())) for t in (r.label, r.signal) if t)
 
 
+_BALLS: dict[str, str] | None = None
+
+
+def ball_ports() -> dict[str, str]:
+    """Package ball -> port pin (L1 -> P00.0) of the BGA boards, from app/data/pinmaps/*.csv (ball,port)."""
+    global _BALLS
+    if _BALLS is None:
+        from pathlib import Path
+
+        _BALLS = {}
+        for f in sorted((Path(__file__).resolve().parent.parent / "data" / "pinmaps").glob("*.csv")):
+            for line in f.read_text(encoding="utf-8-sig").splitlines():
+                parts = [x.strip() for x in line.split(",")]
+                if len(parts) >= 2 and not line.lstrip().startswith("#") and re.fullmatch(r"P\d{1,2}[._]\d{1,2}", parts[1], re.I):
+                    _BALLS[parts[0].upper()] = parts[1].upper().replace("_", ".")
+    return _BALLS
+
+
+def port_pin_of(*names: str) -> str:
+    """The port pin name of a pad as K-Stack names it (P00_0), by its port name or its ball; "" when unknown."""
+    pp = pad_port(*names)
+    return f"{pp[2]}_{pp[1]}" if pp and pp[2].startswith("P") and not pp[2].startswith("PT") else (f"{pp[2]}{pp[1]}" if pp else "")
+
+
 def pad_port(*names: str) -> tuple[int, int, str] | None:
-    """(port, bit, port label) of a pad by its port name: PTA0 (S32K), P00.0 / P00_0 (AURIX). None when
-    the pad is known only by its package ball (A11): the package table (ball -> Pxx.y) is needed."""
+    """(port, bit, port label) of a pad by its port name: PTA0 (S32K), P00.0 / P00_0 (AURIX), or by its
+    package ball through the ball table (L1 -> P00.0). None when the ball is not in the table."""
+    for n in names:
+        b = ball_ports().get((n or "").strip().upper())
+        if b:
+            names = (*names, b)
+            break
     for n in names:
         m = re.fullmatch(r"PT([A-E])(\d+)", (n or "").strip(), re.I)
         if m:
@@ -481,3 +510,35 @@ def pin_map_csv(plan: list[PortPinPlan]) -> str:
                  "" if r.modeKnown else "function not in K-Stack pad list - confirm"]
         lines.append(",".join('"%s"' % c.replace('"', "'") if " " in c or ";" in c else c for c in cells))
     return "\n".join(lines) + "\n"
+
+
+def hsis_with_requirement(plan: list[PortPinPlan]) -> list[dict]:
+    """The board's HSIS MCU pin table with the requirement's names written in (engineer's rule,
+    2026-12-06): every pad a hardware signal was mapped to carries that signal's name (L1 LS_DO_uC_15
+    -> L1 HW_BrakeLamp), with the port pin K-Stack knows it by and the Port pin name the push gives it."""
+    shared: dict[str, int] = {}
+    for r in plan:
+        if r.used and r.label:
+            shared[r.label] = shared.get(r.label, 0) + 1
+    out = []
+    for r in plan:
+        named = bool(r.used and r.label)
+        pin = (f"PortPin_{_c_name(r.label)}" + (f"_{_c_name(r.signal or r.pad)}" if shared[r.label] > 1 else "")) if named else ""
+        out.append({"ball": r.mcuPin, "portPin": port_pin_of(r.pad, r.mcuPin), "name": r.label if named else r.signal,
+                    "hsisSignal": r.signal, "usedAs": r.function, "description": r.description,
+                    "direction": "Output" if r.direction == "OUT" else "Input", "kstackPin": pin,
+                    "connector": r.connector})
+    return out
+
+
+def hsis_csv(plan: list[PortPinPlan]) -> str:
+    """hsis_with_requirement as CSV, in the HSIS's own column order with the port pin and K-Stack name added."""
+    import csv
+    import io
+
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["Pin No", "Port pin", "Signal Name", "HSIS Signal", "Used As", "Function Description", "Direction", "K-Stack Port pin", "Connector"])
+    for r in hsis_with_requirement(plan):
+        w.writerow([r["ball"], r["portPin"], r["name"], r["hsisSignal"], r["usedAs"], r["description"], r["direction"], r["kstackPin"], r["connector"]])
+    return buf.getvalue()

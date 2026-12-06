@@ -364,6 +364,77 @@ describe("K-Stack on this PC", () => {
     expect(run.verification!.findings.find((f) => f.module === "Port")!.note).toContain("K-Stack did not take the correction: PortPinDirection: PortPinDirection is fixed by the pad");
   });
 
+  it("adds one SWC per feature with its ports and runnables in its own stage, and reads them back from K-Stack", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    const swcPlan = {
+      components: [
+        { Name: "FogLamp_SWC", Category: "ApplicationSwComponentType", Provides: [{ Name: "FogLampActive", Direction: 0, InterfaceName: "", InitValue: "0" }],
+          Requires: [{ Name: "FogSwitch", Direction: 1, InterfaceName: "IoHwAb_DigitalInput", InitValue: "0" }],
+          Runnables: [{ Symbol: "FogLamp_Init", EventText: "InitEvent" }, { Symbol: "FogLamp_MainFunction", EventText: "TimingEvent", MinimumStartInterval: "0.01 s" }], Pims: [] },
+        { Name: "Mine_SWC", Provides: [], Requires: [], Runnables: [] },
+      ],
+      interfaces: [{ Name: "IoHwAb_DigitalInput", Kind: 1, IsService: true }],
+      findings: [{ level: "warning", swc: "FogLamp_SWC", port: "WiperPwm", text: "not yet" }],
+    };
+    studio = (url) => (url.endsWith("/workspace/autoconfig") ? json(swcPlan) : undefined);
+    const { place, written } = placeHere();
+    const moves = agentThatMoves();
+    // K-Stack already has the engineer's own Mine_SWC; after the move it reads what the page wrote last
+    let reads = 0;
+    const agent = (c: Call): Response => {
+      if (c.url === "/api/projects/VCU_2/download") {
+        const last = JSON.parse(written[written.length - 1]);
+        if (reads++ === 0) last.Composition = { Name: "VCU_Composition", Components: [{ Name: "Mine_SWC", Provides: [], Requires: [], Runnables: [] }], Interfaces: [] };
+        return json(last);
+      }
+      return moves(c);
+    };
+    fakeFetch(agent);
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
+    const stages = run.progress!.stages.map((s) => s.name);
+    expect(stages.slice(0, 3)).toEqual(["Project", "Application SWCs", "Pins and peripherals"]);
+    const swcStep = run.steps.find((s) => s.name === "Application SWCs")!;
+    expect(swcStep.ok).toBe(true);
+    expect(swcStep.detail).toContain("Added 1 SWC(s): FogLamp_SWC; 1 already in K-Stack.");
+    expect(swcStep.detail).toContain("2 SWCs with 2 ports and 2 runnables");
+    expect(swcStep.detail).toContain("1 port(s) not yet connected to IoHwAb: FogLamp_SWC / WiperPwm");
+    const file = JSON.parse(written[1]);
+    expect(file.Composition.Components.map((c: { Name: string }) => c.Name)).toEqual(["Mine_SWC", "FogLamp_SWC"]);
+    expect(file.Composition.Interfaces.map((i: { Name: string }) => i.Name)).toEqual(["IoHwAb_DigitalInput"]);
+    const seq = calls.map((c) => `${c.method} ${c.url}`);
+    const at = seq.indexOf("DELETE /api/projects/VCU_2");
+    expect(seq.slice(at - 1, at + 3)).toEqual(["GET /api/projects/VCU_2/download", "DELETE /api/projects/VCU_2", "POST /api/projects/open", "GET /api/projects/VCU_2/download"]);
+    // the run goes on in the reopened project
+    expect(seq.filter((x) => x.includes("/generate"))).toEqual(["POST /api/projects/VCU_2/generate"]);
+
+    // the next run finds them all and writes nothing
+    written.length = 0;
+    written.push(JSON.stringify(file));
+    calls.length = 0;
+    const again = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
+    expect(written.length).toBe(1);
+    expect(again.steps.find((s) => s.name === "Application SWCs")!.detail).toMatch(/^All 2 SWCs are in K-Stack with their 2 ports and 2 runnables/);
+  });
+
+  it("lists the SWCs to add by hand when K-Stack keeps the project where the page cannot write", async () => {
+    window.localStorage.setItem("kstack.agent.token", "t");
+    studio = (url) => (url.endsWith("/workspace/autoconfig")
+      ? json({ components: [{ Name: "FogLamp_SWC", Provides: [], Requires: [], Runnables: [] }], interfaces: [], findings: [] }) : undefined);
+    fakeFetch((c) => {
+      if (c.url === "/api/projects" && c.method === "POST") return json({ project: docsProject, log: [] }, 201);
+      if (c.url === "/api/projects/VCU/download") return json(freshKpa());
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      if (c.url.endsWith("/generate")) return json({ success: true, output: "x", modules: [], log: [] });
+      return json({ log: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
+    const swcStep = run.steps.find((s) => s.name === "Application SWCs")!;
+    expect(swcStep.ok).toBe(false);
+    expect(swcStep.detail).toContain("Add these SWCs in K-Stack by hand: FogLamp_SWC.");
+    expect(calls.some((c) => c.url === "/api/projects/open")).toBe(false);
+    expect(run.steps.some((s) => s.name === "Generate")).toBe(true);                    // the run goes on
+  });
+
   it("tells the page every stage: what is done, what runs right now and what is still to come", async () => {
     window.localStorage.setItem("kstack.agent.token", "tok-1");
     plan = { modules: ["Port"], truncated: false, linNad: "", operations: [{ op: "set", path: "Port/A", name: "X", value: "1" }] };
@@ -460,8 +531,49 @@ describe("K-Stack on this PC", () => {
       { op: "set", path: `${C}/PortPin_DO_uC_7`, name: "PortPinDirection", value: "PORT_PIN_OUT" }]);   // no inserts, no ids, nothing for X
     const hw = run.steps.find((s) => s.name === "Pins and peripherals")!;
     expect(hw.ok).toBe(false);
-    expect(hw.detail).toContain("2 assigned pin(s) configured on K-Stack's own pins (2 renamed to the assignment); 1 have no K-Stack pin for their pad");
+    expect(hw.detail).toContain("2 assigned pin(s) configured on K-Stack's own pins (2 renamed to the requirement's name); 1 were not placed: the port pin of their ball is not in the package table");
     expect(hw.detail).toContain("first: PortPin_X, pad Z9");
+  });
+
+  it("renames K-Stack's default pin of the ball's port pin (L1 -> PortPin_P00_0) to the requirement's name, deep in PortContainers", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    const pinOps = (name: string) => [
+      { op: "insert", parent: "Port/PortConfigSet", type: "PortPin", name },
+      { op: "set", path: `Port/PortConfigSet/${name}`, name: "PortPinDirection", value: "PORT_PIN_OUT" }];
+    plan = { modules: ["Port", "IoHwAb"], truncated: false, linNad: "", operations: [
+      { op: "insert", parent: "Port", type: "PortConfigSet", name: "PortConfigSet" },
+      ...pinOps("PortPin_LS_DO_uC_15"), ...pinOps("PortPin_LS_DO_uC_16"),
+      { op: "ref", path: "IoHwAb/IoHwAbDigitalOutput_HW_BrakeLamp", name: "IoHwAbDioChannelRef", target: "./KSTACK/Ecuc/Port/PortConfigSet/PortContainer/PortPin/PortPin_LS_DO_uC_15" }] };
+    (plan as { portPins?: object[] }).portPins = [
+      { name: "PortPin_LS_DO_uC_15", rename: "PortPin_HW_BrakeLamp", pad: "L1", port: "P00_0", keys: ["LS_DO_uC_15", "L1", "HW_BrakeLamp", "P00_0"] },
+      { name: "PortPin_LS_DO_uC_16", rename: "PortPin_HW_TurnL", pad: "L2", port: "P01_9", keys: ["LS_DO_uC_16", "L2", "HW_TurnL", "P01_9"] }];
+    const S = "Port/PortConfigSet/PortContainers";
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const batches: object[][] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.includes("/tree?path=Port&")) return json(node("Port", "module", [node("Port/PortConfigSet", "PortConfigSet", [node(S, "PortContainers", [
+        node(`${S}/PortContainer_P00`, "PortContainer", [node(`${S}/PortContainer_P00/PortPins`, "PortPins", [
+          node(`${S}/PortContainer_P00/PortPins/PortPin_P00_1`, ""), node(`${S}/PortContainer_P00/PortPins/PortPin_P00_0`, "")])])])])]));
+      if (c.url.includes("/container?path=")) return json({ parameters: [] });
+      if (c.url.endsWith("/rename")) return json({ ok: true });
+      if (c.url.endsWith("/batch")) { batches.push(c.body.operations); return json({ results: c.body.operations.map((_: object, index: number) => ({ index, ok: true })) }); }
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    const P0 = `${S}/PortContainer_P00/PortPins`;
+    expect(calls.filter((c) => c.url.endsWith("/rename")).map((c) => c.body)).toEqual([{ path: `${P0}/PortPin_P00_0`, name: "PortPin_HW_BrakeLamp" }]);
+    // P01 is not in K-Stack: its container first, then the pin, under the requirement's name
+    expect(batches[0]).toEqual([
+      { op: "insert", parent: S, type: "PortContainer", name: "PortContainer_P01" },
+      { op: "insert", parent: `${S}/PortContainer_P01/PortPins`, type: "PortPin", name: "PortPin_HW_TurnL" }]);
+    expect(batches[1]).toEqual([
+      { op: "set", path: `${P0}/PortPin_HW_BrakeLamp`, name: "PortPinDirection", value: "PORT_PIN_OUT" },
+      { op: "set", path: `${S}/PortContainer_P01/PortPins/PortPin_HW_TurnL`, name: "PortPinDirection", value: "PORT_PIN_OUT" },
+      { op: "ref", path: "IoHwAb/IoHwAbDigitalOutput_HW_BrakeLamp", name: "IoHwAbDioChannelRef", target: "./KSTACK/Ecuc/Port/PortConfigSet/PortContainer/PortPin/PortPin_HW_BrakeLamp" }]);
+    expect(run.steps.find((s) => s.name === "Pins and peripherals")!.detail).toContain("(1 renamed to the requirement's name, 1 K-Stack did not have added under the container of their port).");
   });
 
   it("puts each Dio channel on the port of its pin: renames K-Stack's channel, else creates it there, the port first", async () => {
@@ -512,9 +624,11 @@ describe("K-Stack on this PC", () => {
 
   it("gives every analog signal an Adc channel: K-Stack's own for its input, else a new one under its ADC unit", async () => {
     window.localStorage.setItem("kstack.agent.token", "tok-1");
-    plan = { modules: [], truncated: false, linNad: "", operations: [] };
+    const REF = "./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcChannel/";
+    plan = { modules: ["IoHwAb"], truncated: false, linNad: "", operations: [
+      { op: "ref", path: "IoHwAb/IoHwAbAnalogInput_HW_KL30_Volt", name: "IoHwAbAdcChannelRef", target: `${REF}AdcChannel_ADC0_ANI12` }] };
     Object.assign(plan, { adcChannels: [
-      { signal: "HW_KL30_Volt", pad: "T9", mux: "AN12", portPin: "", name: "", unit: "", keys: ["AN12", "T9"] },
+      { signal: "HW_KL30_Volt", pad: "T9", mux: "AN12", portPin: "", name: "AdcChannel_ADC0_ANI12", unit: "", keys: ["AN12", "T9"] },
       { signal: "HW_APS1_Volt", pad: "T10", mux: "AN6", portPin: "", name: "", unit: "", keys: ["AN6", "T10"] }] });
     const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
     const U = "Adc/AdcConfigSet/AdcHwUnit_TMADC0";
@@ -531,8 +645,11 @@ describe("K-Stack on this PC", () => {
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
     expect(batches[0].operations).toEqual([{ op: "insert", parent: U, type: "AdcChannel", name: "AdcChannel_TMADC0_AN6" }]);
     expect(calls.some((c) => c.url.endsWith("/rename"))).toBe(false);                 // K-Stack's own channel keeps its name
+    // and IoHwAb's reference follows K-Stack's name
+    expect(batches[1].operations).toEqual([{ op: "ref", path: "IoHwAb/IoHwAbAnalogInput_HW_KL30_Volt", name: "IoHwAbAdcChannelRef", target: `${REF}AdcChannel_TMADC0_CH2` }]);
     expect(run.steps.find((s) => s.name === "Pins and peripherals")!.detail)
       .toContain("Adc: 1 analog input(s) on K-Stack's own channels, 1 channel(s) added (HW_APS1_Volt -> AdcChannel_TMADC0_AN6;");
+    expect(run.steps.find((s) => s.name === "Pins and peripherals")!.detail).toContain("1 IoHwAb channel reference(s) pointed at K-Stack's channel names");
   });
 
   it("sends the pins and peripheral settings, and completes what K-Stack's import leaves open", async () => {

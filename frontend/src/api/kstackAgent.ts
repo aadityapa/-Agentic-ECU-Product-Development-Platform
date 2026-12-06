@@ -215,42 +215,61 @@ async function classicCan(k: KStackAgent, id: string, onPart?: (note: string) =>
   return { changed, refused };
 }
 
-interface PortPinAsk { name: string; pad: string; keys: string[] }
+interface PortPinAsk { name: string; rename?: string; pad: string; port?: string; keys: string[] }
 const normKey = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** Every node of a module's tree in K-Stack; the whole depth (K-Stack's Port: PortConfigSet/PortContainers/
+ *  PortContainer_P00/PortPins/PortPin_P00_0), read again deeper when the first answer stops short. */
+async function readTree(k: KStackAgent, id: string, module: string, want: (n: TreeNode, parent?: TreeNode) => boolean): Promise<{ all: TreeNode[]; parent: Map<string, TreeNode> } | null> {
+  let out: { all: TreeNode[]; parent: Map<string, TreeNode> } | null = null;
+  for (const depth of [0, 12]) {
+    let tree: TreeNode[] | TreeNode;
+    try { tree = await k.get<TreeNode[] | TreeNode>(`/api/projects/${id}/tree?path=${module}&depth=${depth}`); } catch { return out; }
+    const all: TreeNode[] = [];
+    const parent = new Map<string, TreeNode>();
+    const walk = (n: TreeNode, up?: TreeNode) => { all.push(n); if (up) parent.set(n.path, up); (n.children ?? []).forEach((c) => walk(c, n)); };
+    (Array.isArray(tree) ? tree : [tree]).forEach((n) => walk(n));
+    out = { all, parent };
+    if (all.some((n) => want(n, parent.get(n.path)))) return out;
+  }
+  return out;
+}
+
 /**
- * Port pins as K-Stack has them. K-Stack creates every pin of the MCU when the device is chosen, and a port
- * takes no more pins than the chip has: adding a pin is refused. So each pin AI Studio assigned is matched to
- * K-Stack's own pin for that pad (by name, then by what the pin's values say: pad, ball, board signal),
- * renamed to the assignment and configured there. Only a project whose Port has no pins at all gets them added.
+ * Port pins as K-Stack has them (engineer's rule, 2026-12-06). K-Stack creates every pin of the MCU when the
+ * device is chosen (PortContainer_P00/PortPins/PortPin_P00_0), and a port takes no more pins than the chip has.
+ * So each pin AI Studio assigned is matched to K-Stack's own pin of its port pin (ball L1 -> P00.0 from the
+ * package table, then by name and by what the pin's values say), renamed to the requirement's name
+ * (PortPin_HW_BrakeLamp) and configured there. Only a pin K-Stack does not have is created, under the
+ * PortContainer of its port. A pin whose port is not known is listed, never added somewhere.
  */
 async function placePortPins(k: KStackAgent, id: string, ops: AgentOp[], pins: PortPinAsk[], onPart?: (note: string) => void):
-  Promise<{ operations: AgentOp[]; renamed: number; matched: number; unplaced: PortPinAsk[]; created: boolean; origin: Map<string, string> }> {
-  const same = { operations: ops, renamed: 0, matched: 0, unplaced: [] as PortPinAsk[], created: true, origin: new Map<string, string>() };
+  Promise<{ operations: AgentOp[]; renamed: number; matched: number; added: number; unplaced: PortPinAsk[]; created: boolean; origin: Map<string, string> }> {
+  const same = { operations: ops, renamed: 0, matched: 0, added: 0, unplaced: [] as PortPinAsk[], created: true, origin: new Map<string, string>() };
   if (!pins.length) return same;
-  let tree: TreeNode[] | TreeNode;
-  try { tree = await k.get<TreeNode[] | TreeNode>(`/api/projects/${id}/tree?path=Port&depth=0`); } catch { return same; }
-  const ks: TreeNode[] = [];
-  const walk = (n: TreeNode) => {
-    const t = (n.type ?? "").split("/").pop() ?? "";
-    if (t === "PortPin" || (!t && /^PortPin_/i.test(n.shortName))) ks.push(n);
-    (n.children ?? []).forEach(walk);
-  };
-  (Array.isArray(tree) ? tree : [tree]).forEach(walk);
-  if (!ks.length) return same;                             // no pins in K-Stack's Port yet: they are added
+  const kindOf = (n: TreeNode) => (n.type ?? "").split("/").pop() ?? "";
+  const isPin = (n: TreeNode, up?: TreeNode) => kindOf(n) === "PortPin" || /^PortPin_/i.test(n.shortName) || up?.shortName === "PortPins";
+  const read = await readTree(k, id, "Port", isPin);
+  if (!read) return same;
+  const ks = read.all.filter((n) => isPin(n, read.parent.get(n.path)) && !(n.children ?? []).some((c) => isPin(c, n)));
+  if (!ks.length && !read.all.some((n) => kindOf(n) === "PortConfigSet" || n.shortName === "PortConfigSet")) return same;   // no Port set up: pins are added
+  const finalName = (p: PortPinAsk) => p.rename || p.name;
 
   onPart?.(`Matching ${pins.length} assigned pins to the ${ks.length} pins K-Stack made for the MCU.`);
   const taken = new Set<string>();
   const place = new Map<string, TreeNode>();
+  const portKey = (n: TreeNode) => normKey(n.shortName.replace(/^PortPin_?/i, ""));
   const tokens = new Map<string, Set<string>>(ks.map((n) => [n.path, new Set([n.shortName, n.shortName.replace(/^PortPin_?/i, "")].map(normKey).filter((x) => x.length >= 2))]));
   const match = (pin: PortPinAsk) => {
     const keys = new Set(pin.keys.map(normKey).filter((x) => x.length >= 2));
     return ks.find((n) => !taken.has(n.path) && [...tokens.get(n.path)!].some((t) => keys.has(t)));
   };
   const take = (pin: PortPinAsk, n: TreeNode | undefined) => { if (n) { taken.add(n.path); place.set(pin.name, n); } };
-  for (const pin of pins) take(pin, ks.find((n) => n.shortName === pin.name));
-  for (const pin of pins.filter((p) => !place.has(p.name))) take(pin, match(pin));
-  if (pins.some((p) => !place.has(p.name))) {               // what the pins' own values say (pad, ball, signal)
+  for (const pin of pins) take(pin, ks.find((n) => !taken.has(n.path) && (n.shortName === finalName(pin) || n.shortName === pin.name)));
+  // the port pin of the pad (L1 -> P00_0): K-Stack's default name for it, the surest match
+  for (const pin of pins.filter((p) => !place.has(p.name) && p.port)) take(pin, ks.find((n) => !taken.has(n.path) && portKey(n) === normKey(pin.port!)));
+  for (const pin of pins.filter((p) => !place.has(p.name) && !p.port)) take(pin, match(pin));
+  if (pins.some((p) => !place.has(p.name) && !p.port)) {     // what the pins' own values say (pad, ball, signal)
     const open = ks.filter((n) => !taken.has(n.path)).slice(0, 800);
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(6, open.length) }, async () => {
@@ -261,28 +280,59 @@ async function placePortPins(k: KStackAgent, id: string, ops: AgentOp[], pins: P
         } catch { /* unreadable pin: matched by name only */ }
       }
     }));
-    for (const pin of pins.filter((p) => !place.has(p.name))) take(pin, match(pin));
+    for (const pin of pins.filter((p) => !place.has(p.name) && !p.port)) take(pin, match(pin));
   }
 
-  let renamed = 0;
+  let renamed = 0, added = 0;
   const where = new Map<string, string>();                 // assignment name -> K-Stack path after the rename
   for (const pin of pins) {
     const n = place.get(pin.name);
     if (!n) continue;
     let path = n.path;
-    if (n.shortName !== pin.name) {
+    const to = finalName(pin);
+    if (n.shortName !== to) {
       try {
-        const out = await k.post<{ ok?: boolean; path?: string }>(`/api/projects/${id}/rename`, { path: n.path, name: pin.name });
-        if (out?.ok !== false) { path = out?.path ?? n.path.replace(/[^/]+$/, pin.name); renamed += 1; }
+        const out = await k.post<{ ok?: boolean; path?: string }>(`/api/projects/${id}/rename`, { path: n.path, name: to });
+        if (out?.ok !== false) { path = out?.path ?? n.path.replace(/[^/]+$/, to); renamed += 1; }
       } catch { /* the pin keeps K-Stack's name; it is still configured */ }
     }
     where.set(pin.name, path);
   }
+  // a pin K-Stack does not have (its port is known): created under the PortContainer of its port
+  const containers = read.all.filter((n) => kindOf(n) === "PortContainer" || /^PortContainer_/i.test(n.shortName));
+  const holder = read.all.find((n) => n.shortName === "PortContainers");
+  for (const pin of pins.filter((p) => !where.has(p.name) && p.port)) {
+    const label = pin.port!.split("_")[0];                  // P00_0 -> P00
+    let pc = containers.find((c) => normKey(c.shortName.replace(/^PortContainer_?/i, "")) === normKey(label));
+    try {
+      const steps: AgentOp[] = [];
+      let pcPath = pc?.path;
+      if (!pcPath && holder) { steps.push({ op: "insert", parent: holder.path, type: "PortContainer", name: `PortContainer_${label}` }); pcPath = `${holder.path}/PortContainer_${label}`; }
+      if (!pcPath) continue;
+      const pinsPath = (pc?.children ?? []).find((c) => c.shortName === "PortPins")?.path ?? `${pcPath}/PortPins`;
+      steps.push({ op: "insert", parent: pinsPath, type: "PortPin", name: finalName(pin) });
+      const out = await k.post<{ results?: { index: number; ok: boolean; message?: string }[] }>(`/api/projects/${id}/batch`, { operations: steps, stopOnError: true });
+      if ((out.results ?? []).length === steps.length && (out.results ?? []).every((r) => r.ok)) {
+        where.set(pin.name, `${pinsPath}/${finalName(pin)}`); added += 1;
+        if (!pc) { pc = { path: pcPath, shortName: `PortContainer_${label}`, children: [{ path: pinsPath, shortName: "PortPins" }] }; containers.push(pc); }
+      }
+    } catch { /* listed below as not placed */ }
+  }
   const ours = new Set(pins.map((p) => p.name));
   const pinOf = (path?: string) => { const m = /^Port\/PortConfigSet\/([^/]+)/.exec(path ?? ""); return m && ours.has(m[1]) ? m[1] : null; };
+  // IoHwAb refers to a pin by the name AI Studio gave it: it follows the pin to its name in K-Stack
+  const finalOf = new Map(pins.filter((p) => where.has(p.name)).map((p) => [p.name, where.get(p.name)!.split("/").pop()!]));
   const operations: AgentOp[] = [];
   for (const op of ops) {
-    if (op.op === "insert" && ((op.parent === "Port" && op.name === "PortConfigSet") || (op.name && ours.has(op.name)))) continue;   // never add pins
+    if (op.op === "insert" && ((op.parent === "Port" && op.name === "PortConfigSet") || (op.name && ours.has(op.name)))) continue;   // never add pins blindly
+    if ((op.op === "ref" || op.op === "set") && /PortPin|DioChannelRef/.test(op.name ?? "") && !op.path?.startsWith("Port/")) {
+      const key = op.target !== undefined ? "target" : "value";
+      const t = op[key] ?? "";
+      const m = /\/(PortPin_[^/]+)$/.exec(t);
+      const to = m ? finalOf.get(m[1]) : undefined;
+      operations.push(m && to && to !== m[1] ? { ...op, [key]: t.slice(0, t.length - m[1].length) + to } : op);
+      continue;
+    }
     const pin = pinOf(op.path);
     if (!pin) { operations.push(op); continue; }
     const path = where.get(pin);
@@ -291,7 +341,7 @@ async function placePortPins(k: KStackAgent, id: string, ops: AgentOp[], pins: P
     operations.push({ ...op, path: path + op.path!.slice(`Port/PortConfigSet/${pin}`.length) });
   }
   const origin = new Map([...place].map(([name, n]) => [name, n.shortName]));
-  return { operations, renamed, matched: where.size, unplaced: pins.filter((p) => !where.has(p.name)), created: false, origin };
+  return { operations, renamed, matched: where.size, added, unplaced: pins.filter((p) => !where.has(p.name)), created: false, origin };
 }
 
 interface DioAsk { name: string; pad: string; portPin: string; port: [number, number, string] | null; keys: string[] }
@@ -390,9 +440,9 @@ interface AdcAsk { signal: string; pad: string; mux: string; portPin: string; na
  * input when it has one (it keeps K-Stack's name: the IoHwAb entries point at K-Stack's device names), else a new
  * channel under the ADC unit of that input (or the only unit there is). Its channel id is K-Stack's to give.
  */
-async function placeAdcChannels(k: KStackAgent, id: string, asks: AdcAsk[], origin: Map<string, string>, onPart?: (note: string) => void):
-  Promise<{ found: string[]; created: string[]; unplaced: { ask: AdcAsk; why: string }[]; done: boolean }> {
-  const none = { found: [] as string[], created: [] as string[], unplaced: [] as { ask: AdcAsk; why: string }[], done: false };
+async function placeAdcChannels(k: KStackAgent, id: string, ops: AgentOp[], asks: AdcAsk[], origin: Map<string, string>, onPart?: (note: string) => void):
+  Promise<{ found: string[]; created: string[]; unplaced: { ask: AdcAsk; why: string }[]; done: boolean; operations: AgentOp[]; remapped: number }> {
+  const none = { found: [] as string[], created: [] as string[], unplaced: [] as { ask: AdcAsk; why: string }[], done: false, operations: ops, remapped: 0 };
   if (!asks.length) return none;
   let tree: TreeNode[] | TreeNode;
   try { tree = await k.get<TreeNode[] | TreeNode>(`/api/projects/${id}/tree?path=Adc&depth=0`); } catch { return none; }
@@ -433,7 +483,21 @@ async function placeAdcChannels(k: KStackAgent, id: string, asks: AdcAsk[], orig
       if (r0?.ok) created.push(`${a.signal} -> ${name}`); else unplaced.push({ ask: a, why: r0?.message ?? "K-Stack refused the channel" });
     } catch (e) { unplaced.push({ ask: a, why: e instanceof Error ? e.message : String(e) }); }
   }
-  return { found: [...found].map(([sig, n]) => `${sig} -> ${n.shortName}`), created, unplaced, done: true };
+  // IoHwAb points at our channel name; where K-Stack's own channel was kept, point it there instead.
+  const rename = new Map<string, string>();
+  for (const a of asks) { const n = found.get(a.signal); if (n && a.name && n.shortName !== a.name) rename.set(a.name, n.shortName); }
+  let remapped = 0;
+  const operations = !rename.size ? ops : ops.map((o) => {
+    if (o.name !== "IoHwAbAdcChannelRef") return o;
+    const key = o.target !== undefined ? "target" : "value";
+    const t = o[key] ?? "";
+    const m = /\/AdcChannel\/([^/]+)$/.exec(t);
+    const to = m ? rename.get(m[1]) : undefined;
+    if (!m || !to) return o;
+    remapped += 1;
+    return { ...o, [key]: `${t.slice(0, t.length - m[1].length)}${to}` };
+  });
+  return { found: [...found].map(([sig, n]) => `${sig} -> ${n.shortName}`), created, unplaced, done: true, operations, remapped };
 }
 
 async function sendHardware(k: KStackAgent, id: string, projectId: string,
@@ -445,7 +509,8 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
   plan.operations = port.operations;
   const dio = await placeDioChannels(k, id, plan.operations, plan.dioChannels ?? [], port.origin, (note) => onPart?.(0.05, note));
   plan.operations = dio.operations;
-  const adc = await placeAdcChannels(k, id, plan.adcChannels ?? [], port.origin, (note) => onPart?.(0.05, note));
+  const adc = await placeAdcChannels(k, id, plan.operations, plan.adcChannels ?? [], port.origin, (note) => onPart?.(0.05, note));
+  plan.operations = adc.operations;
   let set = 0, refusedCount = 0;
   const refused: string[] = [];
   const sent: SentValue[] = [];
@@ -475,11 +540,11 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
       }
     }
   }
-  const pinNote = port.created ? "" : ` Port: ${port.matched} assigned pin(s) configured on K-Stack's own pins (${port.renamed} renamed to the assignment)`
-    + (port.unplaced.length ? `; ${port.unplaced.length} have no K-Stack pin for their pad and were not added, since a port takes no more pins than the MCU has (first: ${port.unplaced[0].name}, pad ${port.unplaced[0].pad}).` : ".");
+  const pinNote = port.created ? "" : ` Port: ${port.matched} assigned pin(s) configured on K-Stack's own pins (${port.renamed} renamed to the requirement's name${port.added ? `, ${port.added} K-Stack did not have added under the container of their port` : ""})`
+    + (port.unplaced.length ? `; ${port.unplaced.length} were not placed: ${port.unplaced.some((p) => !p.port) ? "the port pin of their ball is not in the package table" : "K-Stack has no pin for their port pin and would not add one"} (first: ${port.unplaced[0].name}, pad ${port.unplaced[0].pad}${port.unplaced[0].port ? `, ${port.unplaced[0].port}` : ""}).` : ".");
   const dioNote = !dio.done ? "" : ` Dio: ${dio.renamed} of K-Stack's channels renamed to the assignment, ${dio.created} created on the port of their pin${dio.ports ? ` (${dio.ports} Dio port(s) added first)` : ""}`
     + (dio.unplaced.length ? `; ${dio.unplaced.length} not placed because the port of their pad is not known (first: ${dio.unplaced[0].name}, pad ${dio.unplaced[0].pad}).` : ".");
-  const adcNote = !adc.done ? "" : ` Adc: ${adc.found.length} analog input(s) on K-Stack's own channels, ${adc.created.length} channel(s) added${adc.created.length ? ` (${adc.created.slice(0, 3).join(", ")}${adc.created.length > 3 ? " …" : ""}; their channel id is K-Stack's to set, check it)` : ""}`
+  const adcNote = !adc.done ? "" : ` Adc: ${adc.found.length} analog input(s) on K-Stack's own channels, ${adc.created.length} channel(s) added${adc.created.length ? ` (${adc.created.slice(0, 3).join(", ")}${adc.created.length > 3 ? " …" : ""}; their channel id is K-Stack's to set, check it)` : ""}${adc.remapped ? `, ${adc.remapped} IoHwAb channel reference(s) pointed at K-Stack's channel names` : ""}`
     + (adc.unplaced.length ? `; ${adc.unplaced.length} not added (first: ${adc.unplaced[0].ask.signal}: ${adc.unplaced[0].why}).` : ".");
   const skipped = plan.skipped?.length ? ` ${plan.skipped.length} value(s) that are not AUTOSAR parameters were not sent (first: ${plan.skipped[0]}).` : "";
   const detail = plan.operations.length === 0 ? `${port.matched || dio.done || adc.done ? "No values to send." : "Nothing to send: the project has no pin or peripheral setup yet."}${pinNote}${dioNote}${adcNote}${skipped}`
@@ -530,6 +595,118 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
   return done;
 }
 
+/** An application SWC as AI Studio plans it: one per feature, in the shape of the .kpa's Composition. */
+export interface PlannedSwc {
+  Name: string; Provides: { Name: string; InterfaceName?: string }[]; Requires: { Name: string; InterfaceName?: string }[];
+  Runnables: { Symbol: string; EventText?: string; MinimumStartInterval?: string }[]; [key: string]: unknown;
+}
+export interface SwcPlan { components: PlannedSwc[]; interfaces: { Name: string; [key: string]: unknown }[]; findings: { level: string; swc: string; port: string; text: string }[] }
+
+/** The SWCs AI Studio plans for the features; null when there are none (or the server has no plan). */
+export async function swcPlanOf(projectId: string): Promise<SwcPlan | null> {
+  try {
+    const r = await fetch(`/api/projects/${projectId}/workspace/autoconfig`);
+    if (!r.ok) return null;
+    const body = (await r.json()) as Partial<SwcPlan>;
+    return Array.isArray(body?.components) && body.components.length
+      ? { components: body.components, interfaces: body.interfaces ?? [], findings: body.findings ?? [] } : null;
+  } catch { return null; }
+}
+
+type Kpa = Record<string, unknown> & { Composition?: Record<string, unknown> };
+const listOf = (comp: Record<string, unknown> | undefined, key: string): Record<string, unknown>[] =>
+  Array.isArray(comp?.[key]) ? (comp![key] as Record<string, unknown>[]) : [];
+
+/** The project file with the planned SWCs added: a component or interface K-Stack already has (made there,
+ *  or changed by the engineer) is left as it is. */
+export function withSwcs(kpa: Kpa, plan: SwcPlan): { file: Kpa; added: string[]; present: string[] } {
+  const comp: Record<string, unknown> = { Name: `${String(kpa.Name ?? "Project")}_Composition`, DataTypes: [], Interfaces: [], Components: [], Connectors: [], NetworkSignals: [],
+    ...(kpa.Composition ?? {}) };
+  const have = new Set(listOf(comp, "Components").map((c) => String(c.Name)));
+  const added = plan.components.filter((c) => !have.has(c.Name));
+  const present = plan.components.filter((c) => have.has(c.Name)).map((c) => c.Name);
+  const ifaces = new Set(listOf(comp, "Interfaces").map((i) => String(i.Name)));
+  comp.Components = [...listOf(comp, "Components"), ...added];
+  comp.Interfaces = [...listOf(comp, "Interfaces"), ...plan.interfaces.filter((i) => !ifaces.has(i.Name))];
+  return { file: { ...kpa, Composition: comp }, added: added.map((c) => c.Name), present };
+}
+
+/** What of the planned SWCs K-Stack's project lacks: a whole SWC, or ports and runnables of one. */
+export function swcsMissing(kpa: Kpa, plan: SwcPlan): string[] {
+  const have = new Map(listOf(kpa.Composition, "Components").map((c) => [String(c.Name), c]));
+  const out: string[] = [];
+  for (const want of plan.components) {
+    const c = have.get(want.Name);
+    if (!c) { out.push(want.Name); continue; }
+    const names = (key: string, field: string) => new Set((Array.isArray(c[key]) ? (c[key] as Record<string, unknown>[]) : []).map((x) => String(x[field])));
+    const ports = new Set([...names("Provides", "Name"), ...names("Requires", "Name")]);
+    const runs = names("Runnables", "Symbol");
+    const lack = [...[...want.Provides, ...want.Requires].map((p) => p.Name).filter((n) => !ports.has(n)).map((n) => `port ${n}`),
+      ...want.Runnables.map((r) => r.Symbol).filter((n) => !runs.has(n)).map((n) => `runnable ${n}`)];
+    if (lack.length) out.push(`${want.Name} (${lack.join(", ")})`);
+  }
+  return out;
+}
+
+async function projectFile(k: KStackAgent, id: string): Promise<Kpa> {
+  let file = await k.get<unknown>(`/api/projects/${id}/download`);
+  if (file instanceof Blob) { try { file = JSON.parse((await file.text()).replace(/^\uFEFF/, "")); } catch { file = null; } }
+  if (!file || typeof file !== "object") throw new Error("K-Stack did not hand out the project file.");
+  return file as Kpa;
+}
+
+/**
+ * The application SWCs into K-Stack's project: the agent has no call for components, so the page adds
+ * them to the project file in the project folder and K-Stack opens the file again (as it does after the
+ * move into the folder). Then the project file is read back from K-Stack and every SWC, port and runnable
+ * is looked for.
+ */
+export async function addSwcs(k: KStackAgent, project: AgentProject, plan: SwcPlan, place: KStackPlace | undefined,
+  say: (note: string, fraction: number) => void): Promise<{ project: AgentProject; ok: boolean; detail: string }> {
+  say("Reading K-Stack's project file.", 0.1);
+  const before = await projectFile(k, project.id);
+  const { file, added, present } = withSwcs(before, plan);
+  const ports = plan.components.reduce((n, c) => n + c.Provides.length + c.Requires.length, 0);
+  const runs = plan.components.reduce((n, c) => n + c.Runnables.length, 0);
+  const errors = plan.findings.filter((f) => f.level === "error");
+  const waits = plan.findings.filter((f) => f.level !== "error");
+  const tail = (errors.length ? ` ${errors.length} port error(s): ${errors.slice(0, 3).map((f) => `${f.swc} / ${f.port}: ${f.text}`).join("; ")}.` : "")
+    + (waits.length ? ` ${waits.length} port(s) not yet connected to IoHwAb: ${waits.slice(0, 3).map((f) => `${f.swc} / ${f.port}`).join(", ")}${waits.length > 3 ? " …" : ""}.` : "");
+  if (!added.length) {
+    const miss = swcsMissing(before, plan);
+    return { project, ok: !miss.length && !errors.length,
+      detail: (miss.length ? `K-Stack's ${plan.components.length} SWCs lack: ${miss.join("; ")}. They were changed in K-Stack and are left as they are.`
+        : `All ${plan.components.length} SWCs are in K-Stack with their ${ports} ports and ${runs} runnables.`) + tail };
+  }
+  if (!place || !samePath(project.file, place.kpa))
+    return { project, ok: false, detail: `K-Stack keeps the project in ${project.workspace}, where this page cannot write. Add these SWCs in K-Stack by hand: ${added.join(", ")}.${tail}` };
+  say(`Writing ${added.length} SWC(s) with their ports and runnables into ${place.kpa}.`, 0.3);
+  await k.del(`/api/projects/${project.id}`);                 // off K-Stack's list (no file is deleted), so it reads the file again
+  let here: AgentProject;
+  try {
+    await place.write(JSON.stringify(file, null, 2));
+    say("K-Stack opens the project again, with the SWCs.", 0.55);
+    here = await k.post<AgentProject>("/api/projects/open", { path: place.kpa });
+  } catch (e) {
+    // the project goes back on K-Stack's list as it was before, then the step fails
+    await place.write(JSON.stringify(before, null, 2)).catch(() => undefined);
+    await k.post<AgentProject>("/api/projects/open", { path: place.kpa }).catch(() => undefined);
+    throw e;
+  }
+  const lost = project.modules.filter((m) => !(here.modules ?? []).some((x) => x.toLowerCase() === m.toLowerCase()));
+  if (lost.length) {
+    say(`K-Stack adds the ${lost.length} modules again.`, 0.7);
+    await k.post(`/api/projects/${here.id}/modules`, { add: lost });
+    here = await k.get<AgentProject>(`/api/projects/${here.id}`);
+  }
+  say("Reading the SWCs back from K-Stack.", 0.85);
+  const miss = swcsMissing(await projectFile(k, here.id), plan);
+  const made = `Added ${added.length} SWC(s): ${added.join(", ")}${present.length ? `; ${present.length} already in K-Stack` : ""}. `
+    + `${plan.components.length} SWCs with ${ports} ports and ${runs} runnables (Init and a cyclic MainFunction each).`;
+  return { project: here, ok: !miss.length && !errors.length,
+    detail: (miss.length ? `${made} K-Stack's project still lacks: ${miss.join("; ")}.` : made) + tail };
+}
+
 /**
  * The project in K-Stack on this PC, from what AI Studio knows: the device and the BSW modules, every
  * network with its database and node, the diagnostic description; then validate and generate.
@@ -541,9 +718,11 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   // every stage is known before the work starts, so the page can show what is done, what runs and what comes
   const netFiles = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));
   const diagFiles = ws.dbcFiles.filter((x) => x.kind === "cdd");
+  const swcs = await swcPlanOf(ws.projectId);                // one SWC per feature, planned by AI Studio
   const stages: AgentStage[] = [
     { name: "Project", what: place ? `Create the K-Stack project in ${place.workspace}, for the device and package, with the BSW modules`
       : "Create the K-Stack project for the device and package, with the BSW modules, in K-Stack's own projects folder", state: "wait", note: "" },
+    ...(swcs ? [{ name: "Application SWCs", what: `Add ${swcs.components.length} SWC(s), one per feature, with their ports (IoHwAb client ports, network and feature-to-feature ports) and their Init and cyclic MainFunction runnables; read them back from K-Stack`, state: "wait" as const, note: "" }] : []),
     { name: "Pins and peripherals", what: device?.noMcal ? "Left out: no device data for this package" : "Send the pin and peripheral settings; K-Stack checks every value", state: "wait", note: "" },
     ...netFiles.map((d) => ({ name: `Network ${d.channel}`, what: `Import ${d.name}${d.node ? ` as node ${d.node}` : ""}: messages, signals, PDUs`, state: "wait" as const, note: "" })),
     ...diagFiles.map((d) => ({ name: "Diagnostics", what: `Import the diagnostic description ${d.name}`, state: "wait" as const, note: "" })),
@@ -642,6 +821,15 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
       else step("Project", true, `Created ${what}, in ${project.workspace}.${place && project.genFolder ? ` Generated code goes to ${project.genFolder}.` : ""}`
         + (elsewhere && place ? ` The earlier K-Stack project in ${elsewhere} was left as it is.` : ""));
     } catch (e) { fail("Project", e); stop(); return run; }
+  }
+  // 2. the application SWCs: one per feature with its ports and runnables, read back from K-Stack
+  if (swcs) {
+    try {
+      const r = await addSwcs(k, run.project, swcs, place, (note, f) => doing("Application SWCs", note, f));
+      if (r.project.id !== run.project.id) store()?.setItem(KEY(ws.projectId), r.project.id);
+      run.project = r.project;
+      step("Application SWCs", r.ok, r.detail);
+    } catch (e) { fail("Application SWCs", e); stop(); return run; }
   }
   const id = run.project.id;
 
