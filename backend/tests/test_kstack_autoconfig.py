@@ -35,6 +35,7 @@ PLAN = [
     pad("P8.3", "FogSwitch", "DI_uC_IP1", "di"),
     pad("P1.4", "LHFogLamp", "DO_uC_SEL_M2", "hsOut", "OUT"),
     pad("P1.5", "LHFogLamp", "FB_uC_M2", "hsOut", "IN", "ANI5", "ANI5"),     # the driver's feedback pad
+    pad("P1.6", "LHFogLamp", "SEL_uC_M2", "hsOut", "OUT"),                    # the driver's select pad
     pad("P2.2", "WindowLhMotorSense", "ADC_In_uC_M1_1", "ai", mode="ANI2", mux="ANI2"),
     pad("P4.1", "WiperPwm", "PWM_OUT_M1", "pwmOut", "OUT", "TO01", "TO01"),
     pad("P3.0", "WheelSpeedFL", "WSS_FL", "wss", mode="TI02", mux="TI02"),
@@ -72,6 +73,8 @@ def test_every_signal_gets_its_mcal_channel_or_a_reason():
     assert rows["WheelSpeedFL"]["module"] == "Icu" and rows["WheelSpeedFL"]["channel"] == "IcuChannel_WheelSpeedFL"
     assert rows["TurnLamp"]["status"] == "pending" and "Pins step" in rows["TurnLamp"]["note"]
     assert rows["BodyCan"]["status"] == "none"
+    assert rows["SEL_uC_M2"]["pad"] and rows["SEL_uC_M2"]["iohwab"] == "IoHwAbDigitalOutput"
+    assert rows["FogSwitch"]["iohwabName"] == "DI_uC_IP1"
 
 
 def test_adc_names_follow_k_stacks_device_data_and_tc4_waits():
@@ -99,27 +102,33 @@ def test_iohwab_entries_reference_the_mcal_channels_as_k_stack_writes_them(tmp_p
     root = ET.fromstring(xml)
     assert root.findtext("Layer") == "ECU Abstraction"
     tops = {c.findtext("ShortName"): c for c in root.findall("./Containers/ContainerDto")}
-    assert list(tops) == ["IoHwAbGeneral", "FogSwitch", "LHFogLamp", "WindowLhMotorSense"]
-    fog = tops["FogSwitch"]
+    # named after the Dio channel of the pad (as K-Stack names them); every Dio channel has one, the
+    # driver's select pad too
+    assert list(tops) == ["IoHwAbGeneral", "DI_uC_IP1", "DO_uC_SEL_M2", "WindowLhMotorSense", "SEL_uC_M2"]
+    fog = tops["DI_uC_IP1"]
     assert fog.findtext("DefinitionPath") == "/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalInput"
     params = {p.findtext("Name"): p.findtext("Value") for p in fog.findall("./Params/ParamDto")}
     assert params == {"IoHwAbActiveLevel": "IOHWAB_ACTIVE_LOW", "IoHwAbDebounceCount": "5"}
     ref = fog.find("./Refs/RefDto")
     assert (ref.findtext("Name"), ref.findtext("Dest"), ref.findtext("Target")) == (
         "IoHwAbDioChannelRef", "PortPin", "./KSTACK/Ecuc/Port/PortConfigSet/PortPin/PortPin_DI_uC_IP1")
-    lamp = {p.findtext("Name"): p.findtext("Value") for p in tops["LHFogLamp"].findall("./Params/ParamDto")}
+    lamp = {p.findtext("Name"): p.findtext("Value") for p in tops["DO_uC_SEL_M2"].findall("./Params/ParamDto")}
     assert lamp == {"IoHwAbActiveLevel": "IOHWAB_ACTIVE_HIGH", "IoHwAbInitValue": "IOHWAB_INACTIVE"}
+    sel_pad = tops["SEL_uC_M2"]
+    assert sel_pad.findtext("DefinitionPath") == "/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalOutput"
+    assert sel_pad.find("./Refs/RefDto/Target").text == "./KSTACK/Ecuc/Port/PortConfigSet/PortPin/PortPin_SEL_uC_M2"
+    assert sel_pad.find("./Params/ParamDto") is None                    # nothing stated for it: K-Stack's defaults
     ai = {r.findtext("Name"): r.findtext("Target") for r in tops["WindowLhMotorSense"].findall("./Refs/RefDto")}
     assert ai == {"IoHwAbAdcGroupRef": "./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcGroup/AdcGroup_ADC0",
                   "IoHwAbAdcChannelRef": "./KSTACK/Ecuc/Adc/AdcConfigSet/AdcHwUnit/AdcChannel/AdcChannel_ADC0_ANI2"}
     # pushed through the agent: each entry created, then its values and its references
     (tmp_path / "IoHwAb.xml").write_text(xml, encoding="utf-8")
     ops = kstack_agent_ops.ops_from_config(tmp_path)["operations"]
-    assert {"op": "insert", "parent": "IoHwAb", "type": "IoHwAbDigitalInput", "name": "FogSwitch"} in ops
-    assert {"op": "ref", "path": "IoHwAb/FogSwitch", "name": "IoHwAbDioChannelRef",
+    assert {"op": "insert", "parent": "IoHwAb", "type": "IoHwAbDigitalInput", "name": "DI_uC_IP1"} in ops
+    assert {"op": "ref", "path": "IoHwAb/DI_uC_IP1", "name": "IoHwAbDioChannelRef",
             "target": "./KSTACK/Ecuc/Port/PortConfigSet/PortPin/PortPin_DI_uC_IP1"} in ops
-    first = ops.index({"op": "insert", "parent": "IoHwAb", "type": "IoHwAbDigitalInput", "name": "FogSwitch"})
-    assert all(ops.index(o) > first for o in ops if o.get("path") == "IoHwAb/FogSwitch")
+    first = ops.index({"op": "insert", "parent": "IoHwAb", "type": "IoHwAbDigitalInput", "name": "DI_uC_IP1"})
+    assert all(ops.index(o) > first for o in ops if o.get("path") == "IoHwAb/DI_uC_IP1")
 
 
 # ---- stages 3 and 4: interfaces and SWCs

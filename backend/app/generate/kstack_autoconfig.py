@@ -97,7 +97,8 @@ def channel_plan(sel, plan: list[PortPinPlan]) -> list[dict]:
 
     Row: signal, kind, pads, module, channel (container ShortName), iohwab (type), iohwabName,
     refs ({ref name: target}), values (IoHwAb values from the requirement), status ok | pending | none,
-    note (why it is pending)."""
+    note (why it is pending). Then one row per Dio channel no signal row covers ("pad": True): every
+    Dio channel has its IoHwAb entry, named after the channel."""
     pins = _pin_names(sel.variantId, plan)
     dio = {c["pad"]: c for c in dio_channels(plan)}
     rows: list[dict] = []
@@ -122,6 +123,8 @@ def channel_plan(sel, plan: list[PortPinPlan]) -> list[dict]:
                 continue
             ch = dio.get(want[0].pad)
             row["channel"] = f"DioChannel_{ch['name']}" if ch else ""
+            if ch:                                   # IoHwAb names the entry after its Dio channel, as K-Stack does
+                row["iohwabName"] = ch["name"]
             row["refs"] = {"IoHwAbDioChannelRef": f"./KSTACK/Ecuc/Port/PortConfigSet/PortPin/{pins[want[0].pad]}"}
             if ch and ch["port"] is None:
                 row["note"] = (f"Pad {want[0].pad} is known only by its package ball: its Dio channel follows when "
@@ -146,6 +149,20 @@ def channel_plan(sel, plan: list[PortPinPlan]) -> list[dict]:
                        note="K-Stack's IoHwAb has no frequency input: the feature reads it from Icu.")
         else:
             row.update(status="pending", note=f"Kind '{s.kind}' has no MCAL channel here.")
+    # every other Dio channel (a driver's select or feedback pad, a transceiver's standby pin) gets its
+    # IoHwAb entry too, so the application can read or drive each GPIO pad the board uses
+    taken = {r["iohwabName"] for r in rows if r["channel"].startswith("DioChannel_")}
+    for ch in dio.values():
+        if ch["name"] in taken:
+            continue
+        out = ch["direction"] == "OUT"
+        owner = next((p.label for p in plan if p.pad == ch["pad"] and p.label), "")
+        rows.append({"signal": ch["signal"] or ch["name"], "kind": "hsOut" if out else "di", "pads": [ch["pad"]],
+                     "module": "Dio", "channel": f"DioChannel_{ch['name']}", "iohwab": DIGITAL_OUT if out else DIGITAL_IN,
+                     "iohwabName": ch["name"], "values": {}, "status": "ok", "pad": True,
+                     "refs": {"IoHwAbDioChannelRef": f"./KSTACK/Ecuc/Port/PortConfigSet/PortPin/{pins[ch['pad']]}"},
+                     "note": (f"Pad {ch['pad']} of {owner}." if owner else f"Pad {ch['pad']}.")
+                             + ("" if ch["port"] is not None else " Known only by its package ball: its Dio channel follows the ball -> Pxx.y table.")})
     return rows
 
 

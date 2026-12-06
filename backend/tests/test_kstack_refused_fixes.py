@@ -138,3 +138,48 @@ def test_sending_skips_values_that_are_not_autosar_parameters():
     assert not any(kstack_agent_ops.is_autosar_param(m, p) for m, p in (
         ("Mcu", "Device"), ("Mcu", "ClockSource"), ("Adc", "Channels"), ("Adc", "ChannelCount"), ("Adc", "Resolution"),
         ("Pwm", "Polarity"), ("Pwm", "IdleState"), ("Gpt", "OsTickMs"), ("Wdg", "Mode"), ("Spi", "Signals")))
+
+
+def test_the_page_gets_what_identifies_each_assigned_pin(tmp_path):
+    from app.generate.kstack_port import port_xml
+    plan = [row("A6", "HW_Drl", "DO_uC_SEL_M4"), row("P02.5", "HW_Horn", "DO_uC_7")]
+    (tmp_path / "Port.xml").write_text(port_xml("high", plan, "LFBGA292"), encoding="utf-8")
+    pins = kstack_agent_ops.port_pins(tmp_path, plan)
+    assert pins[0] == {"name": "PortPin_DO_uC_SEL_M4", "pad": "A6", "keys": ["DO_uC_SEL_M4", "A6", "HW_Drl"]}
+    assert pins[1]["keys"] == ["DO_uC_7", "P02.5", "HW_Horn"]
+
+
+def test_a_missing_dio_channel_is_added_only_under_its_own_pads_port():
+    C = hw_verify.Container
+    from app.models.ecu_select import EcuSelection, HardwareSetup, IoRequirement, RequirementSignal
+    horn = RequirementSignal(id="HW_Horn", name="HW_Horn", kind="hsOut", document="m.xlsx", quote="row 3", source="table",
+                             spec={"type": "Smart high-side 7 A"})
+    sel = EcuSelection(projectId="p", ecuNo=21, ecuName="VCU", category="Body", requirement=IoRequirement(), variantId="high",
+                       variantName="High", mcu="TC4D7XP", hardware=HardwareSetup(signals=[horn]))
+    plan = [row("P02.5", "HW_Horn", "DO_uC_7")]
+    snap = {"Dio": [C("Dio/DioConfig/DioPort_P00", "DioPort", "DioPort_P00", {"DioPortId": "0"}),
+                    C("Dio/DioConfig/DioPort_P02", "DioPort", "DioPort_P02", {"DioPortId": "2"})]}
+    res = hw_verify.check(sel, plan, snap)
+    fix = next(f for f in res.findings if f["module"] == "Dio")["fix"]
+    assert fix == {"op": "insert", "parent": "Dio/DioConfig/DioPort_P02", "type": "DioChannel", "name": "DioChannel_DO_uC_7"}
+    ball = hw_verify.check(sel, [row("A6", "HW_Horn", "DO_uC_7")], snap)
+    f = next(f for f in ball.findings if f["module"] == "Dio")
+    assert f["severity"] == "warning" and "fix" not in f
+
+
+def test_the_page_gets_the_dio_channel_of_every_gpio_pad_with_its_port_pin():
+    plan = [row("A6", "HW_Drl", "DO_uC_SEL_M4"), row("P02.5", "HW_Horn", "DO_uC_7"), row("P20.0", "CAN_H", "CAN2_H")]
+    asks = kstack_agent_ops.dio_asks(plan, {"A6": "PortPin_DO_uC_SEL_M4", "P02.5": "PortPin_DO_uC_7"})
+    assert [(a["name"], a["portPin"], a["port"]) for a in asks] == [
+        ("DioChannel_DO_uC_SEL_M4", "PortPin_DO_uC_SEL_M4", None), ("DioChannel_DO_uC_7", "PortPin_DO_uC_7", [2, 5, "P02"])]
+
+
+def test_the_page_gets_the_adc_channel_of_every_analog_signal_from_its_mapped_pad():
+    tc4 = PortPinPlan(mcuPin="T9", pad="T9", signal="ADC_In_uC_M4_1", label="HW_KL30_Volt", kind="ai", role="channel", used=True,
+                      mode="AN12", muxSignal="AN12", direction="IN")
+    rl = PortPinPlan(mcuPin="80", pad="P80", signal="ANI_uC_IN_1", label="HW_APS1_Volt", kind="ai", role="channel", used=True,
+                     mode="ANI2", muxSignal="ANI2", direction="IN")
+    asks = kstack_agent_ops.adc_asks([tc4, rl, row("A6", "HW_Drl", "DO_uC_SEL_M4")], {"T9": "PortPin_ADC_In_uC_M4_1"})
+    assert [(a["signal"], a["name"], a["unit"], a["portPin"]) for a in asks] == [
+        ("HW_KL30_Volt", "", "", "PortPin_ADC_In_uC_M4_1"), ("HW_APS1_Volt", "AdcChannel_ADC0_ANI2", "ADC0", "")]
+    assert asks[0]["keys"][:2] == ["AN12", "ADC_In_uC_M4_1"]

@@ -276,7 +276,11 @@ def agent_ops(project_id: str, svc: WorkspaceService = Depends(get_service)):
     # so the page sets the others back to classic CAN
     sel = svc.selections.get(project_id)
     fd = [f"CAN{i}" for i, c in enumerate(sel.hardware.canChannels if sel else []) if c.canFd]
-    return {**out, "linNad": nad, "canFd": fd}
+    pins = kstack_agent_ops.port_pins(Path(ws.kstack) / "Config", svc.plan(project_id)) if "Port" in out["modules"] else []
+    dio = (kstack_agent_ops.dio_asks(svc.plan(project_id), {p["pad"]: p["name"] for p in pins})
+           if "Dio" in out["modules"] or "Port" in out["modules"] else [])
+    adc = kstack_agent_ops.adc_asks(svc.plan(project_id), {p["pad"]: p["name"] for p in pins}) if "Adc" in (ws.modules or []) else []
+    return {**out, "linNad": nad, "canFd": fd, "portPins": pins, "dioChannels": dio, "adcChannels": adc}
 
 
 class VerifyHardwareBody(BaseModel):

@@ -271,11 +271,15 @@ def autoconfig_notes(rows: list[dict], findings: list[dict], apps: int) -> list[
     """What the auto-configuration did, in a few lines for the project page."""
     if not rows and not apps:
         return []
+    pads = [r for r in rows if r.get("pad")]
+    io_pads = len(pads)
+    rows = [r for r in rows if not r.get("pad")]
     ok = [r for r in rows if r["status"] == "ok" and r["channel"]]
     io = [r for r in rows if r["iohwab"] and r["refs"] and r["status"] == "ok"]
     waiting = [r for r in rows if r["status"] == "pending"]
     out = [f"Auto-configuration: {len(ok)} of {len(rows)} hardware signals have their MCAL channel, "
-           f"{len(io)} an IoHwAb entry that references it."]
+           f"{len(io)} an IoHwAb entry that references it"
+           + (f"; {io_pads} more Dio channel(s) (select, feedback and other GPIO pads) got their IoHwAb entry too." if io_pads else ".")]
     if waiting:
         out.append(f"{len(waiting)} signal(s) wait: " + "; ".join(f"{r['signal']}: {r['note']}" for r in waiting[:4])
                    + (" …" if len(waiting) > 4 else ""))

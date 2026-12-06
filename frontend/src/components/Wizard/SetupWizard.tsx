@@ -41,6 +41,7 @@ import { HsisBoard } from "./HsisBoard";
 import { HwSignals } from "./HwSignalsTab";
 import { applyMerges, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
 import { PinMapping, type BusRow } from "./PinMapping";
+import { TestSpecView } from "./TestSpecView";
 import { boardChannels, deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
 import {
   PeripheralPicker, emptyPeripherals, peripheralsFromSetup, toPeripheralSetup, type PeripheralState,
@@ -114,22 +115,22 @@ interface Props {
   onKeep?: (draft: WizardDraft, projectId: string | null, name: string) => Promise<string | null>;
 }
 
-type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "review";
+type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
 // the board is matched against the finalized signals and counts, not the other way round.
 const EDIT_STEPS: StepId[] = ["domain", "ecu", "fns", "io", "board", "net", "pins", "review"];
 const STEP_LABEL: Record<StepId, string> = {
   name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "Inputs and outputs",
-  net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", review: "Review",
+  net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", tests: "Tests", review: "Review",
 };
 const STEP_VIEW: Record<StepId, StageView> = {
   // before the inputs and outputs, the views are about the functions; from them on, about the hardware
-  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", review: "3d",
+  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", tests: "3d", review: "3d",
 };
 // What the 3D model shows at each step: the closed unit, the board with the
 // cover lifted, or the connectors face-on for pin work.
 const STEP_SCENE: Record<StepId, Scene3D> = {
-  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", review: "closed",
+  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", tests: "closed", review: "closed",
 };
 
 /** A function of the ECU and where it came from: the requirement documents, the AI's
@@ -180,8 +181,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const steps: StepId[] = editing
     ? EDIT_STEPS
     : options
-      ? ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "review"]
-      : ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "review"];
+      ? ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "tests", "review"]
+      : ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tests", "review"];
 
   const [catalog, setCatalog] = useState<CatalogEcu[]>([]);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
@@ -551,7 +552,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
    *  engineer already chose one and came back: every board's fit is shown, no board's limits. */
   const boardOpen = pending || (stepId === "io" && !editing && choice === null && !confirmed);
   // the H/W Signals tab and the pin mapping need the whole width: the 3D view steps aside
-  const wide = showHw || (stepId === "pins" && !pending && !!variant);
+  const wide = showHw || (stepId === "pins" && !pending && !!variant) || stepId === "tests";
   // ---- the crystal on the board: the HSIS states it, or the engineer is asked ----
   const hsisCrystal = boardVariant?.crystal ?? null;
   const typedHz = Number(crystalMhz.replace(",", ".")) * 1e6;
@@ -1133,12 +1134,31 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
     tools: !!variant,
+    tests: !!variant && !!ecu,
     review: !!variant && !!ecu,
   };
   const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]);
   const next = () => { if (ready[stepId] && step < steps.length - 1) setStep(step + 1); };
 
   // ---- step bodies ----
+  // what the test specification is written from: the features as reviewed, the finalized H/W signals,
+  // the pin mapping (HSIS) and the network scan (message of a signal its description does not name)
+  const testBody = useMemo(() => ({
+    features: fnApps.map((a) => {
+      const doc = (scan?.applications ?? []).find((x) => x.name.trim().toLowerCase() === a.name.trim().toLowerCase());
+      return {
+        name: a.name, document: a.document || doc?.document || "", asil: doc?.asil ?? "", requirements: doc?.requirements ?? 0,
+        inputs: a.inputs.map((x) => ({ name: x.name, via: x.via, info: x.info ?? "" })),
+        outputs: a.outputs.map((x) => ({ name: x.name, via: x.via, info: x.info ?? "" })),
+        states: a.states ?? [], transitions: a.transitions ?? [],
+      };
+    }),
+    signals: docSignals.filter((x) => isHardware(x) && !notConsidered.includes(x.name)),
+    pins: toPinSetup(pins),
+    networks: (scan?.networks ?? []).map((d) => ({ document: d.document, bus: d.bus, signals: d.signals })),
+  }), [fnApps, scan, docSignals, notConsidered, pins]);
+  const testSource = useMemo(() => ({ kind: "draft" as const, body: testBody }), [testBody]);
+
   const body = () => {
     switch (stepId) {
       case "name":
@@ -1964,6 +1984,16 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           </>
         );
 
+      case "tests":
+        return (
+          <>
+            <h2 className="wiz__q">Test specification and test scripts</h2>
+            <p className="wiz__help">One specification per feature, written from its document, the network databases and the HSIS pin mapping.
+              Each test names its signals with their message or pin and values, its pass criteria and the requirement it covers.
+              The Python (pytest) and CAPL (CANoe) scripts are in their own tab.</p>
+            <TestSpecView source={testSource} projectName={name.trim()} />
+          </>
+        );
       case "review":
         return ecu && req && variant && (
           <>

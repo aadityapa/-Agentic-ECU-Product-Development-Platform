@@ -252,6 +252,7 @@ describe("SetupWizard", () => {
     await userEvent.selectOptions(platform, "aurix");
     expect(screen.getByText(/AURIX Development Studio was not found on this computer/)).toBeInTheDocument();
     await cont();
+    await cont(); // the Tests step
 
     expect(screen.getByText("D:\\ECU Projects\\Truck BCM")).toBeInTheDocument();
     expect(screen.getByText("AURIX Development Studio")).toBeInTheDocument();
@@ -293,11 +294,11 @@ describe("SetupWizard", () => {
     // after creating: back to the networks, a database taken out and one added; the update follows the wizard
     expect(result.keepFiles).toBeUndefined();                                    // a new project: nothing to take out
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    for (let i = 0; i < 4; i += 1) await userEvent.click(screen.getByRole("button", { name: "Back" })); // past the Tests step too
     expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove Comfort_CAN.kdbc" }));
     await userEvent.upload(within(screen.getByRole("group", { name: "CAN 1" })).getByLabelText("DBC or KDBC file for CAN 1"), new File(["BU_: BCM"], "Chassis_CAN.dbc"));
-    await cont(); await cont(); await cont();
+    await cont(); await cont(); await cont(); await cont(); // and the Tests step
     await userEvent.click(screen.getByRole("button", { name: "Update project" }));
     await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(2));
     const again = onFinish.mock.calls[1][0];
@@ -746,6 +747,7 @@ describe("SetupWizard", () => {
     await userEvent.click(within(section).getByRole("button", { name: "Do not consider Door switch" }));
     await userEvent.click(within(section).getByRole("button", { name: "Confirm Oil pressure" }));
     await cont(); await cont();
+    await cont(); // the Tests step
     expect(screen.getByLabelText("Signals not considered")).toHaveTextContent("Door switch");
     await userEvent.click(screen.getByRole("button", { name: /Create project/ }));
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
@@ -806,6 +808,7 @@ describe("SetupWizard", () => {
     expect(within(bus).getByRole("option", { name: /IP-1 \(not allowed by the HSIS\)/ })).toBeDisabled();
     await userEvent.click(within(section).getByRole("button", { name: "Confirm Oil pressure" }));
     await cont(); await cont();
+    await cont(); // the Tests step
     await userEvent.click(screen.getByRole("button", { name: /Create project/ }));
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     const hw = onFinish.mock.calls[0][0].hardware;

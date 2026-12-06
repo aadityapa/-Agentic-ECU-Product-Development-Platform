@@ -36,6 +36,7 @@ from app.api import (
     suggestions,
     chat,
     testing,
+    test_spec,
     toolchain,
     traceability,
     validation,
@@ -83,6 +84,7 @@ app.include_router(simulation.router)
 app.include_router(build.router)
 app.include_router(build_env.router)
 app.include_router(testing.router)
+app.include_router(test_spec.router)
 app.include_router(governance.router)
 app.include_router(traceability.router)
 app.include_router(audit.router)

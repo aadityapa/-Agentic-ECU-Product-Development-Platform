@@ -421,6 +421,120 @@ describe("K-Stack on this PC", () => {
     expect(canIf[0].note).toContain("Diag.kdbc: no message could be read");
   });
 
+  it("configures K-Stack's own Port pins: matches each assignment to its pad's pin, renames it, never adds a pin", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    const pinOps = (name: string) => [
+      { op: "insert", parent: "Port/PortConfigSet", type: "PortPin", name },
+      { op: "set", path: `Port/PortConfigSet/${name}`, name: "PortPinId", value: "3" },
+      { op: "set", path: `Port/PortConfigSet/${name}`, name: "PortPinDirection", value: "PORT_PIN_OUT" }];
+    plan = { modules: ["Port"], truncated: false, linNad: "", operations: [
+      { op: "insert", parent: "Port", type: "PortConfigSet", name: "PortConfigSet" },
+      ...pinOps("PortPin_DO_uC_SEL_M4"), ...pinOps("PortPin_DO_uC_7"), ...pinOps("PortPin_X")] };
+    (plan as { portPins?: object[] }).portPins = [
+      { name: "PortPin_DO_uC_SEL_M4", pad: "A6", keys: ["DO_uC_SEL_M4", "A6", "HW_Drl"] },
+      { name: "PortPin_DO_uC_7", pad: "P02.5", keys: ["DO_uC_7", "P02.5"] },
+      { name: "PortPin_X", pad: "Z9", keys: ["X1", "Z9"] }];
+    const C = "Port/PortConfigSet/PortContainer_P02";
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const batches: object[][] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.includes("/tree?path=Port&")) return json(node("Port", "module", [node("Port/PortConfigSet", "PortConfigSet", [node(C, "PortContainer", [
+        node(`${C}/PortPin_P02_5`, "PortPin"), node(`${C}/PortPin_P02_6`, "PortPin"), node(`${C}/PortPin_P02_7`, "PortPin")])])]));
+      if (c.url.includes("/container?path=")) {
+        const path = decodeURIComponent(c.url.split("path=")[1]);
+        return json({ parameters: [{ name: "PortPinDirection", value: "PORT_PIN_IN" }, ...(path.endsWith("P02_7") ? [{ name: "PortPinPackageBall", value: "A6" }] : [])] });
+      }
+      if (c.url.endsWith("/rename")) return json({ ok: true });
+      if (c.url.endsWith("/batch")) { batches.push(c.body.operations); return json({ results: c.body.operations.map((_: object, index: number) => ({ index, ok: true })) }); }
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(calls.filter((c) => c.url.endsWith("/rename")).map((c) => c.body)).toEqual([
+      { path: `${C}/PortPin_P02_7`, name: "PortPin_DO_uC_SEL_M4" },          // by the ball K-Stack's pin states
+      { path: `${C}/PortPin_P02_5`, name: "PortPin_DO_uC_7" }]);             // by the port pin in its name
+    expect(batches[0]).toEqual([
+      { op: "set", path: `${C}/PortPin_DO_uC_SEL_M4`, name: "PortPinDirection", value: "PORT_PIN_OUT" },
+      { op: "set", path: `${C}/PortPin_DO_uC_7`, name: "PortPinDirection", value: "PORT_PIN_OUT" }]);   // no inserts, no ids, nothing for X
+    const hw = run.steps.find((s) => s.name === "Pins and peripherals")!;
+    expect(hw.ok).toBe(false);
+    expect(hw.detail).toContain("2 assigned pin(s) configured on K-Stack's own pins (2 renamed to the assignment); 1 have no K-Stack pin for their pad");
+    expect(hw.detail).toContain("first: PortPin_X, pad Z9");
+  });
+
+  it("puts each Dio channel on the port of its pin: renames K-Stack's channel, else creates it there, the port first", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    plan = { modules: ["Port", "Dio"], truncated: false, linNad: "", operations: [
+      { op: "insert", parent: "Dio", type: "DioConfig", name: "DioConfig" },
+      { op: "insert", parent: "Dio/DioConfig", type: "DioPort", name: "DioPort_P02" },
+      { op: "set", path: "Port/PortConfigSet/PortPin_DO_uC_7", name: "PortPinDirection", value: "PORT_PIN_OUT" }] };
+    Object.assign(plan, {
+      portPins: [{ name: "PortPin_DO_uC_7", pad: "C2", keys: ["DO_uC_7", "C2"] }, { name: "PortPin_DO_uC_8", pad: "D1", keys: ["DO_uC_8", "D1"] },
+        { name: "PortPin_FB1", pad: "W9", keys: ["FB1", "W9"] }],
+      dioChannels: [{ name: "DioChannel_DO_uC_7", pad: "C2", portPin: "PortPin_DO_uC_7", port: null, keys: ["DO_uC_7", "C2"] },
+        { name: "DioChannel_DO_uC_8", pad: "D1", portPin: "PortPin_DO_uC_8", port: null, keys: ["DO_uC_8", "D1"] },
+        { name: "DioChannel_X", pad: "Z9", portPin: "", port: null, keys: ["X", "Z9"] }] });
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const P = "Port/PortConfigSet";
+    const batches: { operations: { op: string; parent?: string; name?: string; path?: string; value?: string }[] }[] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.includes("/tree?path=Port&")) return json(node("Port", "module", [node(P, "PortConfigSet", [node(`${P}/PortPin_P02_5`, "PortPin"), node(`${P}/PortPin_P33_1`, "PortPin")])]));
+      if (c.url.includes("/tree?path=Dio&")) return json(node("Dio", "module", [node("Dio/DioConfig", "DioConfig", [
+        node("Dio/DioConfig/DioPort_P02", "DioPort", [node("Dio/DioConfig/DioPort_P02/DioChannel_P02_5", "DioChannel")])])]));
+      if (c.url.includes("/container?path=")) {
+        const path = decodeURIComponent(c.url.split("path=")[1]);
+        const ball: Record<string, string> = { [`${P}/PortPin_P02_5`]: "C2", [`${P}/PortPin_P33_1`]: "D1" };
+        return json({ parameters: ball[path] ? [{ name: "PortPinBall", value: ball[path] }] : [] });
+      }
+      if (c.url.endsWith("/rename")) return json({ ok: true });
+      if (c.url.endsWith("/batch")) { batches.push(c.body); return json({ results: c.body.operations.map((_: object, index: number) => ({ index, ok: true })) }); }
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(calls.filter((c) => c.url.endsWith("/rename")).map((c) => c.body)).toEqual([
+      { path: `${P}/PortPin_P02_5`, name: "PortPin_DO_uC_7" }, { path: `${P}/PortPin_P33_1`, name: "PortPin_DO_uC_8" },
+      { path: "Dio/DioConfig/DioPort_P02/DioChannel_P02_5", name: "DioChannel_DO_uC_7" }]);          // K-Stack's channel of P02.5
+    // P33.1 has no Dio port in K-Stack: the port first, then the channel under it
+    expect(batches[0].operations).toEqual([
+      { op: "insert", parent: "Dio/DioConfig", type: "DioPort", name: "DioPort_P33" },
+      { op: "set", path: "Dio/DioConfig/DioPort_P33", name: "DioPortId", value: "33" },
+      { op: "insert", parent: "Dio/DioConfig/DioPort_P33", type: "DioChannel", name: "DioChannel_DO_uC_8" }]);
+    // AI Studio's own Dio ports are not sent as well
+    expect(batches[1].operations.some((o) => (o.parent ?? o.path ?? "").startsWith("Dio"))).toBe(false);
+    const hw = run.steps.find((s) => s.name === "Pins and peripherals")!;
+    expect(hw.detail).toContain("Dio: 1 of K-Stack's channels renamed to the assignment, 1 created on the port of their pin (1 Dio port(s) added first); 1 not placed");
+  });
+
+  it("gives every analog signal an Adc channel: K-Stack's own for its input, else a new one under its ADC unit", async () => {
+    window.localStorage.setItem("kstack.agent.token", "tok-1");
+    plan = { modules: [], truncated: false, linNad: "", operations: [] };
+    Object.assign(plan, { adcChannels: [
+      { signal: "HW_KL30_Volt", pad: "T9", mux: "AN12", portPin: "", name: "", unit: "", keys: ["AN12", "T9"] },
+      { signal: "HW_APS1_Volt", pad: "T10", mux: "AN6", portPin: "", name: "", unit: "", keys: ["AN6", "T10"] }] });
+    const node = (path: string, type: string, children: object[] = []) => ({ path, shortName: path.split("/").pop(), type, children });
+    const U = "Adc/AdcConfigSet/AdcHwUnit_TMADC0";
+    const batches: { operations: object[] }[] = [];
+    fakeFetch((c) => {
+      if (c.url === "/api/projects") return json({ project: { id: "k9", name: "VCU", part: "TC4D7", modules: [], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201);
+      if (c.url.includes("/tree?path=Adc&")) return json(node("Adc", "module", [node("Adc/AdcConfigSet", "AdcConfigSet", [node(U, "AdcHwUnit", [node(`${U}/AdcChannel_TMADC0_CH2`, "AdcChannel")])])]));
+      if (c.url.includes("/container?path=")) return json({ parameters: c.url.includes("CH2") ? [{ name: "AdcChannelInput", value: "AN12" }] : [] });
+      if (c.url.endsWith("/batch")) { batches.push(c.body); return json({ results: [{ index: 0, ok: true }] }); }
+      if (c.url.includes("/tree")) return json([]);
+      if (c.url.endsWith("/validate")) return json({ errors: 0, warnings: 0, infos: 0, findings: [] });
+      return json({ log: [], success: true, output: "", modules: [] });
+    });
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(batches[0].operations).toEqual([{ op: "insert", parent: U, type: "AdcChannel", name: "AdcChannel_TMADC0_AN6" }]);
+    expect(calls.some((c) => c.url.endsWith("/rename"))).toBe(false);                 // K-Stack's own channel keeps its name
+    expect(run.steps.find((s) => s.name === "Pins and peripherals")!.detail)
+      .toContain("Adc: 1 analog input(s) on K-Stack's own channels, 1 channel(s) added (HW_APS1_Volt -> AdcChannel_TMADC0_AN6;");
+  });
+
   it("sends the pins and peripheral settings, and completes what K-Stack's import leaves open", async () => {
     window.localStorage.setItem("kstack.agent.token", "tok-1");
     plan = { modules: ["Port"], truncated: false, linNad: "1", operations: [

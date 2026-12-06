@@ -302,14 +302,23 @@ def check(sel: EcuSelection, plan: list[PortPinPlan], snap: dict[str, list[Conta
                 continue
             res.checked += 1
             if not _find(chans, ("DioChannel",), [s.name] + [k for p in pads for k in (p.pad, p.mcuPin, p.signal)]):
-                port_c = next((c for c in dio if c.type == "DioPort"), None)
-                fix = ({"op": "insert", "parent": port_c.path, "type": "DioChannel", "name": f"DioChannel_{re.sub(r'[^A-Za-z0-9_]', '_', s.name)}"}
-                       if port_c and len({c.path for c in dio if c.type == 'DioPort'}) == 1 else None)
-                if not fix and not any(pad_port(p.pad, p.mcuPin) for p in pads):
-                    # the pad is known only by its package ball: which Dio port it is on is not known yet
+                # a channel goes under the Dio port of its own pad, never into whichever port there is
+                known = [pp for p in pads if (pp := pad_port(p.pad, p.mcuPin))]
+                fix = None
+                if len(pads) == 1 and known:
+                    no, _, label = known[0]
+                    port_c = next((c for c in dio if c.type == "DioPort" and ((c.params or {}).get("DioPortId") == str(no)
+                                                                               or _norm(c.name).endswith(_norm(label)))), None)
+                    if port_c:
+                        fix = {"op": "insert", "parent": port_c.path, "type": "DioChannel",
+                               "name": f"DioChannel_{re.sub(r'[^A-Za-z0-9_]', '_', pads[0].signal or s.name)}"}
+                if not fix and not known:
+                    # the pad is known only by its package ball: the push places the channel on the port of
+                    # K-Stack's pin for that pad; what is still missing here could not be placed
                     res.add("warning", "Dio", s.name, "DioChannel", f"a channel on {', '.join(p.pad for p in pads)}", "none",
-                            f"{s.name} needs a Dio channel, but its pad{'s are' if len(pads) > 1 else ' is'} known only by the package ball, "
-                            "so the Dio port is not known. The channel is added when the package pin table (ball -> Pxx.y) is in.")
+                            f"{s.name} needs a Dio channel on the port of its pad{'s' if len(pads) > 1 else ''}, but "
+                            f"{'they are' if len(pads) > 1 else 'it is'} known only by the package ball and no K-Stack pin could be matched to "
+                            f"{'them' if len(pads) > 1 else 'it'}, so the port is not known. Not added to an arbitrary port.")
                     continue
                 res.add("error", "Dio", s.name, "DioChannel", f"a channel on {', '.join(p.pad for p in pads)}", "none",
                         f"{s.name} is a digital {'input' if s.kind == 'di' else 'output'} ({_why(s)}): the software reads or drives it through a Dio channel."
@@ -373,11 +382,12 @@ def check(sel: EcuSelection, plan: list[PortPinPlan], snap: dict[str, list[Conta
     elif iohwab or "IoHwAb" in snap:
         kinds = {"di": "IoHwAbDigitalInput", "ai": "IoHwAbAnalogInput", "hsOut": "IoHwAbDigitalOutput",
                  "lsOut": "IoHwAbDigitalOutput", "pwmOut": "IoHwAbPwmOutput", "wss": "IoHwAbFrequencyInput"}
-        for s, _ in signals:
+        for s, pads in signals:
             t = kinds.get(s.kind)
             if not t:
                 continue
-            c = _find(iohwab, (t,), [s.name])
+            # K-Stack names an entry after its Dio channel, i.e. the board signal of the pad (DI_uC_IP1)
+            c = _find(iohwab, (t,), [s.name] + [p.signal for p in pads])
             res.checked += 1
             if not c:
                 res.add("error", "IoHwAb", s.name, t, f"an {t} named {s.name}", "none",

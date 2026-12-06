@@ -88,7 +88,8 @@ def test_every_module_against_the_requirement():
     assert f[("error", "Port", "HW_Horn (pad PIN46)", "PortPinLevelValue")]["fix"]["value"] == "PORT_PIN_LEVEL_LOW"
     assert not any(k[2] == "HW_HiBeam (pad PIN83)" for k in keys)               # its diagnostic feedback is rightly an analog input
     # Dio: the brake switch has no channel; there is one Dio port, so the channel can be added there
-    assert f[("error", "Dio", "HW_BrkSwF", "DioChannel")]["fix"] == {"op": "insert", "parent": "Dio/DioConfig/DioPort_0", "type": "DioChannel", "name": "DioChannel_HW_BrkSwF"}
+    # its pad is known only by its pin number: no channel is put into whichever Dio port there is
+    assert "fix" not in f[("warning", "Dio", "HW_BrkSwF", "DioChannel")]
     # Adc: 12 bit asked, 10 set
     assert f[("error", "Adc", "AdcHwUnit_ADC0", "AdcResolution")]["fix"]["value"] == "ADC_RESOLUTION_12BIT"
     assert f[("error", "Adc", "HW_APS1_Volt", "AdcChannelResolution")]["fix"]["value"] == "12"

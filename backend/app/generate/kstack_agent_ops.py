@@ -17,6 +17,7 @@ The communication and diagnostic modules are left out: K-Stack builds them from 
 """
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -71,6 +72,76 @@ def _walk(c, parent: str, depth: int, module: str, ops: list[dict], skipped: lis
         _walk(s, path, depth + 1, module, mine, skipped)
     if mine:                     # an empty container is left to K-Stack
         ops += before + [{"op": "insert", "parent": parent, "type": kind, "name": name}] + mine
+
+
+def port_pins(cfg_dir: Path, plan: list | None = None) -> list[dict]:
+    """The Port pins AI Studio assigned, with what identifies each one's pad: the page finds K-Stack's own
+    pin for that pad (K-Stack creates every pin of the MCU when the device is chosen, and a port takes no
+    more pins than it has), renames it to the assignment and configures it, instead of adding a pin.
+    [{"name": "PortPin_DO_uC_SEL_M4", "pad": "A6", "keys": ["DO_uC_SEL_M4", "A6", …]}]"""
+    f = cfg_dir / "Port.xml"
+    if not f.is_file():
+        return []
+    try:
+        root = ET.fromstring(f.read_text(encoding="utf-8-sig"))
+    except (ET.ParseError, OSError):
+        return []
+    by_pad = {r.pad: r for r in plan or []}
+    out = []
+    for c in root.iter("ContainerDto"):
+        name = _text(c, "ShortName")
+        if not name.startswith("PortPin_"):
+            continue
+        pad = _text(c, "Badge")
+        r = by_pad.get(pad)
+        keys = [name[len("PortPin_"):], pad]
+        if r is not None:
+            keys += [r.mcuPin, r.signal]
+            if r.used and r.label:
+                keys.append(r.label)
+        out.append({"name": name, "pad": pad, "keys": list(dict.fromkeys(k for k in keys if k))})
+    return out
+
+
+def dio_asks(plan: list, port_pin_of: dict[str, str]) -> list[dict]:
+    """The Dio channel each GPIO pad needs, with the Port pin of its pad: the page renames K-Stack's channel
+    for that pin, or creates it under the Dio port of that pin (the port first when K-Stack has none).
+    [{"name": "DioChannel_DO_uC_7", "pad": "P02.5", "portPin": "PortPin_DO_uC_7", "port": [2, 5, "P02"] | None, "keys": […]}]"""
+    from app.generate.kstack_port import dio_channels, pad_port
+
+    rows = {r.pad: r for r in plan or []}
+    out = []
+    for c in dio_channels(plan or []):
+        r = rows.get(c["pad"])
+        pp = pad_port(c["pad"], r.mcuPin if r else "")
+        keys = [c["name"], c["pad"], c["signal"]] + ([r.mcuPin] if r else [])
+        out.append({"name": f"DioChannel_{c['name']}", "pad": c["pad"], "portPin": port_pin_of.get(c["pad"], ""),
+                    "port": list(pp) if pp else None, "keys": list(dict.fromkeys(k for k in keys if k))})
+    return out
+
+
+def adc_asks(plan: list, port_pin_of: dict[str, str]) -> list[dict]:
+    """The Adc channel each analog hardware signal needs, from the pad it is mapped to on the connector.
+    "name" is K-Stack's device name of the channel when it is known (AdcChannel_ADC0_ANI2, the name the
+    IoHwAb entries point at), else "" (TC4x: the page finds K-Stack's channel for the pad, or names a new one
+    after the pad's analog input). [{"signal", "pad", "mux", "portPin", "name", "unit", "keys"}]"""
+    try:
+        from app.generate.kstack_autoconfig import adc_channel
+    except ImportError:                                     # pragma: no cover - older tree
+        def adc_channel(_r):
+            return None
+    out = []
+    for r in plan or []:
+        if not (r.used and r.role == "channel" and r.label and r.kind == "ai"):
+            continue
+        hit = adc_channel(r)
+        mux = (r.muxSignal or r.mode or "").strip()
+        unit = re.search(r"(TMADC\d+|EVADC_?G\d+|VADC_?G\d+|DSADC\d+|ADC\d+)", mux.upper())
+        keys = [mux, r.signal, r.pad, r.mcuPin, r.label] + ([hit[1], hit[1].replace("AdcChannel_", "")] if hit else [])
+        out.append({"signal": r.label, "pad": r.pad, "mux": mux, "portPin": port_pin_of.get(r.pad, ""),
+                    "name": hit[1] if hit else "", "unit": f"ADC{hit[0]}" if hit else (unit.group(1) if unit else ""),
+                    "keys": list(dict.fromkeys(k for k in keys if k))})
+    return out
 
 
 def ops_from_config(cfg_dir: Path, modules: list[str] | None = None) -> dict:

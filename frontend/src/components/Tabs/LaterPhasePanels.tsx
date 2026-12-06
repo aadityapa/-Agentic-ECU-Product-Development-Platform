@@ -3,6 +3,7 @@ import type { Project } from "../../types/project";
 import { phaseClient } from "../../api/phaseClient";
 import { useProject } from "../../state/projectStore";
 import { Gauge } from "../Gauge";
+import { TestSpecView } from "../Wizard/TestSpecView";
 
 // Compact panels for the later-phase tabs (Code, Build, Simulation, Testing,
 // Safety, Security, Traceability, Reports). Each fetches its state and offers a
@@ -170,6 +171,9 @@ export function TestingPanel({ project }: { project: Project }) {
           </li>
         ))}
       </ul>
+      <h3 className="lp__title" style={{ marginTop: 24 }}>Test specification and automation scripts</h3>
+      <p className="lp__sub">One specification per feature, from its requirements, the network databases and the HSIS pin mapping, with Python and CAPL scripts.</p>
+      <TestSpecView source={{ kind: "project", projectId: project.id }} projectName={project.name} />
     </div>
   );
 }
