@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KStackAgent, buildInKStack, keepToSwcSchema, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
+import { KStackAgent, buildInKStack, keepToSwcSchema, networkSignalOps, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
 import type { ProjectWorkspace } from "../../api/workspaceClient";
 import { KStackAgentPanel } from "../Wizard/KStackAgentPanel";
 
@@ -614,6 +614,35 @@ describe("K-Stack on this PC", () => {
     expect(swcStep.detail).toContain("2 IoHwAb port(s) made by K-Stack and connected to svc:IoHwAb.");
     expect(swcStep.detail).toContain("1 per-instance memory(ies) added.");
     expect(swcStep.detail).not.toContain("Still open");
+  });
+
+  it("maps network ports to their signal by the end of its name, lists a received signal several SWCs read, and what is not a Com signal", () => {
+    const port = (Name: string, Signal = Name) => ({ Name, Direction: 1, InterfaceName: "", Via: "can", Signal });
+    const plan = { interfaces: [], findings: [], components: [
+      { Name: "Pwr_SWC", Runnables: [], Requires: [port("SKM_KnobPos"), port("BMS_State"), port("TCU_NM_StayAwake"), port("Diag_FuncReq_Data"), port("HW_KL30_Volt")],
+        Provides: [port("VCU_VehSpd"), port("VCU_HVReq")] },
+      { Name: "Lgt_SWC", Runnables: [], Requires: [port("SKM_KnobPos"), port("BMS_Fault")], Provides: [port("VCU_HVReq")] },
+    ] };
+    const sigs = [
+      { name: "Sig_CAN0_SKM_Sts_SKM_KnobPos", direction: "Rx", comSignal: "Com/ComSignal/ComSignal_CAN0_SKM_Sts_SKM_KnobPos_0x420", mappedPort: "" },
+      { name: "Sig_CAN2_BMS_Sts1_BMS_State", direction: "Rx", mappedPort: "" },
+      { name: "Sig_CAN2_BMS_Sts1_BMS_Fault", direction: "Rx", mappedPort: "Other_SWC.Flt" },
+      { name: "Sig_CAN2_VCU_VehSts_VCU_VehSpd", direction: "Tx", mappedPort: "" },
+      { name: "Sig_CAN2_VCU_VehSts_VCU_VehSpdValid", direction: "Tx", mappedPort: "" },     // contains VehSpd: not taken, the exact end wins
+      { name: "Sig_CAN2_VCU_BmsCmd_VCU_HVReq", direction: "Tx", mappedPort: "" },
+    ];
+    const today = networkSignalOps(plan as never, sigs);
+    expect(today.ops).toEqual([{ op: "signal.map", name: "Sig_CAN2_BMS_Sts1_BMS_State", port: "Pwr_SWC.BMS_State" },
+      { op: "signal.map", name: "Sig_CAN2_VCU_VehSts_VCU_VehSpd", port: "Pwr_SWC.VCU_VehSpd" }]);
+    expect(today.shared).toEqual(["Sig_CAN0_SKM_Sts_SKM_KnobPos is read by 2 SWCs (Pwr_SWC.SKM_KnobPos, Lgt_SWC.SKM_KnobPos) and K-Stack maps a received signal to one port"]);
+    expect(today.ambiguous).toContain("Sig_CAN2_VCU_BmsCmd_VCU_HVReq is written by 2 SWCs (Pwr_SWC.VCU_HVReq, Lgt_SWC.VCU_HVReq): one must provide it");
+    expect(today.ambiguous).toContain("Sig_CAN2_BMS_Sts1_BMS_Fault is mapped to Other_SWC.Flt in K-Stack, not to Lgt_SWC.BMS_Fault: left as it is");
+    expect(today.offBus).toEqual(["1 port(s) of network management (CanNm / ComM)", "1 port(s) of diagnostic frames (CanTp / Dcm)", "1 port(s) of hardwired signals (IoHwAb)"]);
+    expect(today.missing).toEqual([]);
+    // a K-Stack whose signal.map takes several ports: the shared signal goes to every reader
+    const fan = networkSignalOps(plan as never, sigs, { operations: [{ op: "signal.map", fields: [{ name: "name" }, { name: "port" }, { name: "ports" }] }] });
+    expect(fan.ops).toContainEqual({ op: "signal.map", name: "Sig_CAN0_SKM_Sts_SKM_KnobPos", port: "Pwr_SWC.SKM_KnobPos", ports: "Pwr_SWC.SKM_KnobPos, Lgt_SWC.SKM_KnobPos" });
+    expect(fan.shared).toEqual([]);
   });
 
   it("keeps SWC edits to K-Stack's rules: unknown operations and fields, and missing or disallowed required values", () => {

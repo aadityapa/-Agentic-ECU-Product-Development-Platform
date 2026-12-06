@@ -703,6 +703,61 @@ export interface SwcKnowledge {
 /** What K-Stack's agent can do for the SWCs (features in GET /api/hello). */
 export interface SwcAbilities { knowledge?: boolean; iohwabPorts?: boolean; signals?: boolean; pims?: boolean }
 
+type NetSignal = NonNullable<SwcKnowledge["networkSignals"]>[number];
+/** The planned network ports (CAN / LIN / other bus), each with the side it is on. */
+const netPorts = (plan: SwcPlan) => plan.components.flatMap((c) => [...c.Requires.map((p) => ({ c, p, rx: true })), ...c.Provides.map((p) => ({ c, p, rx: false }))])
+  .filter(({ p }) => p.Via && !p.InterfaceName);
+/** What a port that has no Com signal is instead: network management, a diagnostic frame or a hardwired signal. */
+function offBusKind(name: string): string | null {
+  if (/(^|_)NM[A-Z]{0,2}_/.test(name)) return "network management (CanNm / ComM)";
+  if (/^Diag_/i.test(name)) return "diagnostic frames (CanTp / Dcm)";
+  if (/^HW_/i.test(name)) return "hardwired signals (IoHwAb)";
+  return null;
+}
+
+/**
+ * The signal.map operations (K-Stack 0209) for the planned network ports: each port to the network signal of its
+ * direction whose name ends in the port's signal (Sig_CAN0_SKM_Sts_SKM_KnobPos for SKM_KnobPos), else the one that
+ * contains it. A sent signal maps to its one writer's provide port. A received signal maps to its reader's require
+ * port; K-Stack maps a received signal to one port only, so a signal several SWCs read is mapped to all of them when
+ * K-Stack's signal.map takes `ports` (a list), and is listed otherwise. Nothing mapped elsewhere is moved.
+ */
+export function networkSignalOps(plan: SwcPlan, signals: NetSignal[], schema: SwcSchema | null = null):
+  { ops: Record<string, unknown>[]; shared: string[]; ambiguous: string[]; missing: string[]; offBus: string[] } {
+  const fanOut = (schema?.operations ?? []).some((o) => o.op === "signal.map" && o.fields.some((f) => f.name === "ports"));
+  const bare = (x: NetSignal) => plain((x.comSignal ?? "").split("/").pop()!.replace(/_0x[0-9a-f]+$/i, ""));
+  const by = new Map<string, { sig: NetSignal; at: string[] }>();
+  const ambiguous: string[] = [], missing: string[] = [];
+  const off = new Map<string, number>();
+  for (const { c, p, rx } of netPorts(plan)) {
+    const at = `${c.Name}.${p.Name}`;
+    const want = plain(p.Signal ?? p.Name);
+    const side = signals.filter((x) => /^rx/i.test(x.direction) === rx);
+    const exact = side.filter((x) => plain(x.name).endsWith(want) || bare(x).endsWith(want));
+    const fit = exact.length ? exact : side.filter((x) => plain(x.name).includes(want));
+    if (fit.length !== 1) {
+      const kind = fit.length ? null : offBusKind(p.Signal ?? p.Name);
+      if (kind) off.set(kind, (off.get(kind) ?? 0) + 1);
+      else if (fit.length) ambiguous.push(`${at}: ${fit.length} ${rx ? "received" : "sent"} signals fit (${fit.slice(0, 3).map((x) => x.name).join(", ")}), map one in K-Stack`);
+      else missing.push(`${at}: no ${rx ? "received" : "sent"} network signal named like ${p.Signal ?? p.Name}`);
+      continue;
+    }
+    const e = by.get(fit[0].name) ?? { sig: fit[0], at: [] };
+    e.at.push(at);
+    by.set(fit[0].name, e);
+  }
+  const ops: Record<string, unknown>[] = [], shared: string[] = [];
+  for (const [name, { sig, at }] of by) {
+    const rx = /^rx/i.test(sig.direction);
+    if (sig.mappedPort && !at.includes(sig.mappedPort)) { ambiguous.push(`${name} is mapped to ${sig.mappedPort} in K-Stack, not to ${at.join(", ")}: left as it is`); continue; }
+    if (at.length === 1) { if (sig.mappedPort !== at[0]) ops.push({ op: "signal.map", name, port: at[0] }); continue; }
+    if (!rx) { ambiguous.push(`${name} is written by ${at.length} SWCs (${at.join(", ")}): one must provide it`); continue; }
+    if (fanOut) ops.push({ op: "signal.map", name, port: at[0], ports: at.join(", ") });
+    else shared.push(`${name} is read by ${at.length} SWCs (${at.slice(0, 3).join(", ")}${at.length > 3 ? " …" : ""}) and K-Stack maps a received signal to one port`);
+  }
+  return { ops, shared, ambiguous, missing, offBus: [...off].map(([k, n]) => `${n} port(s) of ${k}`) };
+}
+
 /**
  * The SWC operations kept to K-Stack's SWC rules: an operation K-Stack does not know, or one whose required field is
  * missing or not one of its allowed values, is left out; a field it does not take, or an optional value that is not
@@ -880,7 +935,7 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
   // K-Stack 0207: every require port of ours still open is connected to the one provide port K-Stack lists for it;
   // then the RTE buckets and OS tasks of our runnables are checked
   const ours = new Set(plan.components.map((c) => c.Name));
-  const rteMiss: string[] = [], rteUsed: string[] = [], open: string[] = [], unmapped: string[] = [];
+  const rteMiss: string[] = [], rteUsed: string[] = [], open: string[] = [], unmapped: string[] = [], offBus: string[] = [];
   let after: SwcKnowledge | null = null;
   if (know) {
     say("Connecting the ports K-Stack still lists as open, from its candidates.", 0.6);
@@ -897,20 +952,13 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
       else open.push(u.provide.length ? `${u.require}: ${u.provide.length} possible sources (${u.provide.slice(0, 3).join(", ")}${u.provide.length > 3 ? " …" : ""}), pick one in K-Stack`
         : `${u.require}: nothing in K-Stack provides ${u.interface}`);
     }
-    // K-Stack 0209: each network port of ours mapped to the one network signal (from the DBC / LDF) named like it,
-    // Rx to a require port, Tx to a provide port
-    if (opts.signals) for (const c of plan.components) for (const [p, rx] of [...c.Requires.map((x) => [x, true] as const), ...c.Provides.map((x) => [x, false] as const)]) {
-      if (!p.Via || p.InterfaceName) continue;
-      const at = `${c.Name}.${p.Name}`;
-      const sigs = after?.networkSignals ?? [];
-      if (sigs.some((x) => x.mappedPort === at)) continue;
-      const want = plain(p.Signal ?? p.Name);
-      const fit = sigs.filter((x) => !x.mappedPort && /^rx/i.test(x.direction) === rx
-        && (plain(x.name).endsWith(want) || plain(x.comSignal ?? "").endsWith(want) || plain(x.name).includes(want)));
-      if (fit.length === 1) second.push({ op: "signal.map", name: fit[0].name, port: at });
-      else unmapped.push(fit.length ? `${at}: ${fit.length} network signals fit (${fit.slice(0, 3).map((x) => x.name).join(", ")}), map one in K-Stack`
-        : `${at}: no ${rx ? "received" : "sent"} network signal named like ${p.Signal ?? p.Name}`);
-    }
+    // K-Stack 0209: each network port of ours mapped to the network signal (from the DBC / LDF) it carries
+    if (opts.signals) {
+      const net = networkSignalOps(plan, after?.networkSignals ?? [], schema);
+      second.push(...net.ops);
+      unmapped.push(...net.shared, ...net.ambiguous, ...net.missing);
+      offBus.push(...net.offBus);
+    } else if (netPorts(plan).length) unmapped.push(`${netPorts(plan).length} network port(s) are not mapped: this K-Stack's agent has no signal mapping (K-Stack 0209, feature swc-signals)`);
     const secondKept = schema ? keepToSwcSchema(second, schema, types) : { operations: second, dropped: [] };
     leftOut.push(...secondKept.dropped);
     sentLater.push(...secondKept.operations);
@@ -942,6 +990,7 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
   const added = ops.filter((o) => o.op === "component.add").length;
   const errors = plan.findings.filter((f) => f.level === "error");
   const buckets = (after?.rteBuckets ?? []).filter((b) => rteUsed.includes(b.mainFunction));
+  const stale = view.components.filter((c) => !c.generated && !ours.has(c.name)).map((c) => c.name);
   const sent = [...ops, ...sentLater];
   const count = (op: string) => sent.filter((o) => o.op === op).length - refusedOps.filter((o) => o === op).length;
   const mapped = count("signal.map"), iohwabPorts = count("iohwab.port"), pims = count("pim.add");
@@ -955,7 +1004,9 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
     + (notes.length ? ` Not connected: ${notes.slice(0, 4).join("; ")}${notes.length > 4 ? " …" : ""}.` : "")
     + (open.length ? ` Still open: ${open.slice(0, 4).join("; ")}${open.length > 4 ? " …" : ""}.` : "")
     + (mapped ? ` ${mapped} network signal(s) mapped to their ports.` : "")
-    + (unmapped.length ? ` Not mapped: ${unmapped.slice(0, 4).join("; ")}${unmapped.length > 4 ? " …" : ""}.` : "")
+    + (unmapped.length ? ` Not mapped (${unmapped.length}): ${unmapped.slice(0, 4).join("; ")}${unmapped.length > 4 ? " …" : ""}.` : "")
+    + (offBus.length ? ` Not Com signals, left to their BSW module: ${offBus.join("; ")}.` : "")
+    + (stale.length ? ` K-Stack also has ${stale.length} SWC(s) that are no longer features (from an earlier run, never deleted by the studio): ${stale.slice(0, 5).join(", ")}${stale.length > 5 ? " …" : ""}.` : "")
     + (iohwabPorts ? ` ${iohwabPorts} IoHwAb port(s) made by K-Stack and connected to svc:IoHwAb.` : "")
     + (pims ? ` ${pims} per-instance memory(ies) added.` : "")
     + (leftOut.length ? ` Kept to K-Stack's SWC rules, left out: ${leftOut.slice(0, 4).join("; ")}${leftOut.length > 4 ? " …" : ""}.` : "")
