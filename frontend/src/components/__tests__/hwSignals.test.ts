@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RequirementSignal } from "../../api/ecuSelectClient";
-import { applyMerges, countsOf, groupsOf, looksSame, nameTokens, suggestDuplicates } from "../Wizard/hwSignals";
+import { applyMerges, countsOf, groupsOf, looksSame, nameTokens, pendingGroups, redundantPairs, suggestDuplicates } from "../Wizard/hwSignals";
 
 const sig = (id: string, name: string, kind: string, source = "table", extra: Partial<RequirementSignal> = {}): RequirementSignal => ({
   id, name, kind, device: "", option: "", details: "", pin: "", mcuPin: "", direction: "", document: `${source}.xlsx`, quote: "", source, ...extra,
@@ -38,5 +38,12 @@ describe("finalizing the hardware signals", () => {
     const list = [sig("a", "A", "di"), sig("b", "B", "di"), sig("c", "C", "ai"), sig("d", "D", "hsOut")];
     expect(countsOf(list, { di: 1, ai: 1, hsOut: 4 }).map((c) => [c.kind, c.n, c.cap, c.over])).toEqual([["di", 2, 1, 1], ["ai", 1, 1, 0], ["hsOut", 1, 4, 0]]);
     expect(countsOf(list, null).every((c) => c.over === 0)).toBe(true);
+  });
+
+  it("tells a numbered redundant pair from a duplicate, and keeps marked groups until merged", () => {
+    const list = [sig("a", "HW_APS1_Volt", "ai"), sig("b", "HW_APS2_Volt", "ai"), sig("c", "HW_TurnL", "hsOut"), sig("d", "HW_SensSup1_Volt", "ai")];
+    expect(redundantPairs(list)).toEqual({ a: ["b"], b: ["a"] });
+    expect(pendingGroups(list, [], { a: ["b"] })).toEqual([["a", "b"]]);
+    expect(pendingGroups(list, [{ keep: "a", name: "APS", members: ["a", "b"] }], { a: ["b"] })).toEqual([]);
   });
 });

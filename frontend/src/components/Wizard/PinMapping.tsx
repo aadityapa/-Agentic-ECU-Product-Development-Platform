@@ -61,6 +61,13 @@ export function PinMapping({ variant, proposals, buses, pins, typed = {}, onChoo
   const noPin = proposals.filter((p) => !p.channel && !p.skipped);
   const busNoPin = buses.filter((b) => !b.channel);
   const skip = (id: string) => onChoose(id, { channel: null, confirmed: true, skipped: true });
+  const skipped = proposals.filter((p) => p.skipped).length;
+  const placed = proposals.filter((p) => p.channel && !p.skipped).length + buses.filter((b) => b.channel).length;
+  const freePins = chans.filter((c) => COUNT_KINDS.includes(c.kind) && !owner.has(c.id)
+    && !pins.some((x) => `${x.nativeKind}:${x.group}` === c.id && x.used)).length;
+  // pins the documents name on a connector this board does not have: said once, not on every row
+  const foreign = proposals.filter((p) => p.foreignPin && !p.skipped);
+  const foreignConns = [...new Set(foreign.map((p) => (p.foreignPin ?? "").split(/[.:-]/)[0].toUpperCase()).filter(Boolean))];
 
   const clickPin = (p: AssignedPin) => {
     const where = `${p.connector}.${p.pin} (${p.boardSignal || "not connected"})`;
@@ -119,6 +126,13 @@ export function PinMapping({ variant, proposals, buses, pins, typed = {}, onChoo
 
   return (
     <div className="pmap">
+      <p className="pmap__sum" role="status" aria-label="Pin mapping summary">
+        <span><strong>{placed}</strong> of {proposals.length + buses.length} placed</span>
+        <span className={noPin.length + busNoPin.length ? "is-bad" : ""}><strong>{noPin.length + busNoPin.length}</strong> not placed</span>
+        {skipped > 0 && <span><strong>{skipped}</strong> not considered</span>}
+        <span><strong>{proposals.filter((p) => p.confirmed).length}</strong> of {proposals.length} decided</span>
+        <span><strong>{freePins}</strong> signal pins left free</span>
+      </p>
       <section className="pmap__list sigs" aria-label="Signals from your documents">
         <div className="wiz__section-head">
           <h3 className="wiz__h3">Signal to pin</h3>
@@ -134,6 +148,13 @@ export function PinMapping({ variant, proposals, buses, pins, typed = {}, onChoo
           Rename a signal in its row. Pick its pin in the list, or select the row and click a pin on the connector: only the pins its HSIS
           function allows are offered. {proposals.length ? `${proposals.filter((p) => p.confirmed).length} of ${proposals.length} decided.` : ""}
         </p>
+        {foreign.length > 0 && (
+          <p className="pmap__foreign" role="note">
+            Your documents name {foreign.length === 1 ? "a pin" : `${foreign.length} pins`} of connector{foreignConns.length === 1 ? "" : "s"}{" "}
+            {foreignConns.join(", ")} ({foreign.slice(0, 3).map((p) => p.foreignPin).join(", ")}{foreign.length > 3 ? ", …" : ""}), which {variant.name} does not have:
+            probably another harness. Those signals were placed by their function instead; check them before you confirm.
+          </p>
+        )}
         {(noPin.length > 0 || busNoPin.length > 0) && (
           <p className="wiz__fit wiz__fit--partial" role="alert">
             {noPin.length + busNoPin.length} {noPin.length + busNoPin.length === 1 ? "signal has" : "signals have"} no pin on {variant.name}:{" "}
@@ -222,6 +243,23 @@ export function PinMapping({ variant, proposals, buses, pins, typed = {}, onChoo
             </tbody>
           </table>
         </div>
+        <section className={`pmap__missing ${noPin.length + busNoPin.length ? "" : "is-none"}`} aria-label="Not placed">
+          <h4>Not placed: {noPin.length + busNoPin.length}</h4>
+          {noPin.length + busNoPin.length === 0 ? <p>Every signal has a pin.</p> : (
+            <ul>
+              {noPin.map((p) => (
+                <li key={p.signal.id}>
+                  <button type="button" className="pmap__goto" onClick={() => setSel(p.signal.id)}>{p.signal.name}</button>: {p.reason}{p.warning ? `. ${p.warning}` : ""}
+                </li>
+              ))}
+              {busNoPin.map((b) => (
+                <li key={b.key}>
+                  <button type="button" className="pmap__goto" onClick={() => setSel(b.key)}>{b.name}</button>: no {KIND[b.kind].label} transceiver left on {variant.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </section>
 
       <aside className="pmap__conn" aria-label="Connectors">
@@ -247,7 +285,7 @@ export function PinMapping({ variant, proposals, buses, pins, typed = {}, onChoo
                     <button key={p.pin} type="button" className={`pmap__pin ${state} ${p.used ? "is-used" : ""}`}
                       style={{ gridRow: p.row + 1, gridColumn: p.col + 1, ["--k" as string]: KIND[p.nativeKind]?.color ?? "#556" }}
                       aria-label={`${p.connector}.${p.pin} ${p.boardSignal || "not connected"}${who ? `, ${who}` : ""}`}
-                      title={a && !a.ok ? a.why : undefined} onClick={() => clickPin(p)}>
+                      title={[`${p.connector}.${p.pin} ${p.boardSignal || "not connected"}`, who, a && !a.ok ? a.why : ""].filter(Boolean).join("\n")} onClick={() => clickPin(p)}>
                       <span className="pmap__pinid">{p.pin}</span>
                       <span className="pmap__fn">{p.boardSignal || "—"}</span>
                       {(who || (p.used && COUNT_KINDS.includes(p.kind))) && <span className="pmap__sig">{who ?? p.label}</span>}

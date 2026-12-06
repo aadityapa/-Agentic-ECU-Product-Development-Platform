@@ -39,7 +39,7 @@ import { choicesOf, defaultNodes } from "./networkNodes";
 import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
 import { HwSignals } from "./HwSignals";
-import { applyMerges, isHardware, type SignalMerge } from "./hwSignals";
+import { applyMerges, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
 import { PinMapping, type BusRow } from "./PinMapping";
 import { boardChannels, deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
 import {
@@ -234,6 +234,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   // named signals from the documents: the engineer's pin choices, per board
   // the hardware signals finalized on the Inputs and outputs step: duplicates merged, names typed on the pin step
   const [merges, setMerges] = useState<SignalMerge[]>(init("merges", []));
+  // duplicates marked on the H/W Signals tab and not merged yet
+  const [hwLinks, setHwLinks] = useState<Record<string, string[]>>({});
   const [sigNames, setSigNames] = useState<Record<string, string>>(init("sigNames", {}));
   const [ioTab, setIoTab] = useState<"signals" | "counts">(init("ioTab", "signals"));
   // which CAN or LIN transceiver of the board each bus uses ("can:0" -> "can:CAN1"); unset: board order
@@ -585,6 +587,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   // the documents' signals as finalized: duplicates merged into one, names typed on the pin step
   const docSignals = useMemo(() => applyMerges(scan?.signals ?? [], merges, sigNames), [scan, merges, sigNames]);
   const hwRaw = useMemo(() => (scan?.signals ?? []).filter(isHardware), [scan]);
+  const hwPending = pendingGroups(hwRaw, merges, hwLinks).length;
   const proposals = useMemo(
     () => (!editing && variant && reqDocs.length ? proposePins(variant, docSignals, choices) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1120,7 +1123,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     // no documents: nothing to analyse; with documents: analysed and synced first
     reqs: !!ecu && (reqDocs.length === 0 || reqPhase === "issues"),
     board: !!ecu,
-    io: !!req && !!variant,
+    io: !!req && !!variant && hwPending === 0,
     net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
     tools: !!variant,
@@ -1637,7 +1640,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   The documents name some wires more than once. Mark the duplicates of each signal, give the group one name and merge it.
                   The pin counts follow the merged list.
                 </p>
-                <HwSignals signals={hwRaw} merges={merges} onMerges={setMerges} resources={pending ? null : variant?.resources ?? null}
+                <HwSignals signals={hwRaw} merges={merges} onMerges={setMerges} links={hwLinks} onLinks={setHwLinks} resources={pending ? null : variant?.resources ?? null}
                   boardName={variant?.name ?? "the board"}
                   onUseCounts={(c) => { setReq({ ...req, ...c }); setIoTab("counts"); }} />
               </>
@@ -1852,15 +1855,6 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 }}>Change the board</button>
               </p>
             )}
-            {variant && confirmed && (
-              <div className="wiz__section periph__section">
-                <h3 className="wiz__h3">MCU peripherals</h3>
-                <p className="wiz__hint">
-                  Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
-                </p>
-                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
-              </div>
-            )}
 
             {variant && !crystalMhz && !hsisCrystal && laterPick && crystalField()}
             {variant && (proposals.length > 0 || busRows.length > 0) && (
@@ -1872,6 +1866,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               <p className="wiz__fit wiz__fit--partial" role="status">
                 Decide the {unconfirmed} open signal{unconfirmed === 1 ? "" : "s"} above to continue: confirm the pin, or choose Do not consider.
               </p>
+            )}
+            {variant && confirmed && (
+              <div className="wiz__section periph__section">
+                <h3 className="wiz__h3">MCU peripherals</h3>
+                <p className="wiz__hint">
+                  Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
+                </p>
+                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
+              </div>
             )}
 
             {(variant?.connectors ?? []).map((c) => {
@@ -2152,7 +2155,14 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 {saving ? (editing || made ? "Saving…" : "Creating…") : editing ? "Save hardware" : made ? "Update project" : "Create project"}
               </button>
             ) : (
-              <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>Continue</button>
+              <div className="wiz__navend">
+                {stepId === "io" && hwPending > 0 && (
+                  <button type="button" className="wiz__navnote" onClick={() => setIoTab("signals")}>
+                    {hwPending === 1 ? "1 marked group is not merged" : `${hwPending} marked groups are not merged`}: merge or clear the marks on H/W Signals
+                  </button>
+                )}
+                <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>Continue</button>
+              </div>
             )}
           </footer>
         </div>

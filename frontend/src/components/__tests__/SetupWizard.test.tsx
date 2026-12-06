@@ -742,7 +742,7 @@ describe("SetupWizard", () => {
     });
     vi.spyOn(ecuSelectClient, "scanRequirements").mockResolvedValue({
       documents: [{ name: "loads.xlsx", ok: true, chars: 400, error: "" }], requirement: { ai: 1, di: 1 }, functions: [],
-      provider: "keyword search", evidence: [], signals: [s("s1", "Oil pressure", "ai"), s("s2", "Door switch", "di")],
+      provider: "keyword search", evidence: [], signals: [{ ...s("s1", "Oil pressure", "ai"), pin: "X9.05" }, s("s2", "Door switch", "di")],
     });
     const onFinish = vi.fn().mockResolvedValue({ workspace: null, warning: null });
     render(<SetupWizard onFinish={onFinish} onCancel={vi.fn()} />);
@@ -759,6 +759,10 @@ describe("SetupWizard", () => {
     const section = await screen.findByLabelText("Signals from your documents");
     const oil = within(section).getByRole("combobox", { name: "Pin for Oil pressure" }) as HTMLSelectElement;
     expect(oil.value).toBe("ai:AN_IN_1");
+    // a pin of another harness is said once above the list, and the totals are summed up
+    expect(screen.getByRole("note")).toHaveTextContent(/name a pin of connector X9 \(X9\.05\), which .* does not have/);
+    expect(screen.getByRole("status", { name: "Pin mapping summary" })).toHaveTextContent(/4 of 4 placed.*0 not placed.*0 of 2 decided/);
+    expect(within(screen.getByRole("region", { name: "Not placed" })).getByText("Every signal has a pin.")).toBeInTheDocument();
     // a digital input cannot take an analog signal: shown, but not offered
     expect(within(oil).getByRole("option", { name: /IP-2 \(not allowed by the HSIS\)/ })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Use anyway/ })).not.toBeInTheDocument();
@@ -819,6 +823,7 @@ describe("H/W Signals", () => {
     const table = screen.getByRole("table", { name: "Hardware signals" });
     expect(within(table).getByText("Looks like the same wire as FrontBrakeSwitch")).toBeInTheDocument();
     expect(within(table).queryByText(/Looks like the same wire as HW_APS2_Volt/)).not.toBeInTheDocument();   // two sensors, not one
+    expect(within(table).getByText(/A numbered pair with HW_APS2_Volt: usually a redundant sensor/)).toBeInTheDocument();
     // 5 digital inputs and 2 analog ones against 3 and 1 on the board: a warning, and Continue stays open
     expect(screen.getByRole("alert")).toHaveTextContent(/need more pins than Karnex Open ECU — Low variant has \(2 digital inputs, 1 analog input\)\. You can go on/);
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
@@ -833,6 +838,10 @@ describe("H/W Signals", () => {
     expect(within(dialog).getByText("FrontBrakeSwitch")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(within(table).queryByText(/^Merged:/)).not.toBeInTheDocument();
+    // marked and not merged: going on would keep the duplicate, so Continue waits
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /1 marked group is not merged/ })).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: "Clear the marks of HW_BrkSwF" })).toBeInTheDocument();
     expect(screen.getByText(/signals after the merge/).closest("p")).toHaveTextContent("7 signals after the merge");
     await userEvent.click(within(group).getByRole("button", { name: "Merge into HW_BrkSwF" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge and remove 1 duplicate" }));

@@ -68,6 +68,26 @@ export function suggestDuplicates(signals: RequirementSignal[]): Record<string, 
   return out;
 }
 
+/**
+ * Numbered pairs of the same kind (HW_APS1_Volt, HW_APS2_Volt): usually redundant sensors or
+ * channels, two wires. For each signal, the others it pairs with.
+ */
+export function redundantPairs(signals: RequirementSignal[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const words = (t: string[]) => t.filter((w) => !/^\d+$/.test(w)).sort().join(",");
+  const digits = (t: string[]) => t.filter((w) => /^\d+$/.test(w)).sort().join(",");
+  for (const a of signals) {
+    const ta = nameTokens(a.name);
+    if (!digits(ta) || !words(ta)) continue;
+    for (const b of signals) {
+      if (a.id === b.id || a.kind !== b.kind || directionOf(a) !== directionOf(b)) continue;
+      const tb = nameTokens(b.name);
+      if (words(ta) === words(tb) && digits(tb) && digits(ta) !== digits(tb)) (out[a.id] = out[a.id] ?? []).push(b.id);
+    }
+  }
+  return out;
+}
+
 /** The groups the engineer marked: every set of signals linked to each other, two or more. */
 export function groupsOf(links: Record<string, string[]>, known: Set<string>): string[][] {
   const parent = new Map<string, string>();
@@ -86,6 +106,12 @@ export function groupsOf(links: Record<string, string[]>, known: Set<string>): s
     sets.set(r, [...(sets.get(r) ?? []), id]);
   }
   return [...sets.values()].filter((g) => g.length > 1);
+}
+
+/** Groups marked as one wire but not merged yet (they block going on: a duplicate would stay). */
+export function pendingGroups(signals: RequirementSignal[], merges: SignalMerge[], links: Record<string, string[]>): string[][] {
+  const gone = new Set(merges.flatMap((m) => m.members));
+  return groupsOf(links, new Set(signals.filter((s) => !gone.has(s.id)).map((s) => s.id)));
 }
 
 /** The name a group keeps unless the engineer chooses: the member from a table, else the first. */

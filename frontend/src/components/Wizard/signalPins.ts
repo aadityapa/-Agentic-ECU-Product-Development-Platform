@@ -56,6 +56,8 @@ export interface Proposal {
   confirmed: boolean;
   /** Left out of the project by the engineer ("Do not consider"). */
   skipped?: boolean;
+  /** The connector pin the document names, when this board has no such pin (another harness). */
+  foreignPin?: string;
 }
 
 const BUS: Kind[] = ["can", "lin", "kline", "flexray"];
@@ -256,6 +258,7 @@ export function proposePins(
 
   const open = () => signals.filter((s) => !out.has(s.id));
   const warnings = new Map<string, string>();
+  const foreign = new Map<string, string>();
 
   // 2. the connector pin the document names
   for (const sig of open()) {
@@ -282,7 +285,9 @@ export function proposePins(
     } else {
       const other = (variant?.connectors ?? []).some((cn) => cn.blocks.some((b) => b.pins.some((p) =>
         norm(p.pin) === want.pin && (!want.conn || norm(cn.id) === want.conn))));
-      warnings.set(sig.id, other ? `${sig.pin} is a supply or unused pin on this board.` : `This board has no pin ${sig.pin}.`);
+      // a pin of another connector: said once for all such signals, not on every row
+      if (other) warnings.set(sig.id, `${sig.pin} is a supply or unused pin on this board.`);
+      else foreign.set(sig.id, sig.pin);
     }
   }
 
@@ -332,18 +337,21 @@ export function proposePins(
   return signals.map((sig) => {
     const p = out.get(sig.id);
     const warn = warnings.get(sig.id) ?? "";
-    if (p) return warn && p.how !== "named" ? { ...p, warning: [p.warning, warn].filter(Boolean).join(" ") } : p;
+    const fp = foreign.has(sig.id) ? { foreignPin: foreign.get(sig.id) } : {};
+    if (p) return { ...(warn && p.how !== "named" ? { ...p, warning: [p.warning, warn].filter(Boolean).join(" ") } : p), ...fp };
     // a mismatch is only ever the engineer's own choice, and needs "Use anyway"
     const total = chans.filter((c) => c.kind === sig.kind).length;
-    const reason = sig.kind === "other"
+    let reason = sig.kind === "other"
       ? "Not recognised as an input or output: choose a pin, or leave it off"
       : total === 0
         ? `The ${variant?.name ?? "board"} has no ${lower(sig.kind as Kind)}`
         : total === 1
           ? `The board's only ${lower(sig.kind as Kind)} is taken`
           : `All ${total} ${lower(sig.kind as Kind)}s of the board are taken`;
+    const spares = sig.kind === "pwmOut" ? chans.filter((c) => c.kind === "hbridge").length : 0;
+    if (spares) reason += `, and its ${spares} spare motor driver${spares === 1 ? " is" : "s are"} used by other signals`;
     return { signal: sig, channel: null, servesAs: null, how: "none" as How, reason, warning: warn,
-      fit: (sig.kind === "other" ? "caution" : "ok") as Fit, confirmed: !!choices[sig.id]?.confirmed };
+      fit: (sig.kind === "other" ? "caution" : "ok") as Fit, confirmed: !!choices[sig.id]?.confirmed, ...fp };
   });
 }
 

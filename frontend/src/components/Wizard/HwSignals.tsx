@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RequirementSignal } from "../../api/ecuSelectClient";
-import { applyMerges, countsOf, defaultKeep, directionOf, groupsOf, suggestDuplicates, type SignalMerge } from "./hwSignals";
+import { applyMerges, countsOf, defaultKeep, directionOf, groupsOf, redundantPairs, suggestDuplicates, type SignalMerge } from "./hwSignals";
 import { KIND, type Kind } from "./wizardModel";
 
 // The hardware signals of the documents, finalized before the pins are mapped: the engineer
@@ -12,18 +12,21 @@ const kindOf = (s: RequirementSignal) => (KIND[s.kind as Kind] ? (s.kind as Kind
 const where = (s: RequirementSignal) => [s.document, s.source === "table" ? s.quote : ""].filter(Boolean).join(", ");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function HwSignals({ signals, merges, onMerges, resources, boardName, onUseCounts }: {
+export function HwSignals({ signals, merges, onMerges, links, onLinks, resources, boardName, onUseCounts }: {
   /** The hardware signals as the documents name them (before any merge). */
   signals: RequirementSignal[];
   merges: SignalMerge[];
   onMerges: (m: SignalMerge[]) => void;
+  /** The duplicates marked and not merged yet: kept by the wizard, so a tab change keeps them. */
+  links: Record<string, string[]>;
+  onLinks: (l: Record<string, string[]>) => void;
   /** What the board has, by kind; null while the board is still open. */
   resources: Record<string, number> | null;
   boardName: string;
   /** "Set the counts to these": the pin counts of the merged list. */
   onUseCounts: (counts: Record<string, number>) => void;
 }) {
-  const [links, setLinks] = useState<Record<string, string[]>>({});
+  const setLinks = (fn: (cur: Record<string, string[]>) => Record<string, string[]>) => onLinks(fn(links));
   const [open, setOpen] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [ask, setAsk] = useState<string | null>(null);
@@ -32,7 +35,9 @@ export function HwSignals({ signals, merges, onMerges, resources, boardName, onU
   const gone = useMemo(() => new Set(merges.flatMap((m) => m.members)), [merges]);
   const live = signals.filter((s) => !gone.has(s.id));
   const liveIds = new Set(live.map((s) => s.id));
-  const suggest = useMemo(() => suggestDuplicates(live), [live.map((s) => s.id).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const liveKey = live.map((s) => s.id).join("|");
+  const suggest = useMemo(() => suggestDuplicates(live), [liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pairs = useMemo(() => redundantPairs(live), [liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const groups = groupsOf(links, liveIds).map((g) => g.sort((a, b) => signals.findIndex((s) => s.id === a) - signals.findIndex((s) => s.id === b)));
   const inGroup = new Map<string, string[]>();
   groups.forEach((g) => g.forEach((id) => inGroup.set(id, g)));
@@ -126,6 +131,9 @@ export function HwSignals({ signals, merges, onMerges, resources, boardName, onU
                       <td>
                         <div className="hws__name">{s.name}</div>
                         {sug.length > 0 && <div className="hws__hint">Looks like the same wire as {sug.map((id) => byId.get(id)!.name).join(", ")}</div>}
+                        {(pairs[s.id] ?? []).length > 0 && (
+                          <div className="hws__note">A numbered pair with {pairs[s.id].map((id) => byId.get(id)!.name).join(", ")}: usually a redundant sensor or a second channel. Keep both unless it is the same wire.</div>
+                        )}
                       </td>
                       <td><span className="hws__kind" style={{ borderColor: KIND[k].color }}>{KIND[k].short || "?"}</span></td>
                       <td className="hws__dim">{[s.device, s.option, s.details].filter(Boolean).join(", ") || "—"}</td>
@@ -171,6 +179,11 @@ export function HwSignals({ signals, merges, onMerges, resources, boardName, onU
           <section className="hws__box" aria-label="Duplicates to merge">
             <h3 className="wiz__h3">Duplicates to merge</h3>
             <p className="wiz__hint">Each group becomes one signal under the name you choose. The others are removed after you confirm.</p>
+            {groups.length > 0 && (
+              <p className="hws__pending" role="alert">
+                {groups.length === 1 ? "1 group is marked and not merged" : `${groups.length} groups are marked and not merged`}: merge {groups.length === 1 ? "it" : "them"} or clear the marks to go on.
+              </p>
+            )}
             {groups.length === 0 && <p className="hws__empty">No group yet. Open "Mark duplicates" on a signal; the yellow ones look like duplicates.</p>}
             {groups.map((g) => {
               const key = keyOf(g), name = nameOf(g);
@@ -193,7 +206,16 @@ export function HwSignals({ signals, merges, onMerges, resources, boardName, onU
                     </label>
                   </fieldset>
                   {kinds.length > 1 && <p className="hws__warn">The signals have different types. The merged one takes the type of {name}.</p>}
-                  <button type="button" className="btn btn--sm btn--primary" disabled={!name.trim()} onClick={() => setAsk(key)}>Merge into {name.trim() || "…"}</button>
+                  <div className="hws__groupbtns">
+                    <button type="button" className="btn btn--sm btn--ghost" aria-label={`Clear the marks of ${name}`}
+                      onClick={() => setLinks((cur) => {
+                        const next = { ...cur };
+                        for (const id of g) delete next[id];
+                        for (const k of Object.keys(next)) next[k] = next[k].filter((x) => !g.includes(x));
+                        return next;
+                      })}>Clear the marks</button>
+                    <button type="button" className="btn btn--sm btn--primary" disabled={!name.trim()} onClick={() => setAsk(key)}>Merge into {name.trim() || "…"}</button>
+                  </div>
                 </div>
               );
             })}
