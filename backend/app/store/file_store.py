@@ -10,7 +10,9 @@ import json
 from pathlib import Path
 
 from app.core.config import settings
-from app.models.project import Project, ProjectSummary
+from app.models.project import Project, ProjectSummary, WorkflowStage
+
+_STAGE_STATES = {"pending", "active", "done", "blocked"}
 
 
 class ProjectNotFound(Exception):
@@ -62,6 +64,7 @@ class FileStore:
                 data = json.loads(path.read_text(encoding="utf-8"))
                 stages = [w for w in data.get("workflow") or [] if isinstance(w, dict)]
                 done = sum(1 for w in stages if w.get("state") == "done")
+                setup = data.get("setup") if isinstance(data.get("setup"), dict) else {}
                 current = next((w.get("label", "") for w in stages if w.get("state") != "done"), "")
                 summaries.append(
                     ProjectSummary(
@@ -73,6 +76,12 @@ class FileStore:
                         stage=current,
                         stagesDone=done,
                         stagesTotal=len(stages),
+                        workflow=[
+                            WorkflowStage(id=w["id"], label=w.get("label", w["id"]), state=w["state"])
+                            for w in stages if isinstance(w.get("id"), str) and w.get("state") in _STAGE_STATES
+                        ],
+                        customer=setup.get("customer") or None,
+                        mcu=setup.get("microcontroller") or None,
                     )
                 )
             except (json.JSONDecodeError, KeyError):

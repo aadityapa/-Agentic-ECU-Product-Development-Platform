@@ -18,28 +18,71 @@ const row = (p: Partial<ProjectSummary>): ProjectSummary => ({
 beforeEach(() => { vi.restoreAllMocks(); });
 
 describe("Start screen", () => {
-  it("lists the signed-in engineer's projects and the working list, and opens one", async () => {
+  it("lists the signed-in engineer's projects as cards and the working list, and opens one", async () => {
     vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
     vi.spyOn(projectClient, "list").mockResolvedValue([
-      row({ id: "p1", name: "Asha BCM" }),
+      row({ id: "p1", name: "Asha BCM", customer: "Acme Motors", mcu: "TC4D7",
+        workflow: [{ id: "requirements", label: "Requirements", state: "done" }, { id: "clarifications", label: "Clarifications", state: "active" }] }),
       row({ id: "p2", name: "Asha ABS", status: "validated", stagesDone: 6, stage: "" }),
     ]);
     const onOpen = vi.fn();
-    render(<EmptyWorkspace onCreateNew={noop} onOpenExisting={noop} onImportRequirements={noop}
+    const onNew = vi.fn();
+    render(<EmptyWorkspace onCreateNew={onNew} onOpenExisting={noop} onImportRequirements={noop}
       onCreateRequirementsManually={noop} onOpenProject={onOpen} />);
     await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
     expect(await screen.findByRole("heading", { name: "My projects" })).toBeInTheDocument();
-    const working = await screen.findByRole("list", { name: "Working list" });
+    const cards = await screen.findByRole("list", { name: "Projects" });
+    const bcm = within(cards).getByRole("button", { name: /Asha BCM/ });
+    expect(bcm).toHaveTextContent("Acme Motors");
+    expect(bcm).toHaveTextContent("TC4D7");
+    expect(bcm).toHaveTextContent("Owner");
+    expect(bcm).toHaveTextContent(/Next: Architecture · 2\/6/);
+    expect(within(bcm).getByLabelText("System Engineering: 1 of 2 stages done")).toBeInTheDocument();
+    expect(within(bcm).getByLabelText("Hardware Design: not tracked yet")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /Working list/ }));
+    const working = screen.getByRole("list", { name: "Working list" });
     expect(within(working).getByText("Asha BCM")).toBeInTheDocument();
     expect(within(working).queryByText("Asha ABS")).not.toBeInTheDocument();     // validated: not in the working list
-    expect(within(working).getByText(/Next: Architecture · 2\/6/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: /All mine/ }));
-    expect(screen.getByText("Asha ABS")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Asha ABS"));
     expect(onOpen).toHaveBeenCalledWith("p2");
-    // the actions are grouped in order
+    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    expect(onNew).toHaveBeenCalled();
+    // the other ways to begin stay, grouped in order
     expect(screen.getByRole("heading", { name: /Project$/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Requirements$/ })).toBeInTheDocument();
+  });
+
+  it("searches by name, customer and MCU", async () => {
+    vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
+    vi.spyOn(projectClient, "list").mockResolvedValue([
+      row({ id: "p1", name: "Asha BCM", customer: "Acme Motors", mcu: "TC4D7" }),
+      row({ id: "p2", name: "Asha ABS", mcu: "S32K144" }),
+    ]);
+    render(<EmptyWorkspace onCreateNew={noop} onOpenExisting={noop} onImportRequirements={noop} onCreateRequirementsManually={noop} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    await screen.findByText("Asha ABS");
+    const search = screen.getByRole("searchbox", { name: "Search projects" });
+    await userEvent.type(search, "acme");
+    expect(screen.getByText("Asha BCM")).toBeInTheDocument();
+    expect(screen.queryByText("Asha ABS")).not.toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, "s32k");
+    expect(screen.getByText("Asha ABS")).toBeInTheDocument();
+    expect(screen.queryByText("Asha BCM")).not.toBeInTheDocument();
+    await userEvent.type(search, "zz");
+    expect(screen.getByText("No project matches.")).toBeInTheDocument();
+  });
+
+  it("shows an empty state with a way to create the first project", async () => {
+    vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
+    vi.spyOn(projectClient, "list").mockResolvedValue([]);
+    const onNew = vi.fn();
+    render(<EmptyWorkspace onCreateNew={onNew} onOpenExisting={noop} onImportRequirements={noop} onCreateRequirementsManually={noop} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    expect(await screen.findByText("No projects yet.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create your first project" }));
+    expect(onNew).toHaveBeenCalled();
   });
 
   it("shows the administrator whose each project is", async () => {
@@ -49,6 +92,18 @@ describe("Start screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
     expect(await screen.findByRole("heading", { name: "All projects" })).toBeInTheDocument();
     expect(await screen.findByText("Ravi")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ravi ABS/ })).toHaveTextContent("Administrator");
+  });
+
+  it("lists only what the server gives the signed-in user (projects of others never appear)", async () => {
+    vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
+    const list = vi.spyOn(projectClient, "list").mockResolvedValue([row({ id: "p1", name: "Asha BCM" })]);
+    render(<EmptyWorkspace onCreateNew={noop} onOpenExisting={noop} onImportRequirements={noop} onCreateRequirementsManually={noop} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    expect(await screen.findByText("Asha BCM")).toBeInTheDocument();
+    expect(list).toHaveBeenCalled();
+    expect(screen.getByText("1 project")).toBeInTheDocument();
+    expect(screen.queryByText(/administrator you see every/)).not.toBeInTheDocument();
   });
 });
 

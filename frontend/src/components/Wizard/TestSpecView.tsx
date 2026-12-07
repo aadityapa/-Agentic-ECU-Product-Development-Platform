@@ -123,16 +123,18 @@ interface Props {
   source: SpecSource;
   /** Used for the name of the downloaded files. */
   projectName?: string;
+  /** which tab opens first: the specification (default) or the automation scripts */
+  initialTab?: "spec" | "auto";
 }
 
 /** The test specification of each feature, and its automation scripts in their own tab. */
-export function TestSpecView({ source, projectName = "" }: Props) {
+export function TestSpecView({ source, projectName = "", initialTab = "spec" }: Props) {
   const key = useMemo(() => JSON.stringify(source), [source]);
   const [spec, setSpec] = useState<TestSpecification | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [fi, setFi] = useState(0);
-  const [tab, setTab] = useState<"spec" | "auto">("spec");
+  const [tab, setTab] = useState<"spec" | "auto">(initialTab);
   const [type, setType] = useState<(typeof TYPES)[number]>("All");
   const [ti, setTi] = useState(0);
   const [fw, setFw] = useState<Fw>("py");

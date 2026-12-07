@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ProjectStatus, ProjectSummary } from "../types/project";
 import type { User } from "../api/authClient";
 import { projectClient } from "../api/projectClient";
+import { PHASES, phaseProgress } from "./Tabs/phaseRegistry";
 
 const STATUS_LABEL: Record<ProjectStatus, string> = {
   draft: "Draft",
@@ -30,12 +31,50 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-/** Right side of the Start screen: the signed-in user's projects, and the ones still being worked on.
- *  The server sends each engineer only their own projects; the administrator gets everyone's, with whose. */
-export function MyProjectsCard({ user, onOpen }: { user: User | null; onOpen?: (id: string) => void }) {
+/** The signed-in user's part in a project: the server sends an engineer only the projects they own;
+ *  the administrator gets everyone's, with whose each one is. */
+export function roleIn(p: ProjectSummary, user: User | null): string | null {
+  if (!user) return null;
+  if (user.role !== "admin") return "Owner";
+  return p.owner && p.owner === user.username ? "Owner" : "Administrator";
+}
+
+/** Matches the search text against name, customer, MCU / ECU and owner. */
+export function matches(p: ProjectSummary, q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s) return true;
+  return [p.name, p.customer, p.mcu, p.ecuType, p.ownerName ?? p.owner].some((v) => (v ?? "").toLowerCase().includes(s));
+}
+
+function PhaseProgress({ p }: { p: ProjectSummary }) {
+  return (
+    <span className="myproj__phases" role="list" aria-label="Progress per phase">
+      {PHASES.map((ph) => {
+        const prog = phaseProgress(ph, p.workflow);
+        const pct = prog ? Math.round((prog.done / prog.total) * 100) : 0;
+        const text = prog ? `${ph.label}: ${prog.done} of ${prog.total} stages done` : `${ph.label}: not tracked yet`;
+        return (
+          <span key={ph.id} role="listitem" className={`myproj__ph ${prog ? "" : "myproj__ph--none"}`} title={text} aria-label={text}>
+            <span style={{ width: `${pct}%` }} />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+interface Props {
+  user: User | null;
+  onOpen?: (id: string) => void;
+  onCreateNew?: () => void;
+  onOpenExisting?: () => void;
+}
+
+/** The home page after sign-in: the projects the signed-in user may open, as cards. */
+export function MyProjectsCard({ user, onOpen, onCreateNew, onOpenExisting }: Props) {
   const [items, setItems] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"working" | "all">("working");
+  const [tab, setTab] = useState<"working" | "all">("all");
   const [q, setQ] = useState("");
   useEffect(() => {
     let alive = true;
@@ -48,67 +87,74 @@ export function MyProjectsCard({ user, onOpen }: { user: User | null; onOpen?: (
   const admin = user?.role === "admin";
   const all = items ?? [];
   const working = useMemo(() => all.filter(isWorking), [all]);
-  const shown = (tab === "working" ? working : all).filter((p) => {
-    const s = q.trim().toLowerCase();
-    return !s || p.name.toLowerCase().includes(s) || (p.ecuType ?? "").toLowerCase().includes(s)
-      || (p.ownerName ?? p.owner ?? "").toLowerCase().includes(s);
-  });
+  const shown = (tab === "working" ? working : all).filter((p) => matches(p, q));
 
   return (
-    <aside className="myproj" aria-labelledby="myproj-h">
+    <section className="myproj" aria-labelledby="myproj-h">
       <div className="myproj__head">
         <h3 id="myproj-h" className="myproj__h">{admin ? "All projects" : "My projects"}</h3>
         {items && <span className="myproj__count">{all.length} project{all.length === 1 ? "" : "s"}</span>}
+        <span className="myproj__actions">
+          {onOpenExisting && <button type="button" className="btn" onClick={onOpenExisting}>Open…</button>}
+          {onCreateNew && <button type="button" className="btn btn--primary" onClick={onCreateNew}>New project</button>}
+        </span>
       </div>
       {admin && <p className="myproj__note">As administrator you see every engineer's projects. Engineers see only their own.</p>}
-      <div className="myproj__tabs" role="tablist" aria-label="Project lists">
-        <button type="button" role="tab" aria-selected={tab === "working"} className={`myproj__tab ${tab === "working" ? "is-on" : ""}`}
-          onClick={() => setTab("working")}>Working list <span className="myproj__n">{working.length}</span></button>
-        <button type="button" role="tab" aria-selected={tab === "all"} className={`myproj__tab ${tab === "all" ? "is-on" : ""}`}
-          onClick={() => setTab("all")}>{admin ? "All" : "All mine"} <span className="myproj__n">{all.length}</span></button>
-      </div>
-      {all.length > 5 && (
-        <input className="wiz__input myproj__search" type="search" placeholder="Find a project" aria-label="Find a project"
+      <div className="myproj__tools">
+        <input className="wiz__input myproj__search" type="search" placeholder="Search by name, customer or MCU" aria-label="Search projects"
           value={q} onChange={(e) => setQ(e.target.value)} />
-      )}
+        <div className="myproj__tabs" role="tablist" aria-label="Project lists">
+          <button type="button" role="tab" aria-selected={tab === "all"} className={`myproj__tab ${tab === "all" ? "is-on" : ""}`}
+            onClick={() => setTab("all")}>{admin ? "All" : "All mine"} <span className="myproj__n">{all.length}</span></button>
+          <button type="button" role="tab" aria-selected={tab === "working"} className={`myproj__tab ${tab === "working" ? "is-on" : ""}`}
+            onClick={() => setTab("working")}>Working list <span className="myproj__n">{working.length}</span></button>
+        </div>
+      </div>
 
       {!items && <p className="myproj__empty">Loading…</p>}
       {error && <p className="myproj__empty" role="alert">The projects could not be loaded. ({error})</p>}
       {items && !error && shown.length === 0 && (
-        <p className="myproj__empty">
-          {q ? "No project matches." : tab === "working"
-            ? (all.length ? "Nothing in progress: every project is validated." : "No projects yet. Create one on the left.")
-            : "No projects yet. Create one on the left."}
-        </p>
+        <div className="myproj__none">
+          <p className="myproj__empty">
+            {q ? "No project matches." : tab === "working"
+              ? (all.length ? "Nothing in progress: every project is validated." : "No projects yet.")
+              : "No projects yet."}
+          </p>
+          {!q && all.length === 0 && onCreateNew && (
+            <button type="button" className="btn btn--primary" onClick={onCreateNew}>Create your first project</button>
+          )}
+        </div>
       )}
       {shown.length > 0 && (
-        <ul className="myproj__list" aria-label={tab === "working" ? "Working list" : "Projects"}>
+        <ul className="myproj__grid" aria-label={tab === "working" ? "Working list" : "Projects"}>
           {shown.map((p) => {
             const total = p.stagesTotal ?? 0;
             const done = Math.min(p.stagesDone ?? 0, total);
+            const role = roleIn(p, user);
             return (
               <li key={p.id}>
-                <button type="button" className="myproj__row" onClick={() => onOpen?.(p.id)} title={`Open ${p.name}`}>
+                <button type="button" className="myproj__card" onClick={() => onOpen?.(p.id)} title={`Open ${p.name}`}>
                   <span className="myproj__top">
                     <span className="myproj__name">{p.name}</span>
                     <span className={`badge badge--${p.status}`}>{STATUS_LABEL[p.status] ?? p.status}</span>
                   </span>
-                  <span className="myproj__meta">
-                    {p.ecuType ?? "ECU not chosen"} · {ago(p.updatedAt)}
-                    {admin && <> · <span className="myproj__owner">{p.ownerName ?? p.owner ?? "no owner"}</span></>}
+                  <span className="myproj__facts">
+                    {p.customer && <span>{p.customer}</span>}
+                    <span>{p.mcu ?? p.ecuType ?? "MCU not chosen"}</span>
+                    {role && <span className="myproj__role">{role}</span>}
+                    {admin && <span className="myproj__owner">{p.ownerName ?? p.owner ?? "no owner"}</span>}
                   </span>
-                  {tab === "working" && total > 0 && (
-                    <span className="myproj__stage">
-                      <span className="myproj__bar" aria-hidden><span style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
-                      <span>Next: {p.stage || "done"} · {done}/{total}</span>
-                    </span>
-                  )}
+                  <PhaseProgress p={p} />
+                  <span className="myproj__meta">
+                    {total > 0 && <>Next: {p.stage || "done"} · {done}/{total} · </>}
+                    Updated {ago(p.updatedAt)}
+                  </span>
                 </button>
               </li>
             );
           })}
         </ul>
       )}
-    </aside>
+    </section>
   );
 }
