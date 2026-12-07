@@ -114,34 +114,26 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .asst { background: #ffffff; }
 .asst__warn { background: var(--brand-orange-100); color: var(--brand-orange-600); }
 
-/* ---------- Phase overview: the phase's areas as a grid of cards ---------- */
-.ph-ov { display: flex; flex-direction: column; gap: 16px; margin-bottom: 22px; }
-.ph-area__head { display: flex; flex-direction: column; gap: 4px; }
-.ph-area__title { margin: 0; font-size: 20px; font-weight: 700; color: var(--brand-ink); letter-spacing: -.01em; }
-.ph-area__desc { margin: 0; font-size: 13px; color: var(--text-dim); max-width: 760px; line-height: 1.5; }
-.ph-ov__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.ph-ov__grid > li { display: flex; }
-.ph-card {
-  flex: 1; display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; color: var(--brand-ink);
-  padding: 14px 16px; border-radius: var(--r-panel); background: #ffffff; border: 1px solid var(--edge-soft);
-  box-shadow: var(--float-1); cursor: pointer; transition: border-color .15s ease, box-shadow .2s ease, transform .2s ease;
-}
-.ph-card:hover { border-color: rgba(39, 60, 143, .35); box-shadow: var(--float-2); transform: translateY(-1px); }
-.ph-card:focus-visible { outline: none; box-shadow: var(--ring); }
-.ph-card--new { border-style: dashed; background: var(--brand-blue-50); }
-.ph-card__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ph-card__name { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; }
-.ph-card__desc { font-size: 12.5px; color: var(--text-dim); line-height: 1.45; }
-.ph-tag { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
-  background: var(--brand-blue-50); color: var(--brand-blue); border: 1px solid var(--brand-blue-100); }
-.ph-tag--new { background: var(--brand-orange-100); color: var(--brand-orange-600); border-color: rgba(249, 168, 27, .45); }
-.ph-tag--global { background: #eef0f5; color: var(--text-dim); border-color: var(--edge-soft); }
-.ph-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #c5cbe0; }
+/* ---------- Phases: colours only (layout lives in Tabs/phases.css) ---------- */
+.phasetabs { background: #ffffff; border-bottom-color: var(--edge); }
+.phasetab.is-on { background: #ffffff; border-color: var(--edge); }
+.phasetab.is-on::before { background: var(--brand-orange); }
+.phasetab.is-on .phasetab__no { background: var(--brand-blue); color: #ffffff; }
+.phasetab__bar > i { background: var(--brand-blue); }
+.ph-crumb { background: #ffffff; border-bottom-color: var(--edge); }
+.ph-crumb__back { color: var(--brand-blue); }
+.ph-step { border-color: var(--edge); }
+.ph-step.is-on { background: var(--brand-blue-50); border-color: var(--brand-blue); color: var(--brand-blue); }
+.ph-card { background: #ffffff; border-color: var(--edge-soft); box-shadow: var(--float-1); }
+.ph-card:hover { border-color: rgba(39, 60, 143, .35); box-shadow: var(--float-2); }
+.ph-card--new { background: var(--brand-blue-50); }
+.ph-tag--existing { background: #e9f6ef; border-color: rgba(19, 138, 75, .35); color: var(--ok); }
+.ph-tag--new { background: var(--brand-orange-100); border-color: rgba(249, 168, 27, .5); color: var(--brand-orange-600); }
+.ph-tag--global { background: var(--brand-blue-50); border-color: var(--brand-blue-100); color: var(--brand-blue); }
 .ph-dot--done { background: var(--ok); }
 .ph-dot--active { background: var(--brand-orange); }
 .ph-dot--ready { background: var(--brand-blue-400); }
-.ph-dot--new, .ph-dot--locked { background: #dde1ec; }
-.ph-dot--blocked { background: var(--err); }
+.ph-dot--locked, .ph-dot--new { border-color: #9aa3bb; }
 
 /* inside the dark 3D / board stage the controls keep light text */
 .stage3d {
@@ -156,3 +148,11 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .wire-node { fill: #eef1f8; stroke: #b7c0da; }
 .wire-node__text { fill: var(--brand-ink); }
 .wire-term { fill: #ffffff; }
+
+/* the project header wraps on narrow screens instead of widening the page */
+.titlebar { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+.titlebar__meta { flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+@media (max-width: 760px) {
+  .titlebar__meta { order: 10; width: 100%; gap: 14px; }
+  .titlebar__product { display: none; }
+}
