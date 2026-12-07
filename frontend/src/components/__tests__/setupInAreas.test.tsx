@@ -60,26 +60,51 @@ function Opener({ tab }: { tab: string }) {
   return null;
 }
 
+const fillForm = async () => {
+  const dlg = screen.getByRole("dialog", { name: "New project" });
+  await userEvent.type(within(dlg).getByLabelText("Project name"), "Truck BCM");
+  const where = await within(dlg).findByLabelText("Where should the project be stored?");
+  await userEvent.clear(where);
+  await userEvent.type(where, "D:\\ECU Projects");
+  const go = within(dlg).getByRole("button", { name: "Create project" });
+  await vi.waitFor(() => expect(go).toBeEnabled());
+  return go;
+};
+
 describe("New project form", () => {
-  it("asks only the name, the folder and the AI model, makes the project and keeps the set-up at Domain", async () => {
+  it("asks name, folder and AI model, then the domain once in a pop-up, and makes the project with it", async () => {
     const create = vi.spyOn(projectClient, "create").mockResolvedValue({ ...project, name: "Truck BCM" });
     const model = vi.spyOn(agentClient, "saveSettings").mockResolvedValue({} as never);
     const onCreated = vi.fn();
     render(<NewProjectForm onCreated={onCreated} onCancel={() => undefined} />);
-    const dlg = screen.getByRole("dialog", { name: "New project" });
-    expect(within(dlg).queryByText("Which vehicle domain is this ECU in?")).not.toBeInTheDocument();
-    const go = within(dlg).getByRole("button", { name: "Create project" });
-    expect(go).toBeDisabled();
-    await userEvent.type(within(dlg).getByLabelText("Project name"), "Truck BCM");
-    const where = await within(dlg).findByLabelText("Where should the project be stored?");
-    await userEvent.clear(where);
-    await userEvent.type(where, "D:\\ECU Projects");
-    await vi.waitFor(() => expect(go).toBeEnabled());
-    await userEvent.click(go);
+    expect(screen.queryByText("Which vehicle domain is this ECU in?")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "New project" })).getByRole("button", { name: "Create project" })).toBeDisabled();
+    await userEvent.click(await fillForm());
+    // the pop-up: a dialog named by its question
+    const pop = await screen.findByRole("dialog", { name: "Which vehicle domain is this ECU in?" });
+    expect(create).not.toHaveBeenCalled();
+    await userEvent.click(await within(pop).findByRole("button", { name: /^Body/ }));
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith("p1"));
     expect(create).toHaveBeenCalledWith("Truck BCM");
-    expect(kept).toMatchObject({ name: "Truck BCM", step: 1, createdId: "p1", setup: { location: "D:\\ECU Projects" } });
+    expect(kept).toMatchObject({ name: "Truck BCM", step: 2, domain: "Body", createdId: "p1", setup: { location: "D:\\ECU Projects" } });
+    expect(screen.queryByRole("dialog", { name: "Which vehicle domain is this ECU in?" })).not.toBeInTheDocument();
     expect(model).not.toHaveBeenCalled();        // no model picked: the engineer's default
+  });
+
+  it("Cancel (or Esc) on the pop-up makes nothing and goes back to the form", async () => {
+    const create = vi.spyOn(projectClient, "create").mockResolvedValue({ ...project, name: "Truck BCM" });
+    render(<NewProjectForm onCreated={vi.fn()} onCancel={() => undefined} />);
+    const go = await fillForm();
+    await userEvent.click(go);
+    await userEvent.click(within(await screen.findByRole("dialog", { name: /vehicle domain/ })).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: /vehicle domain/ })).not.toBeInTheDocument();
+    await userEvent.click(go);
+    await screen.findByRole("dialog", { name: /vehicle domain/ });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: /vehicle domain/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New project" })).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+    expect(kept).toBeNull();
   });
 });
 
@@ -88,37 +113,45 @@ describe("set-up steps inside their areas", () => {
     <ProjectProvider initialProject={project}><Opener tab={tab} /><TabHost /></ProjectProvider>,
   );
 
-  it("Project setup shows Project, Domain and ECU as steps, on the first one not filled in", async () => {
-    kept = { name: "Truck BCM", step: 1, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
+  it("Project setup has no Domain step: it shows the domain read-only and opens on the ECU", async () => {
+    kept = { name: "Truck BCM", step: 2, domain: "Body", createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");
     const steps = await screen.findByRole("tablist", { name: "Set-up steps" });
-    expect(within(steps).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Project", "Domain", "ECU"]);
-    expect(await screen.findByText("Which vehicle domain is this ECU in?")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();      // in the page, not over it
+    expect(within(steps).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Project", "ECU"]);
+    expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
+    expect(screen.getByText("Vehicle domain").closest("p")).toHaveTextContent("Vehicle domain Body");
+    expect(screen.queryByText("Which vehicle domain is this ECU in?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     // nothing to show beside a new project's first steps: no viewer, the form takes the full width
     expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Project" }));
     expect(await screen.findByText("What is this project called?")).toBeInTheDocument();
     expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /viewer/ })).not.toBeInTheDocument();
   });
 
-  it("a step that needs an earlier one says which, and goes there", async () => {
-    kept = { name: "Truck BCM", step: 1, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
-    open("board");
-    expect(await screen.findByText(/This needs/)).toHaveTextContent("This needs Domain to be filled in first.");
-    await userEvent.click(screen.getByRole("button", { name: "Go to Domain" }));
-    expect(await screen.findByText("Which vehicle domain is this ECU in?")).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Where you are" })).toHaveTextContent("Project setup");
-  });
-
-  it("picking the domain fills the step: its dot turns done, and Continue opens the ECU step", async () => {
+  it("an older project without a domain is asked once, in the pop-up, then never again", async () => {
     kept = { name: "Truck BCM", step: 1, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");
-    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("tab", { name: "ECU" })).toHaveAttribute("aria-selected", "true");
-    expect(within(screen.getByRole("tab", { name: "Domain" })).getByText("", { selector: ".ph-dot--done" })).toBeInTheDocument();
+    const pop = await screen.findByRole("dialog", { name: "Which vehicle domain is this ECU in?" });
+    await userEvent.click(await within(pop).findByRole("button", { name: /^Body/ }));
+    expect(screen.queryByRole("dialog", { name: /vehicle domain/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
+    expect(screen.getByText("Vehicle domain").closest("p")).toHaveTextContent("Body");
+    // another area, and back: no pop-up again
+    await userEvent.click(within(screen.getByTestId("phasebar")).getByRole("tab", { name: /System Engineering/ }));
+    await userEvent.click(within(screen.getByTestId("phasebar")).getByRole("tab", { name: /Project Configuration/ }));
+    await userEvent.click(within(screen.getByTestId("phase-overview")).getAllByRole("button")[0]);
+    expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /vehicle domain/ })).not.toBeInTheDocument();
+  });
+
+  it("closing that pop-up leaves a note on the step, whose button asks again", async () => {
+    kept = { name: "Truck BCM", step: 1, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
+    open("board");
+    const pop = await screen.findByRole("dialog", { name: /vehicle domain/ });
+    await userEvent.click(within(pop).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText(/This needs/)).toHaveTextContent("This needs Domain to be filled in first.");
+    await userEvent.click(screen.getByRole("button", { name: "Go to Domain" }));
+    expect(await screen.findByRole("dialog", { name: /vehicle domain/ })).toBeInTheDocument();
   });
 });
-

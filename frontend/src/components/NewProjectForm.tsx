@@ -5,9 +5,11 @@ import { agentClient } from "../api/agentClient";
 import { ProjectSetupFields, defaultChoice, emptyChoice } from "./Wizard/ProjectSetupFields";
 import { keepServerDraft } from "./Wizard/wizardDraft";
 import { AgentModelField } from "./Agent/AgentModelField";
+import { DomainDialog } from "./DomainDialog";
 
-// New project: only what the old wizard's first step asked (name, folder, AI model). The project is made at once
-// and opens on its phase tabs; the other set-up steps are filled in their areas there (engineer, 2026-12-07).
+// New project: only what the old wizard's first step asked (name, folder, AI model), then the vehicle domain in a
+// pop-up, asked this once (engineer, 2026-12-07). The project is made with it and opens on Project setup at the
+// ECU step; the other set-up steps are filled in their areas there.
 
 interface Props {
   /** the project was made: open it */
@@ -23,6 +25,7 @@ export function NewProjectForm({ onCreated, onCancel }: Props) {
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [askDomain, setAskDomain] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -35,14 +38,17 @@ export function NewProjectForm({ onCreated, onCancel }: Props) {
   // without the folder options (older backend, or none offered) only the name is needed
   const ok = name.trim().length > 0 && (!options || check?.ok === true);
 
-  const create = async () => {
+  const create = async (domain: string, own: boolean) => {
     if (!ok || busy) return;
+    setAskDomain(false);
     setBusy(true);
     setError("");
     try {
       const p = await projectClient.create(name.trim());
-      // what the set-up steps read when the project opens: the name step is done, the next one is Domain
-      await keepServerDraft(p.id, { name: name.trim(), step: 1, setup: choice, createdId: p.id });
+      // what the set-up steps read when the project opens: name and domain are done, the next step is the ECU
+      await keepServerDraft(p.id, {
+        name: name.trim(), step: 2, domain, ...(own ? { ownDomains: [domain] } : {}), setup: choice, createdId: p.id,
+      });
       if (model) await agentClient.saveSettings(p.id, { model }).catch(() => undefined);
       onCreated(p.id);
     } catch (e) {
@@ -59,7 +65,7 @@ export function NewProjectForm({ onCreated, onCancel }: Props) {
         aria-modal="true"
         aria-label="New project"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => { e.preventDefault(); void create(); }}
+        onSubmit={(e) => { e.preventDefault(); if (ok && !busy) setAskDomain(true); }}
       >
         <h3 className="modal__title">New project</h3>
         <p className="modal__muted">
@@ -91,6 +97,9 @@ export function NewProjectForm({ onCreated, onCancel }: Props) {
           <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="submit" className="btn btn--primary" disabled={!ok || busy}>{busy ? "Creating…" : "Create project"}</button>
         </div>
+        {askDomain && (
+          <DomainDialog name={name} onCancel={() => setAskDomain(false)} onPick={(d, own) => void create(d, own)} />
+        )}
       </form>
     </div>
   );

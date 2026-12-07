@@ -122,7 +122,13 @@ interface Props {
   onKeep?: (draft: WizardDraft, projectId: string | null, name: string) => Promise<string | null>;
   /** Shown inside a project area instead of over the window: the area chooses the step, Back and Continue
    *  ask the area to move (`onStep`), and `onReady` reports which steps are filled in. */
-  inline?: { step: StepId; onStep: (step: StepId) => void; onReady?: (ready: Record<StepId, boolean>) => void };
+  inline?: {
+    step: StepId; onStep: (step: StepId) => void; onReady?: (ready: Record<StepId, boolean>) => void;
+    /** the vehicle domain picked in the pop-up (asked once, outside the steps) */
+    domain?: { value: string; own: boolean } | null;
+    /** reports the project's domain as it is now */
+    onDomain?: (domain: string) => void;
+  };
 }
 
 export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
@@ -441,8 +447,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       if (!alive) return;
       setSuggested(r.suggestions);
       setSuggestedBy(r.provider);
-      // start on the best guess; the engineer can pick anything else
-      setDomain((d) => d || r.suggestions[0]?.domain || "");
+      // start on the best guess; the engineer can pick anything else (in a project area the domain is asked in a pop-up)
+      if (!inline) setDomain((d) => d || r.suggestions[0]?.domain || "");
     };
     workspaceClient
       .suggestDomain(n)
@@ -1170,6 +1176,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const fnSteps: StepId[] = ["ecu", "fns", "reqs", "io", "board", "net", "pins", "tools", "review"];
   const stageHas = (hwNow && boardSteps.includes(stepId) && (!!variant || !!req)) || (fnSteps.includes(stepId) && fnApps.length > 0);
   const showStage = !wide && stageHas && !viewerOff;
+  // the domain comes from the pop-up; a different one starts the ECU and its functions again, as on the Domain step
+  useEffect(() => {
+    const d = inline?.domain;
+    if (!d || !d.value || d.value === domain) return;
+    if (d.own && !ownDomains.includes(d.value)) setOwnDomains([...ownDomains, d.value]);
+    setDomain(d.value); setEcuNo(null); setReq(null); setFns([]); setCustom(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inline?.domain]);
+  useEffect(() => { inline?.onDomain?.(domain); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [domain]);
   const readyKey = JSON.stringify(ready);
   useEffect(() => { inline?.onReady?.(ready); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [readyKey]);
   // the IDE step works on the created project: it opens once Review has created it

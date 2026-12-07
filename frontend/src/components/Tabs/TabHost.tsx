@@ -7,6 +7,7 @@ import {
 } from "./phaseRegistry";
 import { SetupWizard, STEP_LABEL, type StepId } from "../Wizard/SetupWizard";
 import { ecuSelectClient } from "../../api/ecuSelectClient";
+import { DomainDialog } from "../DomainDialog";
 import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, stepsStatus, type SetupMode } from "./setupSteps";
 import { Icon } from "../Icon";
 import { Dashboard } from "../Tabs/Dashboard";
@@ -164,8 +165,15 @@ export function TabHost() {
   const [ready, setReady] = useState<Partial<Record<StepId, boolean>> | null>(null);
   const [picks, setPicks] = useState<Record<string, StepId>>({});
   const [lastStep, setLastStep] = useState<StepId | null>(null);
+  // the vehicle domain: asked once in a pop-up (at New project; for an older project without one, the first time
+  // a step needs it), never as a step
+  const [domain, setDomain] = useState("");
+  const [pickedDomain, setPickedDomain] = useState<{ value: string; own: boolean } | null>(null);
+  const [askDomain, setAskDomain] = useState(false);
+  const [domainLater, setDomainLater] = useState(false);       // the engineer closed the pop-up: ask again only on request
   useEffect(() => {
     setMode(null); setReady(null); setPicks({}); setLastStep(null);
+    setDomain(""); setPickedDomain(null); setAskDomain(false); setDomainLater(false);
     if (!project) return;
     let alive = true;
     void loadSetupMode(project.id).then((m) => { if (alive) setMode(m); });
@@ -184,7 +192,12 @@ export function TabHost() {
   const shownStep: StepId | null = hosted.length ? (picks[curArea!] && hosted.includes(picks[curArea!]) ? picks[curArea!] : firstOpen) : null;
   useEffect(() => { if (shownStep && shownStep !== lastStep) setLastStep(shownStep); }, [shownStep, lastStep]);
   const wizardStep = shownStep ?? lastStep ?? (mode?.kind === "new" ? "domain" : "domain");
+  // a step that needs the domain, on a project that has none: the pop-up, once
+  const needsDomain = !!ready && ready.domain === false && !!shownStep && shownStep !== "name";
+  useEffect(() => { if (needsDomain && !domainLater && !pickedDomain) setAskDomain(true); }, [needsDomain, domainLater, pickedDomain]);
   const goStep = (st: StepId) => {
+    // the Domain step is not shown anywhere: going there (Back from the ECU, "Go to Domain") opens the pop-up
+    if (st === "domain") { if (ready?.domain === false) setAskDomain(true); else if (mode?.kind === "new") goStep("name"); return; }
     const area = STEP_AREA[st];
     setPicks((p) => ({ ...p, [area]: st }));
     setActiveTab(area);
@@ -206,6 +219,9 @@ export function TabHost() {
 
   const wizard = project && mode && (
     <div className="ph-setup" hidden={!shownStep} data-testid="setup-steps">
+      {curArea === "setup" && domain && (
+        <p className="ph-domain">Vehicle domain <strong>{domain}</strong></p>
+      )}
       {hosted.length > 1 && (
         <div className="ph-steps" role="tablist" aria-label="Set-up steps">
           {hosted.map((st) => (
@@ -225,7 +241,7 @@ export function TabHost() {
           onFinish={async (r) => { const out = await createConfigured(r); setActiveTab("kstack"); return out; }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain }}
         />
       ) : (
         <SetupWizard
@@ -238,7 +254,15 @@ export function TabHost() {
           }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain }}
+        />
+      )}
+      {askDomain && (
+        <DomainDialog
+          name={project.name}
+          value={domain}
+          onCancel={() => { setAskDomain(false); setDomainLater(true); }}
+          onPick={(d, own) => { setPickedDomain({ value: d, own }); setAskDomain(false); }}
         />
       )}
     </div>

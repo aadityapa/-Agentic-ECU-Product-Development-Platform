@@ -111,3 +111,14 @@
 @media (max-width: 720px) {
   .phasetab { flex-basis: 150px; }
 }
+
+/* the vehicle domain pop-up (asked once per project) */
+.modal.domdlg {
+  display: flex; flex-direction: column; gap: 12px; max-height: min(86vh, 760px); width: min(920px, calc(100vw - 32px)); max-width: none;
+  /* solid, so the form behind does not show through (the theme's pop-up surface, else the panel colour) */
+  background: var(--pop-bg, var(--bg-panel)); color: var(--text); border: 1px solid var(--edge, var(--border)); backdrop-filter: none;
+}
+.domdlg__body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.domdlg__veil { z-index: 80; }
+.ph-domain { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+.ph-domain strong { color: var(--text); font-weight: 600; }
