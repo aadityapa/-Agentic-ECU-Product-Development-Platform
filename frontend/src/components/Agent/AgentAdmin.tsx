@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
-import { agentClient, usd, PROVIDER_LABEL, type AdminConfig, type AdminState, type KeyStatus, type Provider, type UserAccess } from "../../api/agentClient";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { agentClient, usd, type AdminConfig, type AdminState, type KeyStatus, type UserAccess } from "../../api/agentClient";
 import "./agent.css";
 
-/** Administrator: the API keys (per provider or one OpenRouter key), the models the studio offers, and who may use which model. */
+/** Administrator: the OpenAI API key, the models the studio offers, and who may use which model. */
+/** Rendered at the end of <body>: a parent with a transform or backdrop filter would otherwise trap the fixed page. */
+const onTop = (n: ReactNode) => createPortal(n, document.body);
+
 export function AgentAdmin({ onClose }: { onClose: () => void }) {
   const [st, setSt] = useState<AdminState | null>(null);
   const [cfg, setCfg] = useState<AdminConfig | null>(null);
@@ -12,6 +16,13 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
   const [find, setFind] = useState("");
 
   const load = (s: AdminState) => { setSt(s); setCfg(JSON.parse(JSON.stringify(s.config))); };
+  useEffect(() => {                       // the page behind does not scroll; Escape closes
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", esc);
+    return () => { document.body.style.overflow = was; window.removeEventListener("keydown", esc); };
+  }, [onClose]);
   useEffect(() => { void agentClient.admin().then(load).catch((e) => setError(e instanceof Error ? e.message : String(e))); }, []);
 
   const run = async (fn: () => Promise<void>, done: string): Promise<boolean> => {
@@ -19,8 +30,8 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
     try { await fn(); setNote(done); return true; } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); }
   };
   if (!st || !cfg) {
-    return <div className="aadm" role="dialog" aria-label="AI models and access">{error ? <p className="wiz__error" role="alert">{error}</p> : "Loading…"}
-      <button type="button" className="btn btn--sm" onClick={onClose}>Close</button></div>;
+    return onTop(<div className="aadm" role="dialog" aria-label="AI models and access">{error ? <p className="wiz__error" role="alert">{error}</p> : "Loading…"}
+      <button type="button" className="btn btn--sm" onClick={onClose}>Close</button></div>);
   }
   const set = (p: Partial<AdminConfig>) => setCfg({ ...cfg, ...p });
   const access = (u: string): UserAccess => cfg.users[u] ?? st.users.find((r) => r.username === u) ?? cfg.newUser;
@@ -28,8 +39,8 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
   const on = st.models.filter((m) => cfg.models[m.id]);
   const rows = st.users.filter((u) => !find.trim() || `${u.name} ${u.username}`.toLowerCase().includes(find.trim().toLowerCase()));
 
-  return (
-    <div className="aadm" role="dialog" aria-label="AI models and access">
+  return onTop(
+    <div className="aadm" role="dialog" aria-modal="true" aria-label="AI models and access">
       <header className="aadm__head">
         <div>
           <h2 className="agent__title">AI models and access</h2>
@@ -46,35 +57,23 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
 
       <div className="aadm__grid">
         <section className="agent__card" aria-label="API key">
-          <h3 className="agent__h">1. API keys</h3>
-          <label className="field"><span className="field__label">How the studio reaches the models</span>
-            <select className="field__input" aria-label="Key mode" value={cfg.keyMode}
-              onChange={(e) => set({ keyMode: e.target.value as AdminConfig["keyMode"] })}>
-              <option value="direct">Separate provider keys (Anthropic key and OpenAI key)</option>
-              <option value="openrouter">One OpenRouter key for all models</option>
-            </select></label>
-          <p className="agent__dim agent__small">{cfg.keyMode === "openrouter"
-            ? "Every model, Claude and GPT, goes through OpenRouter with one key and one bill. Save to apply."
-            : "Claude models use the Anthropic key, GPT models use the OpenAI key. The studio's existing OpenAI key is reused. Save to apply."}</p>
-          {(cfg.keyMode === "openrouter" ? ["openrouter"] as Provider[] : ["anthropic", "openai"] as Provider[]).map((p) => (
-            <KeyCard key={p} k={st.keys[p]} busy={busy}
-              onSave={(v) => run(async () => { const k = await agentClient.setKey(p, v); setSt({ ...st, keys: { ...st.keys, [p]: k } }); }, "Key saved on the server.")}
-              onTest={() => run(async () => { const r = await agentClient.testKey(p); if (!r.ok) throw new Error(r.message); setNote(r.message); }, "")} />
-          ))}
-          <p className="agent__dim agent__small">Only the administrator sees this. On AWS a key can also come from the server's secrets file (ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY) or from AWS Secrets Manager (ANTHROPIC_SECRET_ID).</p>
+          <h3 className="agent__h">1. OpenAI API key</h3>
+          <KeyCard k={st.key} busy={busy}
+            onSave={(v) => run(async () => { const k = await agentClient.setKey(v); setSt({ ...st, key: k }); }, "Key saved on the server.")}
+            onTest={() => void run(async () => { const r = await agentClient.testKey(); if (!r.ok) throw new Error(r.message); setNote(r.message); }, "")} />
+          <p className="agent__dim agent__small">One key runs every model. Only the administrator sees this. On AWS the key can also come from OPENAI_API_KEY in the server's secrets file, the same key the rest of the studio uses.</p>
         </section>
 
         <section className="agent__card" aria-label="Models">
           <h3 className="agent__h">2. Models offered in the studio</h3>
           <table className="agent__table">
-            <thead><tr><th>On</th><th>Model</th><th>Provider</th><th>Use for</th><th>Price / 1M tokens</th><th>Default</th></tr></thead>
+            <thead><tr><th>On</th><th>Model</th><th>Use for</th><th>Price / 1M tokens</th><th>Default</th></tr></thead>
             <tbody>
               {st.models.map((m) => (
                 <tr key={m.id}>
                   <td><input type="checkbox" aria-label={`${m.label} on`} checked={!!cfg.models[m.id]}
                     onChange={(e) => set({ models: { ...cfg.models, [m.id]: e.target.checked } })} /></td>
                   <td className="mono">{m.id}</td>
-                  <td>{PROVIDER_LABEL[m.provider]}{m.ready === false && <span className="agent__warn agent__small"> · no key</span>}</td>
                   <td>{m.use}</td>
                   <td className="mono">{usd(m.inPerM)} in · {usd(m.outPerM)} out</td>
                   <td><input type="radio" name="aadm-default" aria-label={`${m.label} default`} disabled={!cfg.models[m.id]}
@@ -170,34 +169,33 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
   );
 }
 
-const short = (label: string) => label.replace("Claude ", "");
+const short = (label: string) => label.replace("GPT-", "");
 
-/** One provider's key: status, last four characters, replace, and test. The key is never shown again. */
+/** The OpenAI key: status, last four characters, replace, and test. The key is never shown again. */
 function KeyCard({ k, busy, onSave, onTest }: { k: KeyStatus; busy: boolean; onSave: (key: string) => Promise<boolean>; onTest: () => void }) {
   const [key, setKey] = useState("");
-  const prefix = k.provider === "anthropic" ? "sk-ant-" : k.provider === "openrouter" ? "sk-or-" : "sk-";
   return (
-    <div className="aadm__keybox" aria-label={`${k.label} key`}>
+    <div className="aadm__keybox">
       <div className="aadm__key">
         <div>
-          <div className="agent__dim agent__small">{k.label} API key</div>
-          <div className="mono">{k.configured ? `${prefix}••••••••${k.last4}` : "Not set"}</div>
+          <div className="agent__dim agent__small">OpenAI API key</div>
+          <div className="mono">{k.configured ? `sk-••••••••${k.last4}` : "Not set"}</div>
           <div className="agent__dim agent__small">{k.sourceText}</div>
         </div>
         <span className={k.configured ? "agent__ok" : "agent__warn"}>● {k.configured ? "Set" : "Missing"}</span>
       </div>
-      {k.source === "env" || k.source === "aws" ? (
-        <p className="agent__dim agent__small">The server's {k.source === "aws" ? "AWS Secrets Manager secret" : "environment"} provides this key; change it there.</p>
+      {k.source === "env" ? (
+        <p className="agent__dim agent__small">The server's environment provides this key; change it there.</p>
       ) : (
         <form className="aadm__keyform" onSubmit={(e) => { e.preventDefault(); void onSave(key).then((ok) => { if (ok) setKey(""); }); }}>
           <label className="field"><span className="field__label">{k.configured ? "Replace key" : "Enter key"}</span>
-            <input className="field__input" type="password" autoComplete="off" spellCheck={false} aria-label={`${k.label} API key`}
-              placeholder={`${prefix}…`} value={key} onChange={(e) => setKey(e.target.value)} /></label>
+            <input className="field__input" type="password" autoComplete="off" spellCheck={false} aria-label="OpenAI API key"
+              placeholder="sk-…" value={key} onChange={(e) => setKey(e.target.value)} /></label>
           <button type="submit" className="btn btn--sm" disabled={!key.trim() || busy}>Save key</button>
         </form>
       )}
       <div className="agent__actions">
-        <button type="button" className="btn btn--sm" aria-label={`Test ${k.label}`} disabled={!k.configured || busy} onClick={onTest}>Test connection</button>
+        <button type="button" className="btn btn--sm" disabled={!k.configured || busy} onClick={onTest}>Test connection</button>
       </div>
     </div>
   );

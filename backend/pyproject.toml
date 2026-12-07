@@ -20,7 +20,6 @@ dev = [
 ]
 ai = [
     "openai>=1.0",          # real OpenAI provider (optional)
-    "anthropic>=2.0",       # the project AI agent (Claude)
 ]
 
 [tool.pytest.ini_options]

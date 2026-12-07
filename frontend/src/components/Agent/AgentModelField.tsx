@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { agentClient, usd, PROVIDER_LABEL, type Access, type ProjectAgentSettings } from "../../api/agentClient";
+import { agentClient, usd, type Access, type ProjectAgentSettings } from "../../api/agentClient";
 import "./agent.css";
 
 /** The models this engineer may use, from the administrator's settings. Loaded once per page. */
@@ -31,25 +31,16 @@ export function AgentModelField({ value, onChange, label = "AI model for this pr
         <span className="field__label">{label}</span>
         <select className="field__input" aria-label={label} value={value} disabled={disabled || !acc.models.length}
           onChange={(e) => onChange(e.target.value)}>
-          {(["anthropic", "openai"] as const).map((p) => {
-            const mine = acc.models.filter((m) => m.provider === p);
-            const off = acc.notAllowed.filter((m) => m.provider === p);
-            if (!mine.length && !off.length) return null;
-            return (
-              <optgroup key={p} label={PROVIDER_LABEL[p]}>
-                {mine.map((m) => (
-                  <option key={m.id} value={m.id}>{m.id} · {m.use.toLowerCase()}{m.id === acc.defaultModel ? " (default)" : ""}{m.ready === false ? " · key not set" : ""}</option>
-                ))}
-                {off.map((m) => (
-                  <option key={m.id} value={m.id} disabled>{m.id} · not allowed for you, ask your admin</option>
-                ))}
-              </optgroup>
-            );
-          })}
+          {acc.models.map((m) => (
+            <option key={m.id} value={m.id}>{m.id} · {m.use.toLowerCase()}{m.id === acc.defaultModel ? " (default)" : ""}</option>
+          ))}
+          {acc.notAllowed.map((m) => (
+            <option key={m.id} value={m.id} disabled>{m.id} · not allowed for you, ask your admin</option>
+          ))}
         </select>
       </label>
-      {acc.models.find((m) => m.id === value)?.ready === false && (
-        <p className="agent__warn agent__small">The administrator has not set the key for this model's provider yet.</p>
+      {!acc.keyConfigured && acc.models.length > 0 && (
+        <p className="agent__warn agent__small">The administrator has not set the OpenAI API key yet.</p>
       )}
       {!acc.models.length && <p className="agent__warn agent__small">No model is allowed for your account yet. Ask your administrator.</p>}
       {acc.monthlyLimitUsd !== null && (

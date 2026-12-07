@@ -20,7 +20,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 RUN pip install --no-cache-dir \
       "fastapi>=0.110" "uvicorn[standard]>=0.29" "pydantic>=2.6" "python-multipart>=0.0.9" \
-      "openpyxl>=3.1" "pypdf>=4.2" "python-docx>=1.1" "openai>=1.0" "anthropic>=2.0" "lxml>=5"
+      "openpyxl>=3.1" "pypdf>=4.2" "python-docx>=1.1" "openai>=1.0" "lxml>=5"
 COPY backend/ backend/
 COPY KStack/ KStack/
 COPY shared/ shared/

@@ -79,8 +79,15 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* administrator's page */
-.aadm { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--bg); padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-.aadm__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+/* A full-screen page of its own: solid, above everything (the start page's glass panels must not show through). */
+.aadm { position: fixed; inset: 0; z-index: 1000; isolation: isolate; overflow: auto; overscroll-behavior: contain;
+  background: radial-gradient(1200px 600px at 20% -10%, #14254a 0%, transparent 60%), #070c17;
+  padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.aadm .agent__card { background: #0f1828; border-color: rgba(255, 255, 255, .10); min-width: 0; }
+.aadm__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .aadm__grid { grid-template-columns: 1fr; } }
+.aadm .agent__table td.mono, .aadm .agent__table th { white-space: nowrap; }
+.aadm__head { position: sticky; top: -20px; z-index: 1; margin: -20px -24px 0; padding: 20px 24px 12px; background: #070c17; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .aadm__key { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
 .aadm__keyform { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .aadm__keyform .field { flex: 1; min-width: 200px; margin: 0; }
