@@ -128,6 +128,8 @@ export default function Board3D(props: Props) {
   const engine = useRef<Engine | null>(null);
   const live = useRef(props);
   const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState(false);       // the graphics driver dropped the 3D view
+  const [gen, setGen] = useState(0);             // bumped to build the 3D view again
   const [lidOpen, setLidOpen] = useState(scene === "open");
   const [colours, setColours] = useState(scene === "connectors");
   const coloursRef = useRef(colours);
@@ -141,13 +143,27 @@ export default function Board3D(props: Props) {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
-    } catch {
+    // Some browsers refuse the first choice (no anti-aliasing on that GPU, or
+    // the GPU is busy): try plainer settings before giving up.
+    let made: THREE.WebGLRenderer | null = null;
+    for (const opts of [
+      { antialias: true, powerPreference: "high-performance" as const },
+      { antialias: false },
+    ]) {
+      try {
+        made = new THREE.WebGLRenderer(opts);
+        break;
+      } catch (err) {
+        console.warn("WebGL renderer not created with", opts, err);
+      }
+    }
+    if (!made) {
       setFailed(true);
       return;
     }
+    const renderer = made;
+    const onLost = (ev: Event) => { ev.preventDefault(); setLost(true); };
+    renderer.domElement.addEventListener("webglcontextlost", onLost);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -340,12 +356,16 @@ export default function Board3D(props: Props) {
       controls.dispose();
       if (e.model) disposeModel(e.model);
       e.composer?.dispose();
+      el.removeEventListener("webglcontextlost", onLost);
       renderer.dispose();
+      // give the graphics context back now: browsers allow only a few at a time,
+      // and switching between 3D and Simulate makes a new one each time
+      renderer.forceContextLoss();
       el.remove();
       engine.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [gen]);
 
   // ---- rebuild the model when the hardware changes (not on every keystroke) ----
   const signature = useMemo(
@@ -361,7 +381,7 @@ export default function Board3D(props: Props) {
     e.model.lid.position.y = lidY;
     e.scene.add(e.model.root);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, failed]);
+  }, [signature, failed, gen]);
 
   // ---- the wizard step picks the scene: lid, viewpoint, pin colours ----
   useEffect(() => {
@@ -383,16 +403,34 @@ export default function Board3D(props: Props) {
     if (e) { e.view = lidOpen ? "open" : "closed"; e.moved = false; e.fly = viewpoint(e.view, e.camera); }
   };
 
+  const redraw = () => { setFailed(false); setLost(false); setGen((g) => g + 1); };
+
   if (failed)
     return (
       <div className="stage3d__fallback" role="status">
         <strong>The 3D view cannot be drawn in this browser.</strong>
-        <span>It needs WebGL, which is switched off or not available here. The Board and Pin map tabs show the same hardware.</span>
+        <span>
+          It needs WebGL, which is switched off or not available here. In Chrome or Edge, turn on
+          "Use graphics acceleration when available" (Settings, System), restart the browser and try again.
+        </span>
+        <span>The Board and Pin map tabs show the same hardware.</span>
+        <span className="stage3d__actions">
+          <button className="stage3d__btn" onClick={redraw}>Try again</button>
+        </span>
       </div>
     );
 
   return (
     <div className="stage3d">
+      {lost && (
+        <div className="stage3d__fallback stage3d__fallback--over" role="status">
+          <strong>The graphics card stopped the 3D view.</strong>
+          <span>This happens when the GPU is busy or its driver restarts.</span>
+          <span className="stage3d__actions">
+            <button className="stage3d__btn" onClick={redraw}>Draw it again</button>
+          </span>
+        </div>
+      )}
       <div ref={hostRef} className="stage3d__canvas" role="img" aria-label={`${variant.name} in 3D`} data-selected={selectedKey ?? ""} />
       <div className="stage3d__tools">
         <div className="stage3d__seg" role="group" aria-label="Housing">

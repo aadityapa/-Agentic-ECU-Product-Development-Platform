@@ -1,6 +1,8 @@
 import type { Application } from "../../api/workspaceClient";
 import { FunctionBlocks, FunctionFlowChart, FunctionFlowDiagram } from "./FunctionViews";
-import { Suspense, lazy, useEffect, useMemo, useState, useRef } from "react";
+import { Suspense, useEffect, useMemo, useState, useRef } from "react";
+import { lazyWithReload } from "../../lazyWithReload";
+import { Stage3DBoundary } from "./Stage3DBoundary";
 import type {
   CanChannel,
   IoRequirement,
@@ -16,7 +18,8 @@ import { DRIVER_NAME, colsOf, computePcb, layoutConnector } from "./pcbLayout";
 import type { Scene3D } from "./Board3D";
 
 // The 3D engine is large; load it only when the 3D view is opened.
-const Board3D = lazy(() => import("./Board3D"));
+// After a deployment an open page asks for the old file name: it reloads once instead of failing.
+const Board3D = lazyWithReload(() => import("./Board3D"));
 
 // Live hardware view. Four drawings of the same state:
 //   3d     — the whole unit as a model you can turn through 360 degrees
@@ -157,6 +160,7 @@ export function BoardStage(props: StageProps) {
       <div className={`stage__canvas ${in3d && variant ? "stage__canvas--3d" : ""}`}>
         {in3d && variant && (
           <div className={`stage__3d ${simulating ? "has-sim" : ""}`}>
+            <Stage3DBoundary>
             <Suspense fallback={<p className="stage__muted">Loading the 3D view…</p>}>
               <Board3D
                 variant={variant}
@@ -174,6 +178,7 @@ export function BoardStage(props: StageProps) {
                 phys={simulating ? phys : null}
               />
             </Suspense>
+            </Stage3DBoundary>
             {simulating && result && (
               <SimPanel
                 variant={variant}

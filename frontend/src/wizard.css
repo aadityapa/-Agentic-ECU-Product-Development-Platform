@@ -164,6 +164,9 @@
 .stage3d__seg button:focus-visible, .stage3d__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .stage3d__fallback { max-width: 420px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-dim); text-align: center; }
 .stage3d__fallback strong { color: var(--text); }
+.stage3d__actions { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
+.stage3d__fallback--over { position: absolute; inset: 0; z-index: 3; max-width: none; justify-content: center; align-items: center; padding: 24px; background: rgba(12, 15, 19, 0.88); color: #cfd6e0; }
+.stage3d__fallback--over strong { color: #fff; }
 
 /* simulation panel */
 .sim { min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); background: var(--bg-panel); padding: 0 0 14px; font-size: 12px; }
