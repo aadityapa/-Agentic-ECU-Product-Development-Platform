@@ -354,7 +354,7 @@ def module_set(sel: EcuSelection, plan: list[PortPinPlan], can_channels: list[di
     hw, req = sel.hardware, sel.requirement
     adc = _mux(plan, r"^(ADC|AN|ANI)")
     icu = _mux(plan, r"^FTM") if sel.variantId == "abs" else []
-    pwm = _mux(plan, r"^(T\d*CCU|TO\d|PWM)")
+    pwm = _mux(plan, r"^(T\d*CCU|TO\d|PWM|EGTM_A?TOM)")
     spi = _mux(plan, r"(SPI|SSI|SCK|^SO\d|MTSR|MRST|SCLK|I2C)")
     lins = hw.linChannels or []
     mods: list[tuple[str, str, str | None]] = [

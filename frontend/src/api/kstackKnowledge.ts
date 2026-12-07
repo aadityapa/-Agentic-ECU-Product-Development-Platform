@@ -85,6 +85,11 @@ export function routePins<T extends Op>(ops: T[], asks: PinAsk[], kn: Knowledge)
       if (!f) { notes.push(`${a.name}: ${pad.pad} has no ${a.function}; its mode is left as K-Stack has it`); route.set(a.name, [{ op: "set", path: at, name: "PortPinDirection", value: dir } as T]); continue; }
       // a function without its own mode is an input the peripheral selects itself: the pad stays in its default mode
       mode = f.portPinMode || mode0;
+      // an output on an ALT slot K-Stack's PortPinMode does not list (TC4D7 0209: ALT8..ALT15, eGTM is ALT9) cannot be selected: said, mode not sent
+      if (!f.portPinMode && f.dir === "OUT" && /^ALT\d+$/.test(f.mode ?? "")) {
+        if (allowed(pad, "PortPinMode", f.mode!)) mode = f.mode!;
+        else { mode = ""; notes.push(`${a.name}: ${f.signal} is ${f.mode} on ${pad.pad}, which K-Stack's PortPinMode does not offer; the mode is left as K-Stack has it`); }
+      }
       mux = f.muxSignal ?? "";
       dir = f.dir === "OUT" ? "PORT_PIN_OUT" : "PORT_PIN_IN";
     } else if (a.use === "analog") dir = "PORT_PIN_IN";
