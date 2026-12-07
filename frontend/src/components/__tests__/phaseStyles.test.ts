@@ -7,9 +7,11 @@ import { describe, it, expect } from "vitest";
 type Fs = { readFileSync(p: string, e: string): string; readdirSync(p: string): string[]; statSync(p: string): { isDirectory(): boolean } };
 const load = async (): Promise<{ fs: Fs; root: string }> => {
   const fs = (await import(/* @vite-ignore */ "node:" + "fs")) as Fs;
-  // the tests run from the frontend folder
+  // the tests normally run from the frontend folder
   const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd().split("\\").join("/");
-  return { fs, root: `${cwd}/src/` };
+  // run from the repository root, the sources are one folder down
+  const root = fs.readdirSync(cwd).includes("src") ? `${cwd}/src/` : `${cwd}/frontend/src/`;
+  return { fs, root };
 };
 const walk = (fs: Fs, dir: string, ext: RegExp): string[] =>
   fs.readdirSync(dir).flatMap((n) => {

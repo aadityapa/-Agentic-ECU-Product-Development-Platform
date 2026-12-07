@@ -6,7 +6,7 @@
 > *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · `main` (local, not pushed, not deployed): the vehicle domain asked once in a pop-up, in the commit that carries this line, on top of `429bdd5` (KARNEX logo, Home button, light theme) · AWS: the live site's files carry the KARNEX theme and the New project form, so it appears to run `429bdd5` (deployed by the theme thread; not confirmed from the server here); this commit is not deployed
+**Last updated:** 2026-12-07 · `main` (local, not pushed, not deployed): the vehicle domain asked once in a pop-up, in the commit that carries this line, on top of `429bdd5` (KARNEX logo, Home button, light theme) · AWS runs `429bdd5` (KARNEX logo and theme, recorded in `83d607e`; the live site's files carry the theme and the New project form); `26f2f21` and later are not deployed
 
 ---
 
@@ -364,6 +364,7 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 
 ## Change log
 
+- 2026-12-07 — The style guard test (`phaseStyles.test.ts`) also runs from the repository root. Frontend 301 pass from `frontend`.
 - 2026-12-07 — The vehicle domain is asked once, in a pop-up at New project (and once for an older project without one); Project setup no longer has a Domain step and shows the domain read-only. Frontend 301 pass, tsc clean, vite build OK, checked in a browser; backend unchanged. Committed on `main` on top of `429bdd5`, not pushed, not deployed.
 - 2026-12-07 — KARNEX logo in place of the studio name (landing, Start here, sign-in, project header), Home button beside the user in the project header (the logo goes Home too), light theme in the logo's colours, title bar wraps on narrow screens. Merged into `main` (`429bdd5`), pushed by the engineer and deployed on AWS (`sudo karnex-pull`; server checkout at `429bdd5`, containers up, live page checked).
 - 2026-12-07 — Overview cards compact and checked in a browser; the hidden set-up step no longer shows under a phase overview (bug of `77f6782`, found in the browser); guard test for unstyled ph-* classes. Frontend 299 pass, tsc clean, vite build OK; backend unchanged. Committed on `main`, not pushed, not deployed (AWS runs `8c22354`).
