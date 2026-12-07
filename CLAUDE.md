@@ -6,7 +6,7 @@
 > *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · `main`: leftovers of the removed project-information fields fixed (Status summary, Project Configuration texts, New project text), in the commit that carries this line, pushed to GitHub `main`; deploy pending · AWS runs `d7240d6` (deployed 2026-12-07 about 21:04 IST and checked live: Project setup shows only Project / Domain / ECU, AI agent & access has the model settings); this commit pushed, deploy pending
+**Last updated:** 2026-12-07 · `main` = GitHub `main`: this CLAUDE.md commit on top of `ab22ab9` · AWS runs `ab22ab9` (deployed 2026-12-07 about 21:12 IST with `sudo karnex-pull`; app and nginx rebuilt, web running, site 200; checked live in the VCU project: Status summary without a customer line or a "Complete project setup" prompt, Project Configuration's new texts, Project setup with only Project / Domain / ECU). Commits after `ab22ab9` are documentation only, so GitHub can be one docs commit ahead of the server
 
 ---
 
@@ -382,6 +382,7 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 
 ## Change log
 
+- 2026-12-07 — Deployed `ab22ab9` to AWS (by the project's assistant) and checked live; CLAUDE.md records it (docs only, no deploy needed).
 - 2026-12-07 — Deployed `d7240d6` to AWS (by the project's assistant; checked live). Then: leftovers of the removed project-information fields fixed (Status summary prompt, Project Configuration texts, New project text). Frontend 309 pass, tsc clean, vite build OK; backend unchanged. Committed and pushed to GitHub `main`; deploy pending.
 - 2026-12-07 — Project-information cards removed from Project setup (name, domain and ECU only); AI model settings in AI agent & access; backend and saved data kept. Frontend 308 pass, tsc clean, vite build OK; backend unchanged. Committed and pushed to GitHub `main`, not deployed.
 - 2026-12-07 — Old Project setup form removed everywhere; its fields in Project setup's cards (still saved to the project's set-up), the Status summary reads the new customer. Frontend 311 pass, tsc clean, vite build OK; backend unchanged. Committed and pushed to GitHub `main` (engineer's request), not deployed.
