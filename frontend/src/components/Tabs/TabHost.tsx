@@ -21,6 +21,7 @@ import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
+import { FlashPage } from "../Flash/FlashPage";
 import { TestSpecView } from "../Wizard/TestSpecView";
 import "./phases.css";
 
@@ -105,6 +106,8 @@ function AreaScreen({ area, project, open }: { area: AreaDef; project: Project; 
         {av?.simulation && <SimulationPanel project={project} />}
       </>
     );
+    case "flashing":
+    case "flash": return <FlashPage key={project.id} project={project} />;
     case "testspec": return (
       <><AreaHead area={area} /><TestSpecView key="spec" source={{ kind: "project", projectId: project.id }} projectName={project.name} /></>
     );

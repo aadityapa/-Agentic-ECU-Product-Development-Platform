@@ -55,7 +55,7 @@ export const AREAS: AreaDef[] = [
   { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
   { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
   { id: "release", label: "Release software", desc: "Version, sign and archive a build as a software release.", phase: "swdesign", kind: "new", icon: "box" },
-  { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU.", phase: "swdesign", kind: "new", icon: "link" },
+  { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU through its bootloader with K-Flash.", phase: "swdesign", kind: "existing", icon: "bolt", tab: "flash" },
   // Hardware Design
   { id: "hwarch", label: "Hardware architecture", desc: "Blocks of the ECU hardware: supply, MCU, inputs, outputs and transceivers.", phase: "hwdesign", kind: "new", icon: "cube" },
   { id: "circuit", label: "Circuit design", desc: "Input conditioning, output drivers and protection circuits per signal.", phase: "hwdesign", kind: "new", icon: "pulse" },
@@ -66,7 +66,7 @@ export const AREAS: AreaDef[] = [
   // Validation & Verification
   { id: "testenv", label: "Test environment", desc: "The test bench in VEH-SIM or CANoe: simulated ECUs, panels, channels and HIL wiring.", phase: "vv", kind: "existing", icon: "wave", tab: "testenv" },
   { id: "testspec", label: "Test specification", desc: "One test specification per feature: functional, network and hardware tests.", phase: "vv", kind: "existing", icon: "check" },
-  { id: "flash", label: "Flash", desc: "Flash the build under test onto the bench or HIL ECU before a run.", phase: "vv", kind: "new", icon: "link" },
+  { id: "flash", label: "Flash", desc: "Flash the build under test onto the bench or HIL ECU before a run, with K-Flash.", phase: "vv", kind: "existing", icon: "bolt", tab: "flash" },
   { id: "automation", label: "Automation", desc: "The test scripts: Python (pytest) and CAPL for CANoe.", phase: "vv", kind: "existing", icon: "code" },
   { id: "reportanalysis", label: "Report analysis", desc: "Results of the test runs: passed, failed, trends and the failing signals.", phase: "vv", kind: "new", icon: "pulse" },
   { id: "delivery", label: "Delivery report", desc: "Project summary and the complete delivery package.", phase: "vv", kind: "existing", icon: "box", tab: "reports" },
@@ -114,7 +114,7 @@ export function resolvePlace(active: string | null | undefined): Place {
 }
 
 // Tabs the server's workflow does not list are open in every project.
-const ALWAYS_OPEN = new Set(["dashboard", "settings", "agent", "ide", "testenv"]);
+const ALWAYS_OPEN = new Set(["dashboard", "settings", "agent", "ide", "testenv", "flash"]);
 
 /** Whether the area's screen can be used yet (an area whose tab the workflow still holds is locked). */
 export function areaOpen(area: AreaDef, availability: Record<string, boolean> | undefined): boolean {

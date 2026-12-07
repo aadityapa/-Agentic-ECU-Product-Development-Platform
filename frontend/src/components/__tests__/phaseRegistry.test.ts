@@ -25,8 +25,8 @@ describe("phaseRegistry", () => {
 
   it("marks the new areas and the global board", () => {
     const fresh = AREAS.filter((a) => a.kind === "new").map((a) => a.id);
-    expect(fresh).toEqual(["release", "flashing", "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom",
-      "flash", "reportanalysis", "milestones", "risks", "export"]);
+    expect(fresh).toEqual(["release", "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom",
+      "reportanalysis", "milestones", "risks", "export"]);
     expect(AREAS.find((a) => a.id === "board")?.global).toBe(true);
     expect(new Set(AREAS.map((a) => a.id)).size).toBe(AREAS.length);
   });
@@ -55,6 +55,14 @@ describe("phaseRegistry", () => {
     expect(areaStatus(sysarch, project)).toBe("locked");
     expect(areaStatus(AREAS.find((a) => a.id === "milestones")!, project)).toBe("new");
     expect(areaStatus(AREAS.find((a) => a.id === "board")!, project)).toBe("ready");
+  });
+
+  it("opens K-Flash's Flashing page in every project: after Release software and after Test specification", () => {
+    expect(AREAS.find((a) => a.id === "flashing")).toMatchObject({ kind: "existing", phase: "swdesign", tab: "flash" });
+    expect(AREAS.find((a) => a.id === "flash")).toMatchObject({ kind: "existing", phase: "vv", tab: "flash" });
+    expect(areaOpen(AREAS.find((a) => a.id === "flashing")!, {})).toBe(true);
+    expect(areaOpen(AREAS.find((a) => a.id === "flash")!, undefined)).toBe(true);
+    expect(resolvePlace("flash")).toMatchObject({ kind: "area", area: { id: "flash" } });
   });
 
   it("counts a phase's workflow stages", () => {
