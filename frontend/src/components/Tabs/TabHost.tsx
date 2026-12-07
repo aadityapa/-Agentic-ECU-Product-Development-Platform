@@ -1,10 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Project } from "../../types/project";
 import { useProject } from "../../state/projectStore";
 import {
   PHASES, STATUS_TEXT, areaOpen, areaStatus, areasOf, phaseProgress, resolvePlace,
-  type AreaDef, type PhaseDef,
+  type AreaDef, type AreaStatus, type PhaseDef,
 } from "./phaseRegistry";
+import { SetupWizard, STEP_LABEL, type StepId } from "../Wizard/SetupWizard";
+import { ecuSelectClient } from "../../api/ecuSelectClient";
+import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, stepsStatus, type SetupMode } from "./setupSteps";
 import { Icon } from "../Icon";
 import { Dashboard } from "../Tabs/Dashboard";
 import { ProjectSetupForm } from "../Tabs/ProjectSetupForm";
@@ -13,7 +16,6 @@ import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import { BuildPage } from "../Tabs/BuildPage";
 import { AnalysisPanel } from "../Tabs/AnalysisPanel";
-import { EcuSelectPanel } from "../Tabs/EcuSelectPanel";
 import { WorkspacePanel } from "../Tabs/WorkspacePanel";
 import { PeripheralSettingsPanel } from "../Tabs/PeripheralSettingsPanel";
 import { ApplicationDiagramPanel } from "../Tabs/ApplicationDiagramPanel";
@@ -63,12 +65,12 @@ function LockedArea({ area }: { area: AreaDef }) {
 }
 
 /** The existing screen(s) of an area, as they were. */
-function AreaScreen({ area, project, open }: { area: AreaDef; project: Project; open: (id: string) => void }) {
+function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project: Project; open: (id: string) => void; settingUp: boolean }) {
   const av = project.tabAvailability;
   switch (area.id) {
     case "setup": return <ProjectSetupForm project={project} />;
     case "agent": return <AgentPanel key={project.id} project={project} />;
-    case "board": return (<><AreaHead area={area} /><EcuSelectPanel project={project} /></>);
+    case "board": return null;
     case "specs": return <Requirements project={project} />;
     case "analysis": return (
       <>
@@ -108,7 +110,7 @@ function AreaScreen({ area, project, open }: { area: AreaDef; project: Project; 
     );
     case "flashing":
     case "flash": return <FlashPage key={project.id} project={project} />;
-    case "testspec": return (
+    case "testspec": return settingUp ? null : (
       <><AreaHead area={area} /><TestSpecView key="spec" source={{ kind: "project", projectId: project.id }} projectName={project.name} /></>
     );
     case "automation": return (
@@ -120,7 +122,7 @@ function AreaScreen({ area, project, open }: { area: AreaDef; project: Project; 
   }
 }
 
-function PhaseOverview({ phase, project, open }: { phase: PhaseDef; project: Project; open: (id: string) => void }) {
+function PhaseOverview({ phase, open, statusOf }: { phase: PhaseDef; open: (id: string) => void; statusOf: (a: AreaDef) => AreaStatus }) {
   return (
     <section className="ph-ov" data-testid="phase-overview">
       <header className="ph-area__head">
@@ -129,7 +131,7 @@ function PhaseOverview({ phase, project, open }: { phase: PhaseDef; project: Pro
       </header>
       <ul className="ph-ov__grid" aria-label={`${phase.label} areas`}>
         {areasOf(phase.id).map((a) => {
-          const st = areaStatus(a, project);
+          const st = statusOf(a);
           return (
             <li key={a.id}>
               <button type="button" className={`ph-card ph-card--${a.kind}`} onClick={() => open(a.id)}>
@@ -150,17 +152,102 @@ function PhaseOverview({ phase, project, open }: { phase: PhaseDef; project: Pro
 }
 
 export function TabHost() {
-  const { project, activeTab, setActiveTab } = useProject();
+  const { project, activeTab, setActiveTab, createConfigured, refreshProject } = useProject();
   const place = resolvePlace(activeTab);
   const curPhase = place.phase.id;
   const curArea = place.kind === "area" ? place.area.id : null;
+
+  // The set-up steps (the old wizard's) live in their areas: one SetupWizard per project, kept while the project
+  // is open, shown inline in the area of the step it is on and hidden elsewhere.
+  const [mode, setMode] = useState<SetupMode | null>(null);
+  const [ready, setReady] = useState<Partial<Record<StepId, boolean>> | null>(null);
+  const [picks, setPicks] = useState<Record<string, StepId>>({});
+  const [lastStep, setLastStep] = useState<StepId | null>(null);
+  useEffect(() => {
+    setMode(null); setReady(null); setPicks({}); setLastStep(null);
+    if (!project) return;
+    let alive = true;
+    void loadSetupMode(project.id).then((m) => { if (alive) setMode(m); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id]);
+  const areaUsable = place.kind === "area" && place.area.kind !== "new" && !!project && areaOpen(place.area, project.tabAvailability);
+  const hosted = curArea && areaUsable ? stepsIn(curArea, mode) : [];
+  // an area opened for the first time shows its first step not filled in yet; after that the step stays put
+  useEffect(() => {
+    if (!curArea || hosted.length === 0 || picks[curArea] || !ready) return;
+    setPicks((p) => ({ ...p, [curArea]: hosted.find((x) => ready && !ready[x]) ?? hosted[0] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curArea, hosted.join(), !!ready]);
+  const firstOpen = hosted.find((x) => ready && !ready[x]) ?? hosted[0];
+  const shownStep: StepId | null = hosted.length ? (picks[curArea!] && hosted.includes(picks[curArea!]) ? picks[curArea!] : firstOpen) : null;
+  useEffect(() => { if (shownStep && shownStep !== lastStep) setLastStep(shownStep); }, [shownStep, lastStep]);
+  const wizardStep = shownStep ?? lastStep ?? (mode?.kind === "new" ? "domain" : "domain");
+  const goStep = (st: StepId) => {
+    const area = STEP_AREA[st];
+    setPicks((p) => ({ ...p, [area]: st }));
+    setActiveTab(area);
+  };
+  const statusOf = (a: AreaDef): AreaStatus => {
+    const base = areaStatus(a, project);
+    if (base === "new" || base === "locked") return base;
+    return stepsStatus(stepsIn(a.id, mode), ready) ?? base;
+  };
+  /** % done of a phase from its areas that track progress (set-up steps, workflow stages); null: none does. */
+  const phasePct = (p: PhaseDef): number | null => {
+    const tracked = areasOf(p.id).map(statusOf).filter((st) => st === "done" || st === "active" || st === "pending" || st === "blocked");
+    if (tracked.length === 0) {
+      const prog = phaseProgress(p, project?.workflow);
+      return prog ? Math.round((prog.done / prog.total) * 100) : null;
+    }
+    return Math.round((tracked.reduce((n, st) => n + (st === "done" ? 1 : st === "active" ? 0.5 : 0), 0) / tracked.length) * 100);
+  };
+
+  const wizard = project && mode && (
+    <div className="ph-setup" hidden={!shownStep} data-testid="setup-steps">
+      {hosted.length > 1 && (
+        <div className="ph-steps" role="tablist" aria-label="Set-up steps">
+          {hosted.map((st) => (
+            <button key={st} type="button" role="tab" aria-selected={st === shownStep}
+              className={`ph-step ${st === shownStep ? "is-on" : ""}`} onClick={() => setPicks((p) => ({ ...p, [curArea!]: st }))}>
+              <span className={`ph-dot ph-dot--${ready?.[st] ? "done" : "pending"}`} />
+              {STEP_LABEL[st]}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode.kind === "new" ? (
+        <SetupWizard
+          key={`${project.id}:new`}
+          resume={{ projectId: project.id, name: project.name, draft: mode.draft }}
+          onKeep={keepSetup}
+          onFinish={async (r) => { const out = await createConfigured(r); setActiveTab("kstack"); return out; }}
+          onCancel={() => undefined}
+          onDone={(tab) => setActiveTab(tab ?? "summary")}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady }}
+        />
+      ) : (
+        <SetupWizard
+          key={`${project.id}:edit`}
+          existing={{ name: project.name, selection: mode.selection }}
+          onFinish={async (r) => {
+            const saved = await ecuSelectClient.confirm(project.id, r.ecuNo, r.requirement, r.variantId, r.hardware, r.custom);
+            setMode({ kind: "edit", selection: saved });
+            await refreshProject();
+          }}
+          onCancel={() => undefined}
+          onDone={(tab) => setActiveTab(tab ?? "summary")}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady }}
+        />
+      )}
+    </div>
+  );
 
   return (
     <div className="tabhost tabhost--phases">
       <nav className="phasetabs" role="tablist" aria-label="Phases" data-testid="phasebar">
         {PHASES.map((p, i) => {
-          const prog = phaseProgress(p, project?.workflow);
-          const pct = prog ? Math.round((prog.done / prog.total) * 100) : null;
+          const pct = phasePct(p);
           const n = areasOf(p.id).length;
           return (
             <button key={p.id} type="button" role="tab" aria-selected={curPhase === p.id}
@@ -178,7 +265,7 @@ export function TabHost() {
           Overview
         </button>
         {areasOf(curPhase).map((a) => {
-          const st = areaStatus(a, project);
+          const st = statusOf(a);
           return (
             <button key={a.id} type="button" role="tab" aria-selected={curArea === a.id}
               className={`areatab ${curArea === a.id ? "is-on" : ""} ${a.kind === "new" ? "areatab--new" : ""}`}
@@ -191,11 +278,12 @@ export function TabHost() {
       </nav>
 
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
-        {project && place.kind === "phase" && <PhaseOverview phase={place.phase} project={project} open={setActiveTab} />}
+        {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} />}
+        {wizard}
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
-              : <AreaScreen area={place.area} project={project} open={setActiveTab} />
+              : <AreaScreen area={place.area} project={project} open={setActiveTab} settingUp={mode?.kind === "new"} />
         )}
       </div>
     </div>

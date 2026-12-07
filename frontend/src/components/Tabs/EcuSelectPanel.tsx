@@ -7,22 +7,20 @@ import {
   type KarnexVariant,
 } from "../../api/ecuSelectClient";
 import { BoardStage, type StageView } from "../Wizard/BoardStage";
-import { SetupWizard } from "../Wizard/SetupWizard";
 import { assignPins, completeRequirement, editsFromSetup, placementsFromSetup } from "../Wizard/wizardModel";
 
 // Dashboard card for the project's ECU and Karnex hardware. Shows what the
-// setup wizard saved, with the same live board drawing, and reopens the
-// wizard to change it. Projects started from a requirements import have no
+// set-up saved, with the same live board drawing; "Edit hardware" opens the
+// Hardware board & HSIS area, where the set-up steps are. Projects started from a requirements import have no
 // hardware yet; the card offers to set it up.
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function EcuSelectPanel({ project }: { project: Project }) {
-  const { refreshProject } = useProject();
+  const { setActiveTab } = useProject();
   const [selection, setSelection] = useState<EcuSelection | null>(null);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [view, setView] = useState<StageView>("3d");
   const [error, setError] = useState<string | null>(null);
 
@@ -55,19 +53,6 @@ export function EcuSelectPanel({ project }: { project: Project }) {
   );
   const match = selection?.matches.find((m) => m.variantId === selection.variantId) ?? null;
 
-  const wizard = editing && (
-    <SetupWizard
-      existing={{ name: project.name, selection }}
-      onCancel={() => setEditing(false)}
-      onFinish={async (r) => {
-        const saved = await ecuSelectClient.confirm(project.id, r.ecuNo, r.requirement, r.variantId, r.hardware, r.custom);
-        setSelection(saved);
-        setEditing(false);
-        await refreshProject();
-      }}
-    />
-  );
-
   if (error) return <p className="an__error">{error}</p>;
   if (!loaded) return null;
 
@@ -79,9 +64,8 @@ export function EcuSelectPanel({ project }: { project: Project }) {
         </div>
         <div className="hw__empty">
           <span>No ECU or board is set for this project yet. Pick the ECU, its inputs, outputs and networks, and the matching Karnex board is selected.</span>
-          <button className="btn btn--primary" onClick={() => setEditing(true)}>Set up hardware</button>
+          <button className="btn btn--primary" onClick={() => setActiveTab("board")}>Set up hardware</button>
         </div>
-        {wizard}
       </section>
     );
   }
@@ -94,7 +78,7 @@ export function EcuSelectPanel({ project }: { project: Project }) {
           <h3 className="hw__title">{selection.ecuName}</h3>
           <p className="hw__sub">{selection.category}</p>
         </div>
-        <button className="btn" onClick={() => setEditing(true)}>Edit hardware</button>
+        <button className="btn" onClick={() => setActiveTab("board")}>Edit hardware</button>
       </div>
       <div className="hw__grid">
         <dl className="hw__facts">
@@ -155,7 +139,6 @@ export function EcuSelectPanel({ project }: { project: Project }) {
           />
         </div>
       </div>
-      {wizard}
     </section>
   );
 }

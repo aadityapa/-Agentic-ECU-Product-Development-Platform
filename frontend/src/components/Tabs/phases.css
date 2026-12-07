@@ -82,6 +82,21 @@
 .ph-new__title { margin: 6px 0 0; font-size: 20px; }
 .ph-new__desc { margin: 0; color: var(--text-dim); font-size: 13.5px; }
 
+/* the set-up steps (the old wizard's) inside their area */
+.ph-setup { display: flex; flex-direction: column; gap: 10px; margin: 0 0 22px; }
+.ph-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.ph-step {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 34px; border: 1px solid #23303f;
+  border-radius: 8px; background: transparent; color: var(--text-dim); font: inherit; font-size: 13px; cursor: pointer;
+}
+.ph-step.is-on { color: var(--text); background: #182230; border-color: #2c4a7a; }
+.ph-step:focus-visible { outline: 2px solid #4f8cff; outline-offset: 2px; }
+.wiz.wiz--inline {
+  position: relative; inset: auto; z-index: auto; height: min(860px, calc(100vh - 250px)); min-height: 560px;
+  border: 1px solid #23303f; border-radius: 12px; overflow: hidden;
+}
+.wiz__prereq { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+
 @media (max-width: 720px) {
   .phasetab { flex-basis: 150px; }
 }

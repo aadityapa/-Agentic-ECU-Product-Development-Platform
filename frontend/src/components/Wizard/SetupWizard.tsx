@@ -120,13 +120,16 @@ interface Props {
   resume?: { projectId: string; name: string; draft: WizardDraft | null };
   /** Keeps the set-up with its project (made on the first call) and returns the project's id. */
   onKeep?: (draft: WizardDraft, projectId: string | null, name: string) => Promise<string | null>;
+  /** Shown inside a project area instead of over the window: the area chooses the step, Back and Continue
+   *  ask the area to move (`onStep`), and `onReady` reports which steps are filled in. */
+  inline?: { step: StepId; onStep: (step: StepId) => void; onReady?: (ready: Record<StepId, boolean>) => void };
 }
 
-type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
+export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
 // the board is matched against the finalized signals and counts, not the other way round.
 const EDIT_STEPS: StepId[] = ["domain", "ecu", "fns", "io", "board", "net", "pins", "review"];
-const STEP_LABEL: Record<StepId, string> = {
+export const STEP_LABEL: Record<StepId, string> = {
   name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "Inputs and outputs",
   net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", tests: "Tests", review: "Review", ide: "IDE Workspace & Build",
 };
@@ -171,7 +174,7 @@ const diagFiles = (files: DbcChoice[], canCount: number) =>
 
 const vendorOf = (mcu: string | undefined) => (mcu ?? "").split(" ")[0];
 
-export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKeep }: Props) {
+export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKeep, inline }: Props) {
   const editing = !!existing;
   // a new project's set-up is kept for this browser tab: a refresh comes back to the same step
   // opened from "Open existing project": what was kept with the project; else what this tab kept
@@ -195,7 +198,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [step, setStep] = useState(init("step", 0));
+  const [stepState, setStepState] = useState(init("step", 0));
+  // inside a project area the area decides the step; moving asks the area to open the step's own area
+  const step = inline ? Math.max(0, steps.indexOf(inline.step)) : stepState;
+  const setStep = (i: number) => { if (inline) { if (steps[i]) inline.onStep(steps[i]); } else setStepState(i); };
   const [name, setName] = useState(init("name", existing?.name ?? ""));
   // the AI agent's model for this project: chosen with the name, kept once the project exists
   const [agentModel, setAgentModel] = useState("");
@@ -403,7 +409,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           setEdits(editsFromSetup(vars.find((v) => v.id === sel.variantId), sel.hardware.pins));
           setSavedPlaced(placementsFromSetup(vars.find((v) => v.id === sel.variantId), completeRequirement(sel.requirement), sel.hardware.pins));
           setPeriph(peripheralsFromSetup(sel.hardware.peripherals));
-          setStep(EDIT_STEPS.indexOf("io")); // domain, ECU and functions are known: straight to inputs and outputs
+          if (!inline) setStep(EDIT_STEPS.indexOf("io")); // domain, ECU and functions are known: straight to inputs and outputs
         }
       })
       .catch((e) => alive && setLoadError(errText(e)));
@@ -1140,7 +1146,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
 
   const ready: Record<StepId, boolean> = {
     // without the folder options (older backend) only the name is asked
-    name: name.trim().length > 0 && (!options || pathCheck?.ok === true),
+    name: name.trim().length > 0 && (!!inline || !options || pathCheck?.ok === true),
     domain: !!domain,
     ecu: !!ecu,
     fns: !!ecu && fns.some((f) => f.on && f.text.trim()),
@@ -1155,6 +1161,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     review: !!variant && !!ecu,
     ide: true,
   };
+  const readyKey = JSON.stringify(ready);
+  useEffect(() => { inline?.onReady?.(ready); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [readyKey]);
   // the IDE step works on the created project: it opens once Review has created it
   const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]) && (steps[i] !== "ide" || (made && !!createdId));
   // leaving the wizard happens only on the engineer's click (Close / Go to Dashboard), never by itself
@@ -2148,11 +2156,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     }
   };
 
-  // Rendered on <body>: the wizard covers the whole window even when it is
-  // opened from inside a panel that has its own stacking context.
-  return createPortal(
-    <div className="wiz" role="dialog" aria-modal="true" aria-label={editing ? "Edit ECU hardware" : "New ECU project"}>
-      <header className="wiz__top">
+  const page = (
+    <div className={inline ? "wiz wiz--inline" : "wiz"} role={inline ? "region" : "dialog"} aria-modal={inline ? undefined : true}
+      aria-label={inline ? STEP_LABEL[stepId] : editing ? "Edit ECU hardware" : "New ECU project"}>
+      {!inline && <header className="wiz__top">
         <div className="wiz__title">{editing ? `Hardware for ${existing?.name}` : name.trim() || "New ECU project"}</div>
         <ol className="wiz__steps">
           {steps.map((s, i) => (
@@ -2173,7 +2180,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         <SignedInUser />
         <button className="btn btn--sm" title={!outcome && onKeep && !editing ? "The set-up is kept with the project: open it again from Open existing project" : undefined}
           onClick={outcome ? () => leave() : editing ? onCancel : close}>{outcome ? "Close" : onKeep && !editing && (step > 0 || createdId) ? "Save and close" : "Cancel"}</button>
-      </header>
+      </header>}
 
       <ErrorBoundary what="The setup screen" onClose={onCancel}>
       <div className={`wiz__main ${wide ? "is-wide" : ""}`}>
@@ -2208,6 +2215,22 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   <p className="wiz__help">The project was created. Set up its folder and K-Stack project from the Dashboard.</p>
                 )}
               </>
+            ) : inline && !steps.includes(inline.step) ? (
+              <div className="wiz__prereq" role="status">
+                <h2 className="wiz__q">{STEP_LABEL[inline.step]}</h2>
+                <p className="wiz__help">Nothing to set here for this project.</p>
+              </div>
+            ) : inline && !canGo(step) ? (
+              (() => {
+                const first = steps.slice(0, step).find((x) => !ready[x])!;
+                return (
+                  <div className="wiz__prereq" role="status">
+                    <h2 className="wiz__q">{STEP_LABEL[stepId]}</h2>
+                    <p className="wiz__help">This needs <strong>{STEP_LABEL[first]}</strong> to be filled in first.</p>
+                    <button type="button" className="btn btn--primary" onClick={() => setStep(steps.indexOf(first))}>Go to {STEP_LABEL[first]}</button>
+                  </div>
+                );
+              })()
             ) : (
               body()
             )}
@@ -2307,9 +2330,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           <FunctionEditor key={fnEditing.id} app={fnApps.find((a) => a.id === fnEditing.id)!} apps={fnApps} network={networkNames}
             focus={fnEditing.focus} onSave={saveFnEdit} onClose={() => setFnEditing(null)} />
         )}
-    </div>,
-    document.body,
+    </div>
   );
+  // Over the window: rendered on <body>, so the wizard covers everything even when it is opened from inside a
+  // panel with its own stacking context. Inside a project area: where the area puts it.
+  return inline ? page : createPortal(page, document.body);
 }
 
 function pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Pick<T, K> {

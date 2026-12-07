@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EcuSelectPanel } from "../Tabs/EcuSelectPanel";
-import { ProjectProvider } from "../../state/projectStore";
+import { ProjectProvider, useProject } from "../../state/projectStore";
 import { ecuSelectClient, type EcuSelection } from "../../api/ecuSelectClient";
 import type { Project } from "../../types/project";
 import { board, ecu, req, vm } from "./wizardFixtures";
@@ -26,15 +26,16 @@ beforeEach(() => {
   vi.spyOn(ecuSelectClient, "catalog").mockResolvedValue([ecu(21, "BCM – Body Control Module", "Body")]);
 });
 
-const mount = () => render(<ProjectProvider><EcuSelectPanel project={project} /></ProjectProvider>);
+function OpenArea() { const { activeTab } = useProject(); return <output aria-label="Open area">{activeTab}</output>; }
+const mount = () => render(<ProjectProvider><EcuSelectPanel project={project} /><OpenArea /></ProjectProvider>);
 
 describe("EcuSelectPanel", () => {
-  it("offers to set up hardware when the project has none", async () => {
+  it("offers to set up hardware when the project has none: the button opens the Hardware board & HSIS area", async () => {
     vi.spyOn(ecuSelectClient, "get").mockResolvedValue(null);
     mount();
     await userEvent.click(await screen.findByRole("button", { name: "Set up hardware" }));
-    expect(await screen.findByRole("dialog", { name: "Edit ECU hardware" })).toBeInTheDocument();
-    expect(screen.getByText("Which vehicle domain is this ECU in?")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Open area" })).toHaveTextContent("board");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();      // no wizard over the window any more
   });
 
   it("shows the saved ECU, board, networks and the board drawing", async () => {
