@@ -51,6 +51,7 @@ describe("Start screen", () => {
     // the other ways to begin stay, grouped in order
     expect(screen.getByRole("heading", { name: /Project$/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Requirements$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /How a project goes/ })).not.toBeInTheDocument();   // removed (engineer, 2026-12-07)
   });
 
   it("searches by name, customer and MCU", async () => {

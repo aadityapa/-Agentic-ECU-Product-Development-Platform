@@ -24,16 +24,6 @@ const DOES = [
   ["Answers on every page", "An assistant that knows your project, S32 Design Studio and K-Stack, and follows the instructions you keep in the project file."],
 ] as const;
 
-// the order the work goes in, as the project wizard and the tabs follow it
-const FLOW = [
-  ["Project", "Name, folder and AI model"],
-  ["Requirements", "Documents read; functions and signals found"],
-  ["ECU and board", "ECU chosen, Open ECU board matched to the I/O"],
-  ["Networks and pins", "Buses and every signal on a connector pin"],
-  ["K-Stack and IDE", "Configuration written, workspace and build"],
-  ["Tests", "Test specification, test environment and HIL"],
-] as const;
-
 export function EmptyWorkspace({
   onCreateNew,
   onOpenExisting,
@@ -108,14 +98,6 @@ export function EmptyWorkspace({
                 </div>
               </section>
 
-              <section className="start__group" aria-labelledby="start-flow">
-                <h3 id="start-flow" className="start__h"><span className="start__no">3</span> How a project goes</h3>
-                <ol className="start__flow">
-                  {FLOW.map(([t, d]) => (
-                    <li key={t}><strong>{t}</strong><span>{d}</span></li>
-                  ))}
-                </ol>
-              </section>
             </div>
           </div>
         </section>
