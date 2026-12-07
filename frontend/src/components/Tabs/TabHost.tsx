@@ -25,7 +25,7 @@ import { FlashPage } from "../Flash/FlashPage";
 import { TestSpecView } from "../Wizard/TestSpecView";
 import "./phases.css";
 
-// The project view: a phase bar along the top, a side menu grouped by phase, and the
+// The project view: a row of six phase tabs, a row of the chosen phase's area tabs ("Overview" first), and the
 // active area (or a phase's overview) on the right. Existing areas show the studio's
 // screens as they were; new areas show what they will be, and that they are not built yet.
 
@@ -157,57 +157,46 @@ export function TabHost() {
 
   return (
     <div className="tabhost tabhost--phases">
-      <nav className="phasebar" aria-label="Phases" data-testid="phasebar">
+      <nav className="phasetabs" role="tablist" aria-label="Phases" data-testid="phasebar">
         {PHASES.map((p, i) => {
           const prog = phaseProgress(p, project?.workflow);
+          const pct = prog ? Math.round((prog.done / prog.total) * 100) : null;
+          const n = areasOf(p.id).length;
           return (
-            <button key={p.id} type="button" className={`phasebar__item ${curPhase === p.id ? "is-on" : ""}`}
-              aria-current={curPhase === p.id ? "step" : undefined} onClick={() => setActiveTab(`phase:${p.id}`)}>
-              <span className="phasebar__no">{i + 1}</span>
-              <span className="phasebar__label">{p.label}</span>
-              {prog && <span className="phasebar__prog" title="Workflow stages done">{prog.done}/{prog.total}</span>}
+            <button key={p.id} type="button" role="tab" aria-selected={curPhase === p.id}
+              className={`phasetab ${curPhase === p.id ? "is-on" : ""}`} onClick={() => setActiveTab(`phase:${p.id}`)}>
+              <span className="phasetab__t"><span className="phasetab__no">{i + 1}</span><span className="phasetab__label">{p.label}</span></span>
+              <small className="phasetab__sub">{n} areas · {pct === null ? "not tracked yet" : `${pct}% done`}</small>
+              <span className="phasetab__bar" aria-hidden><i style={{ width: `${pct ?? 0}%` }} /></span>
             </button>
           );
         })}
       </nav>
-      <div className="tabhost__body">
-        <aside className="rail">
-          <nav className="tabstrip" aria-label="Project areas" data-testid="tabstrip">
-            {PHASES.map((p) => (
-              <div className="rail__group" key={p.id} role="tablist" aria-label={p.label}>
-                <button type="button" className={`rail__phase ${place.kind === "phase" && curPhase === p.id ? "is-active" : ""}`}
-                  onClick={() => setActiveTab(`phase:${p.id}`)} title={`${p.label}: overview`}>
-                  {p.label}
-                </button>
-                {areasOf(p.id).map((a) => {
-                  const st = areaStatus(a, project);
-                  return (
-                    <button
-                      key={a.id}
-                      role="tab"
-                      aria-selected={curArea === a.id}
-                      className={`navitem ${curArea === a.id ? "is-active" : ""} ${a.kind === "new" ? "navitem--new" : ""}`}
-                      onClick={() => setActiveTab(a.id)}
-                    >
-                      <span className="navitem__icon"><Icon name={a.icon} /></span>
-                      <span className="navitem__label">{a.label}</span>
-                      <span className={`ph-dot ph-dot--${st}`} title={STATUS_TEXT[st]} />
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-        </aside>
+      <nav className="areatabs" role="tablist" aria-label={`${place.phase.label} areas`} data-testid="tabstrip">
+        <button type="button" role="tab" aria-selected={place.kind === "phase"}
+          className={`areatab ${place.kind === "phase" ? "is-on" : ""}`} onClick={() => setActiveTab(`phase:${curPhase}`)}>
+          Overview
+        </button>
+        {areasOf(curPhase).map((a) => {
+          const st = areaStatus(a, project);
+          return (
+            <button key={a.id} type="button" role="tab" aria-selected={curArea === a.id}
+              className={`areatab ${curArea === a.id ? "is-on" : ""} ${a.kind === "new" ? "areatab--new" : ""}`}
+              onClick={() => setActiveTab(a.id)}>
+              <span className={`ph-dot ph-dot--${st}`} title={STATUS_TEXT[st]} />
+              {a.label}
+            </button>
+          );
+        })}
+      </nav>
 
-        <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
-          {project && place.kind === "phase" && <PhaseOverview phase={place.phase} project={project} open={setActiveTab} />}
-          {project && place.kind === "area" && (
-            place.area.kind === "new" ? <NewArea area={place.area} />
-              : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
-                : <AreaScreen area={place.area} project={project} open={setActiveTab} />
-          )}
-        </div>
+      <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
+        {project && place.kind === "phase" && <PhaseOverview phase={place.phase} project={project} open={setActiveTab} />}
+        {project && place.kind === "area" && (
+          place.area.kind === "new" ? <NewArea area={place.area} />
+            : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
+              : <AreaScreen area={place.area} project={project} open={setActiveTab} />
+        )}
       </div>
     </div>
   );
