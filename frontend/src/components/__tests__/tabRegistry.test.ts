@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { TAB_DEFS, visibleTabs } from "../Tabs/tabRegistry";
 
 describe("tabRegistry", () => {
-  it("defines the 8 trimmed-flow tabs, the IDE Workspace & Build, Test Environment & HIL and Agent tabs", () => {
-    expect(TAB_DEFS).toHaveLength(11);
+  it("defines the 8 trimmed-flow tabs, the IDE Workspace & Build, Test Environment & HIL, Flashing and Agent tabs", () => {
+    expect(TAB_DEFS).toHaveLength(12);
     expect(TAB_DEFS.map((t) => t.id)).toEqual([
       "dashboard",
       "requirements",
@@ -12,6 +12,7 @@ describe("tabRegistry", () => {
       "build",
       "ide",
       "testenv",
+      "flash",
       "simulation",
       "reports",
       "agent",
@@ -42,6 +43,12 @@ describe("tabRegistry", () => {
     const tab = TAB_DEFS.find((t) => t.id === "testenv");
     expect(tab).toMatchObject({ label: "Test Environment & HIL", group: "verification", phase: 6 });
     expect(visibleTabs({ dashboard: true }).map((t) => t.id)).toContain("testenv");
+  });
+
+  it("shows Flashing (K-Flash) in every project, in Verification after Test Environment & HIL", () => {
+    expect(TAB_DEFS.find((t) => t.id === "flash")).toMatchObject({ label: "Flashing", group: "verification" });
+    const ids = visibleTabs({ dashboard: true }).map((t) => t.id);
+    expect(ids.indexOf("flash")).toBe(ids.indexOf("testenv") + 1);
   });
 
   it("preserves spec ordering", () => {
