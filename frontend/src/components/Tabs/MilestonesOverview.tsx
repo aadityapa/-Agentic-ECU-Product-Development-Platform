@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   baselinesClient, isState, STAGE_LABEL, type Baseline, type BaselineState, type Milestone, type StageId,
 } from "../../api/baselinesClient";
+import { isReleaseState, releasesClient, type Release } from "../../api/releasesClient";
 import "./baselines.css";
 
 // Project Status Report > Milestones: the project's milestones (configured in Project setup) in order, each with its
@@ -43,6 +44,12 @@ export function MilestonesOverview({ projectId, onOpen, today }: {
 }) {
   const [state, setState] = useState<BaselineState | null>(null);
   const [error, setError] = useState("");
+  const [releases, setReleases] = useState<Release[]>([]);
+  useEffect(() => {
+    let alive = true;
+    releasesClient.get(projectId).then((r) => { if (alive && isReleaseState(r)) setReleases(r.releases); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [projectId]);
   useEffect(() => {
     let alive = true;
     baselinesClient.get(projectId).then((s) => { if (alive && isState(s)) setState(s); })
@@ -123,6 +130,12 @@ export function MilestonesOverview({ projectId, onOpen, today }: {
                 {pending.length > 0 && (
                   <p className="bl-banner" role="status">
                     Open: {pending.map((s) => `${STAGE_LABEL[s]} still on ${state.stages[s].baselineLabel || "the live draft"}, ${state.stages[s].newerLabel} not adopted`).join("; ")}.
+                  </p>
+                )}
+                {releases.some((r) => r.baseline.milestoneId === m.id) && (
+                  <p className="bl-note" data-testid={`ms-releases-${m.name}`}>
+                    Software releases: {releases.filter((r) => r.baseline.milestoneId === m.id)
+                      .map((r) => `${r.version} (${r.baseline.label}, ${r.createdAt.slice(0, 10)})`).join("; ")}.
                   </p>
                 )}
                 {crs.length > 0 && (

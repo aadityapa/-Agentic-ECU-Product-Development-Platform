@@ -256,7 +256,9 @@ class Run:
                 "seconds": round((r.get("ended") or time.time()) - self.started, 1),
                 "errors": sum(1 for p in r.get("problems", []) if p["severity"] == "error"),
                 "warnings": sum(1 for p in r.get("problems", []) if p["severity"] == "warning"),
-                "outputs": r.get("outputs", []), "outputDir": self.meta.get("outputRel", "")}
+                "outputs": r.get("outputs", []), "outputDir": self.meta.get("outputRel", ""),
+                # the System Engineering baseline the build was made from, and the version compiled in (releases)
+                "baseline": self.meta.get("baseline"), "swVersion": self.meta.get("swVersion", "")}
 
 
 def _execute(run: Run, cmds: list[list[str]], cwd: Path, proj: Path, gen_rel: str, out_dir: Path,

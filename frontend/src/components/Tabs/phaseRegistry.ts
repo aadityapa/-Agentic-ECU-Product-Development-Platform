@@ -55,7 +55,7 @@ export const AREAS: AreaDef[] = [
   { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
   { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
   { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
-  { id: "release", label: "Release software", desc: "Version, sign and archive a build as a software release.", phase: "swdesign", kind: "new", icon: "box" },
+  { id: "release", label: "Release software", desc: "Make a release from a passed build, marked with its System Engineering baseline: files, hashes and release notes.", phase: "swdesign", kind: "existing", icon: "box" },
   { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU through its bootloader with K-Flash.", phase: "swdesign", kind: "existing", icon: "bolt", tab: "flash" },
   // Hardware Design
   { id: "hwarch", label: "Hardware architecture", desc: "AI Hardware Architecture Specification (ASPICE HWE.1 / HWE.2): MCU choice, I/O sizing, block diagram, interfaces, power modes, safety, traceability.", phase: "hwdesign", kind: "existing", icon: "cube" },

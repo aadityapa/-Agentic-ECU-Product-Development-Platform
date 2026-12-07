@@ -178,6 +178,18 @@ def baseline_blocks(svc: BaselineService, project_id: str, baseline_id: str) -> 
     else:
         blocks += [("h", "Changes"), ("p", "This is the first baseline of its milestone: nothing to compare with.")]
 
+    # software releases built from this baseline
+    try:
+        from app.services.release_service import ReleaseService
+        rels = [r for r in ReleaseService(svc.data_dir).load(project_id)["releases"]
+                if (r.get("baseline") or {}).get("baselineId") == baseline_id]
+    except Exception:  # noqa: BLE001
+        rels = []
+    blocks += [("h", "Releases made from this baseline"),
+               ("table", ["Release", "Version", "Created", "Build", "Files"],
+                [[r["id"], r["version"], _day(r.get("createdAt", "")), (r.get("build") or {}).get("id", ""), str(len(r.get("files") or []))] for r in rels])
+               if rels else ("p", "No software release was made from this baseline yet.")]
+
     # change requests
     crs = [c for c in state["crs"] if baseline_id in (c.get("from"), c.get("to"))]
     blocks += [("h", "Change requests"),
@@ -229,6 +241,16 @@ def milestones_blocks(svc: BaselineService, project_id: str, today: date | None 
         if crs:
             blocks.append(("table", ["CR", "Stage", "From", "To", "Reason", "By", "When"],
                            [[c["id"], STAGE_LABEL.get(c["stage"], c["stage"]), c.get("fromLabel") or "-", c.get("toLabel", ""), c.get("reason", ""), c.get("by", ""), _day(c.get("at", ""))] for c in crs]))
+    try:
+        from app.services.release_service import ReleaseService
+        rels = ReleaseService(svc.data_dir).load(project_id)["releases"]
+    except Exception:  # noqa: BLE001
+        rels = []
+    blocks.append(("h", "Software releases"))
+    blocks.append(("table", ["Release", "Version", "Milestone", "Baseline", "Created"],
+                   [[r["id"], r["version"], (r.get("baseline") or {}).get("milestone") or "-", (r.get("baseline") or {}).get("label", ""),
+                     _day(r.get("createdAt", ""))] for r in rels])
+                  if rels else ("p", "No software release yet."))
     footer = f"{proj.get('name') or project_id} · milestones · exported {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"
     return blocks, footer
 

@@ -143,14 +143,14 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
 
   it("tags each overview card Existing or New, with its status dot", async () => {
     renderWith({ dashboard: true, settings: true });
-    await userEvent.click(phaseTab(/Software Design/));
+    await userEvent.click(phaseTab(/Validation & Verification/));
     const c = cards();
     expect(c[0]).toHaveTextContent("Existing");
-    expect(c[4]).toHaveTextContent("New");
-    expect(c[5]).toHaveTextContent("Existing");
-    expect(c[4].querySelector(".ph-dot--new")).not.toBeNull();
-    await userEvent.click(c[4]);
-    expect(screen.getByTestId("area-new")).toHaveTextContent("Release software");
+    expect(c[5]).toHaveTextContent("New");                 // Report analysis (Release software is built since 2026-12-08)
+    expect(c[6]).toHaveTextContent("Existing");
+    expect(c[5].querySelector(".ph-dot--new")).not.toBeNull();
+    await userEvent.click(c[5]);
+    expect(screen.getByTestId("area-new")).toHaveTextContent("Report analysis");
   });
 
   it("has no Hardware board & HSIS card: the board is asked in Project setup and Collect system specifications", async () => {

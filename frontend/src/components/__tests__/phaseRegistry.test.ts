@@ -25,7 +25,7 @@ describe("phaseRegistry", () => {
 
   it("marks the new areas; the board is asked in Project setup and Collect system specifications, not an area", () => {
     const fresh = AREAS.filter((a) => a.kind === "new").map((a) => a.id);
-    expect(fresh).toEqual(["release", "reportanalysis", "risks", "export"]);
+    expect(fresh).toEqual(["reportanalysis", "risks", "export"]);
     expect(AREAS.find((a) => a.id === "board")).toBeUndefined();
     expect(resolvePlace("board")).toMatchObject({ kind: "area", area: { id: "specs" } });
     expect(new Set(AREAS.map((a) => a.id)).size).toBe(AREAS.length);

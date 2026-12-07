@@ -457,7 +457,14 @@ class IdeWorkspaceService:
                                        configuration=ctx.state["configuration"], toolchain=ctx.state["toolchain"],
                                        clean=clean)
         out_dir = ide_build.output_dir(ctx.proj, ctx.state["ide"], cfg)
+        # the build is marked with Software Design's baseline, and the ECU software carries it (Karnex_Release.c)
+        from app.services import release_service
+        mark = release_service.mark_for(project_id, self.data_dir)
+        sw_version = release_service.ReleaseService(self.data_dir).next_version(project_id)
+        if not clean:
+            release_service.write_release_sources(ctx.proj, mark, sw_version, ctx.ws.projectName or "")
         meta = {"configuration": ctx.state["configuration"], "config": cfg, "clean": clean,
+                "baseline": mark, "swVersion": sw_version,
                 "toolchainLabel": (tc or {}).get("label", ""), "ideLabel": ide["label"],
                 "outputRel": out_dir.relative_to(ctx.proj).as_posix()}
         try:

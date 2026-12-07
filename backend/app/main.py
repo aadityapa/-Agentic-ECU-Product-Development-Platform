@@ -35,6 +35,7 @@ from app.api import (
     project_info,
     hw_design,
     baselines,
+    releases,
     spec_analysis,
     projects,
     questionnaire,
@@ -107,6 +108,7 @@ app.include_router(test_env.router)
 app.include_router(project_info.router)
 app.include_router(hw_design.router)
 app.include_router(baselines.router)
+app.include_router(releases.router)
 app.include_router(spec_analysis.router)
 
 

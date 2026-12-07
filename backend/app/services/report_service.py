@@ -58,6 +58,19 @@ class ReportService:
             lines.append(f"- [{i.severity.value}] {i.description} — {i.resolution.justification or ''}")
         if not accepted_risks:
             lines.append("- none")
+        # every software release with the System Engineering baseline it was built from
+        lines += ["", "## Software releases"]
+        try:
+            from app.services.release_service import ReleaseService
+            rels = ReleaseService(self.data_dir).load(project_id)["releases"]
+        except Exception:  # noqa: BLE001 - the summary must not fail on releases
+            rels = []
+        for r in rels:
+            m = r.get("baseline") or {}
+            lines.append(f"- {r['version']} ({r['id']}, {r['createdAt'][:10]}): {m.get('milestone') or '-'} · {m.get('label', 'No baseline')}"
+                         f" · fingerprint {m.get('short') or '-'} · {(r.get('signature') or {}).get('text', '')}")
+        if not rels:
+            lines.append("- none")
         return "\n".join(lines) + "\n"
 
     def tool_manifest(self) -> dict:

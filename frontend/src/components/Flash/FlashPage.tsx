@@ -6,6 +6,7 @@ import {
   type KFlashAgent, type KFlashDiagnostic, type KFlashEvent, type KFlashHello, type KFlashJob, type KFlashMode,
   type KFlashNetwork, type KFlashPlan, type KFlashProject, type KFlashProjectSummary, type KFlashStepResult, type KFlashVendor,
 } from "../../api/kflashAgent";
+import { FlashReleaseLine, recordReleaseFlash } from "../Tabs/FlashReleaseLine";
 import "./flash.css";
 
 // Flashing: the software binary goes to the ECU through its bootloader (UDS over CAN, CAN FD or LIN)
@@ -188,6 +189,7 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
     });
     const final = await agent.watchJob(started.jobId, onEvent, { signal: ctl.signal });
     setJob(final); stale(); setAskAbort(false);
+    void recordReleaseFlash(project.id, final);   // a release chosen in Release software: its flash log
     await reload().catch(() => undefined);
   });
 
@@ -223,6 +225,7 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
           <div>
             <h1 className="kfl__title">Flashing</h1>
             <p className="kfl__sub">Flash the software binary to the ECU through its bootloader (UDS over CAN, CAN FD or LIN) with K-Flash on this PC.</p>
+            <FlashReleaseLine projectId={project.id} />
           </div>
         </div>
 
