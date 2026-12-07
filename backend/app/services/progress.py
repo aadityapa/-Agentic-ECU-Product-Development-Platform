@@ -89,6 +89,7 @@ def gather(project_dir: Path) -> dict:
     builds = [b for b in _list(_read(d / "ide" / "builds" / "history.json")) if isinstance(b, dict)]
     last = builds[0] if builds else {}
     env = _dict(_read(d / "testenv" / "state.json"))
+    hwd = _dict(_read(d / "hw_design.json"))
 
     return {
         "setup": setup,
@@ -110,4 +111,6 @@ def gather(project_dir: Path) -> dict:
         "ide": {"created": bool(ws.get("ideProjectPath")) or bool(ide.get("workspaceAt"))},
         "build": {"status": str(last.get("status") or ""), "errors": int(last.get("errors") or 0)},
         "testenv": {"created": bool(_dict(env.get("createdAt")))},
+        # Hardware Design: each sub-stage's state (draft | approved); empty while no design was generated
+        "hwdesign": {k: str(_dict(v).get("status") or "draft") for k, v in _dict(hwd.get("stages")).items()},
     }

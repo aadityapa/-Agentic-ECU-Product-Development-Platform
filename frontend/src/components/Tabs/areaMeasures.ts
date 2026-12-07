@@ -21,6 +21,8 @@ export interface ProgressData {
   ide?: { created?: boolean };
   build?: { status?: string; errors?: number };
   testenv?: { created?: boolean };
+  /** Hardware Design: each sub-stage's state; empty while no design was generated */
+  hwdesign?: Partial<Record<"arch" | "circuit" | "schematic" | "pcb" | "layout" | "bom", "draft" | "approved">>;
 }
 
 export interface MeasureInput {
@@ -33,6 +35,12 @@ export interface MeasureInput {
 }
 
 export interface Measure { done: number; total: number; text: string }
+
+function hwMeasure(inp: MeasureInput, stage: keyof NonNullable<ProgressData["hwdesign"]>): Measure {
+  const s = inp.data?.hwdesign?.[stage];
+  return s === "approved" ? { done: 2, total: 2, text: "Designed and approved" }
+    : s ? { done: 1, total: 2, text: "Designed · not approved yet" } : { done: 0, total: 2, text: "Not designed yet" };
+}
 
 const stageDone = (inp: MeasureInput, id: string) => (inp.workflow ?? []).some((s) => s.id === id && s.state === "done");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -144,6 +152,13 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
     const ok = stageDone(inp, "reports");
     return { done: ok ? 1 : 0, total: 1, text: ok ? "Delivery report generated" : "No delivery report yet" };
   },
+  // Hardware Design: generated from the finalized signals = designed (1 of 2), reviewed and approved = 2 of 2
+  hwarch: (inp) => hwMeasure(inp, "arch"),
+  circuit: (inp) => hwMeasure(inp, "circuit"),
+  schematic: (inp) => hwMeasure(inp, "schematic"),
+  pcb: (inp) => hwMeasure(inp, "pcb"),
+  pcblayout: (inp) => hwMeasure(inp, "layout"),
+  bom: (inp) => hwMeasure(inp, "bom"),
   // no measure (nothing honest to count yet): agent, sync, flashing, flash, automation, summary and every new area
 };
 

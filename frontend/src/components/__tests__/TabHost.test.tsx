@@ -127,11 +127,18 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
 
   it("shows a new area as not available yet, without data", async () => {
     renderWith({ dashboard: true, settings: true });
+    await userEvent.click(phaseTab(/Project Status Report/));
+    await openCard("Milestones");
+    const area = screen.getByTestId("area-new");
+    expect(area).toHaveTextContent("Milestones");
+    expect(area).toHaveTextContent("Not available yet");
+  });
+
+  it("opens the Hardware Design screens (built from System Engineering)", async () => {
+    renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/Hardware Design/));
     await openCard("PCB layout");
-    const area = screen.getByTestId("area-new");
-    expect(area).toHaveTextContent("PCB layout");
-    expect(area).toHaveTextContent("Not available yet");
+    expect(await screen.findByTestId("hw-design")).toHaveTextContent("PCB layout");
   });
 
   it("tags each overview card Existing or New, with its status dot", async () => {

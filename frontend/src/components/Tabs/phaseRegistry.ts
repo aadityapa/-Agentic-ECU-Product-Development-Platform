@@ -57,12 +57,12 @@ export const AREAS: AreaDef[] = [
   { id: "release", label: "Release software", desc: "Version, sign and archive a build as a software release.", phase: "swdesign", kind: "new", icon: "box" },
   { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU through its bootloader with K-Flash.", phase: "swdesign", kind: "existing", icon: "bolt", tab: "flash" },
   // Hardware Design
-  { id: "hwarch", label: "Hardware architecture", desc: "Blocks of the ECU hardware: supply, MCU, inputs, outputs and transceivers.", phase: "hwdesign", kind: "new", icon: "cube" },
-  { id: "circuit", label: "Circuit design", desc: "Input conditioning, output drivers and protection circuits per signal.", phase: "hwdesign", kind: "new", icon: "pulse" },
-  { id: "schematic", label: "Schematic design", desc: "The ECU schematic from the circuit blocks.", phase: "hwdesign", kind: "new", icon: "file" },
-  { id: "pcb", label: "PCB design", desc: "Board outline, stack-up and design rules.", phase: "hwdesign", kind: "new", icon: "stack" },
-  { id: "pcblayout", label: "PCB layout", desc: "Placement and routing of the board.", phase: "hwdesign", kind: "new", icon: "grid" },
-  { id: "bom", label: "BOM", desc: "Bill of materials with parts, values and suppliers.", phase: "hwdesign", kind: "new", icon: "box" },
+  { id: "hwarch", label: "Hardware architecture", desc: "AI Hardware Architecture Specification (ASPICE HWE.1 / HWE.2): MCU choice, I/O sizing, block diagram, interfaces, power modes, safety, traceability.", phase: "hwdesign", kind: "existing", icon: "cube" },
+  { id: "circuit", label: "Circuit design", desc: "Input conditioning, output drivers and protection circuits per signal.", phase: "hwdesign", kind: "existing", icon: "pulse" },
+  { id: "schematic", label: "Schematic design", desc: "Schematic sheets, net list and electrical rule check from the circuit blocks.", phase: "hwdesign", kind: "existing", icon: "file" },
+  { id: "pcb", label: "PCB design", desc: "Board size, stack-up, trace widths and design rules.", phase: "hwdesign", kind: "existing", icon: "stack" },
+  { id: "pcblayout", label: "PCB layout", desc: "Placement floorplan and layout rules for the PCB tool.", phase: "hwdesign", kind: "existing", icon: "grid" },
+  { id: "bom", label: "BOM", desc: "Bill of materials with parts, values and suppliers.", phase: "hwdesign", kind: "existing", icon: "box" },
   // Validation & Verification
   { id: "testenv", label: "Test environment", desc: "The test bench in VEH-SIM or CANoe: simulated ECUs, panels, channels and HIL wiring.", phase: "vv", kind: "existing", icon: "wave", tab: "testenv" },
   { id: "testspec", label: "Test specification", desc: "One test specification per feature: functional, network and hardware tests.", phase: "vv", kind: "existing", icon: "check" },

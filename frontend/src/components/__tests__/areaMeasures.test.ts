@@ -25,7 +25,7 @@ describe("a brand-new project", () => {
     expect(phaseMeasure(phase("syseng"), fresh)).toBe(0);
     expect(phaseMeasure(phase("swdesign"), fresh)).toBe(0);
     expect(phaseMeasure(phase("vv"), fresh)).toBe(0);
-    expect(phaseMeasure(phase("hwdesign"), fresh)).toBeNull();
+    expect(phaseMeasure(phase("hwdesign"), fresh)).toBe(0);
     expect(phaseMeasure(phase("status"), fresh)).toBeNull();
     const st = AREAS.map((a) => measuredStatus(a, measureArea(a, fresh), { requirements: true }));
     expect(st).not.toContain("active");
@@ -111,9 +111,16 @@ describe("the measures", () => {
   });
 
   it("areas with nothing honest to count have no measure", () => {
-    for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "hwarch", "milestones"])
+    for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "board", "specs", "analysis", "sysconfig", "sysarch", "kstack", "ide", "build", "testenv", "testspec", "delivery"]);
+    expect(MEASURED_AREAS).toEqual(["setup", "board", "specs", "analysis", "sysconfig", "sysarch", "kstack", "ide", "build",
+      "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "testspec", "delivery"]);
+  });
+
+  it("Hardware Design: not designed, designed, approved", () => {
+    expect(pctOf("hwarch", setUp())).toBe(0);
+    expect(pctOf("hwarch", { data: { hwdesign: { arch: "draft" } } })).toBe(50);
+    expect(pctOf("bom", { data: { hwdesign: { arch: "draft", bom: "approved" } } })).toBe(100);
   });
 });
 

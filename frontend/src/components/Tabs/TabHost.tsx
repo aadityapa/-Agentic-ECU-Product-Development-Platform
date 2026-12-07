@@ -29,6 +29,7 @@ import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
 import { TestSpecView } from "../Wizard/TestSpecView";
+import { HwDesignArea } from "../HwDesign/HwDesignArea";
 import "./phases.css";
 
 // The project view: a row of six phase tabs (a phase opens its overview: one card per area), a small "‹ Phase
@@ -130,6 +131,8 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     );
     case "delivery": return <ReportsPanel project={project} />;
     case "summary": return <Dashboard project={project} />;
+    case "hwarch": case "circuit": case "schematic": case "pcb": case "pcblayout": case "bom":
+      return <HwDesignArea key={`${project.id}-${area.id}`} project={project} areaId={area.id} />;
     default: return <NewArea area={area} />;
   }
 }
