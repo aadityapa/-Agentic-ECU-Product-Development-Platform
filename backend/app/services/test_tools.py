@@ -8,7 +8,8 @@ It reads the installed version and checks it against the supported range in app/
 (a copy in <data>/_tools/test_tools.json wins). The hosted site cannot see the engineer's PC, so there
 every tool is "unknown", as the IDE tab does.
 
-TODO(VEH-SIM): VEH-SIM's install folder, version and licence check are placeholders.
+VEH-SIM is Karnex VBS: the version, licence and bus interfaces come from vbs_info / hardware_list
+(services/test_tool_adapters.with_vbs) when VBS answers; the scan only finds the install folder.
 """
 from __future__ import annotations
 
@@ -126,8 +127,8 @@ def _row(spec: dict, hit: dict, hosted_site: bool) -> dict:
         license_ = {"state": "unknown", "text": "The hosted site cannot see your PC."}
     elif not found:
         license_ = {"state": "unknown", "text": "Not installed."}
-    elif lic.get("how") == "agent":
-        license_ = {"state": "unknown", "text": "Checked by the VEH-SIM agent (TODO(VEH-SIM): GET /api/license)."}
+    elif lic.get("how") == "vbs":
+        license_ = {"state": "unknown", "text": "Read from vbs_info when VBS answers (vbs serve, or vbs.exe for the CLI)."}
     else:
         license_ = {"state": "unknown", "text": lic.get("text", "Checked by the tool when it starts.")}
     return {"id": spec["id"], "label": spec["label"], "vendor": spec.get("vendor", ""), "description": spec.get("description", ""),

@@ -1,0 +1,3392 @@
+[
+  {
+    "name": "database_attach",
+    "group": "database",
+    "description": "Attach a bus database to a network (.dbc/.kdbc/.arxml on CAN and CAN FD, .ldf/.arxml on LIN). The file is parsed first and refused if it cannot be read. Attaching an .ldf also imports its schedule tables.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "path": {
+          "type": "string",
+          "description": "Database file path."
+        },
+        "importSchedules": {
+          "type": "boolean",
+          "description": "LIN + .ldf: import the LDF's schedule tables (default true)."
+        },
+        "applyLdfSettings": {
+          "type": "boolean",
+          "description": "LIN + .ldf: take the bit rate from the LDF (default false)."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "database_browse",
+    "group": "database",
+    "description": "List messages (and optionally signals with scaling, ranges and value tables) from the databases on a network, or from any database file.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project path (with network)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Network whose attached databases to read."
+        },
+        "path": {
+          "type": "string",
+          "description": "Or: a database file to read directly."
+        },
+        "filter": {
+          "type": "string",
+          "description": "Case-insensitive substring on message or signal name."
+        },
+        "includeSignals": {
+          "type": "boolean",
+          "description": "Include each message's signals (default true)."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum messages returned (default 500)."
+        }
+      }
+    }
+  },
+  {
+    "name": "database_detach",
+    "group": "database",
+    "description": "Detach a database from a network (by path or file name). Bindings that only it resolved are left in place and reported as unresolved by project_validate.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "database": {
+          "type": "string",
+          "description": "Path or file name of the attached database."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "database"
+      ]
+    }
+  },
+  {
+    "name": "diagnostics_configure",
+    "group": "diagnostics",
+    "description": "Create or update the diagnostic (UDS over ISO-TP) instance on a CAN/CAN FD network: diagnostic description (.cdd/.odx/.pdx) and a channel's addressing and timing.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "database": {
+          "type": "string",
+          "description": "Diagnostic description file (.cdd, .odx, .pdx)."
+        },
+        "channel": {
+          "type": "string",
+          "description": "Channel name to create or update (default: the first channel)."
+        },
+        "requestId": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Physical request identifier (default 0x7E0). Number, or hex string such as \"0x7E0\"."
+        },
+        "responseId": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Response identifier (default 0x7E8). Number, or hex string such as \"0x7E0\"."
+        },
+        "functionalId": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Functional request identifier (default 0x7DF). Number, or hex string such as \"0x7E0\"."
+        },
+        "addressing": {
+          "type": "string",
+          "enum": [
+            "Normal",
+            "Extended",
+            "Mixed"
+          ],
+          "description": "ISO-TP addressing mode."
+        },
+        "p2ClientMs": {
+          "type": "integer",
+          "description": "P2 client timeout, ms (default 300)."
+        },
+        "p2StarClientMs": {
+          "type": "integer",
+          "description": "P2* client timeout, ms (default 5000)."
+        },
+        "blockSize": {
+          "type": "integer",
+          "description": "Flow-control block size (0 = no limit)."
+        },
+        "stMin": {
+          "type": "integer",
+          "description": "Flow-control STmin."
+        },
+        "useCanFd": {
+          "type": "boolean",
+          "description": "Send ISO-TP over CAN FD frames."
+        },
+        "txDl": {
+          "type": "integer",
+          "description": "CAN FD transmit data length (8..64)."
+        },
+        "paddingByte": {
+          "type": "integer",
+          "description": "Padding byte value 0..255 (default 0xCC = 204)."
+        },
+        "seedKeyDll": {
+          "type": "string",
+          "description": "Seed & key DLL path (GenerateKeyEx/Opt)."
+        }
+      },
+      "required": [
+        "project",
+        "network"
+      ]
+    }
+  },
+  {
+    "name": "gui_launch",
+    "group": "gui",
+    "description": "Start Karnex VBS with automation enabled (optionally opening a project) and wait until it answers. Does nothing if it is already running.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project to open."
+        },
+        "exePath": {
+          "type": "string",
+          "description": "Path to KarnexVbs.exe (default: KARNEX_VBS_EXE, beside vbs.exe, or Program Files)."
+        },
+        "waitSeconds": {
+          "type": "integer",
+          "description": "How long to wait for it to come up (default 90)."
+        }
+      }
+    }
+  },
+  {
+    "name": "gui_open_project",
+    "group": "gui",
+    "description": "Open a project in the running application, or reload it after editing the file with the other tools. Refused while a measurement runs, and when the open project has unsaved changes unless discardUnsavedChanges=true.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "reload": {
+          "type": "boolean",
+          "description": "Reopen even if it is already the open project (default true)."
+        },
+        "discardUnsavedChanges": {
+          "type": "boolean",
+          "description": "Discard unsaved changes in the application (default false)."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "gui_save_project",
+    "group": "gui",
+    "description": "Save the project open in the application (window layout included). With 'folder', saves it as <folder>/<name>.kvbs.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "description": "Save into this folder instead of the current file."
+        }
+      }
+    }
+  },
+  {
+    "name": "gui_status",
+    "group": "gui",
+    "description": "Whether Karnex VBS is running with automation on; if so, the open project, unsaved changes and measurement state.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "hardware_list",
+    "group": "hardware",
+    "description": "Detect interfaces on this machine (Vector, PEAK, Kvaser, SEGGER J-Link) plus the always-present Virtual Bus.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "hardware_map",
+    "group": "hardware",
+    "description": "Map a network to a hardware channel (or \"virtual\"). Every active network must be mapped before a simulation starts.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "hardware": {
+          "description": "Hardware channel: \"virtual\" for the built-in Virtual Bus, or {vendor, device, channel} as hardware_list reports them (vendor Vector | PEAK | Kvaser | Virtual).",
+          "oneOf": [
+            {
+              "type": "string",
+              "description": "\"virtual\""
+            },
+            {
+              "type": "object",
+              "properties": {
+                "vendor": {
+                  "type": "string",
+                  "description": "Vector, PEAK, Kvaser, Virtual or SEGGER."
+                },
+                "device": {
+                  "type": "string",
+                  "description": "Device name, e.g. VN1630, PCAN-USB, Virtual Bus."
+                },
+                "channel": {
+                  "type": "integer",
+                  "description": "Channel index on the device (1-based as listed)."
+                }
+              },
+              "required": [
+                "vendor",
+                "device",
+                "channel"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "hardware"
+      ]
+    }
+  },
+  {
+    "name": "hardware_unmap",
+    "group": "hardware",
+    "description": "Remove a network's hardware mapping.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        }
+      },
+      "required": [
+        "project",
+        "network"
+      ]
+    }
+  },
+  {
+    "name": "vbs_info",
+    "group": "info",
+    "description": "Describe this VBS installation: automation version, protocols the wizard offers, panel widget kinds (and which can write to the bus), window kinds, licence status and whether the VBS application is running with automation enabled. Call this first.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "lin_schedule_import",
+    "group": "lin",
+    "description": "Import schedule tables from the LIN network's attached .ldf files (as the LIN Network Manager's Import does).",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "Replace tables that already exist with the same name (default true)."
+        }
+      },
+      "required": [
+        "project",
+        "network"
+      ]
+    }
+  },
+  {
+    "name": "lin_schedule_set_active",
+    "group": "lin",
+    "description": "Choose the schedule table the LIN master runs when the measurement starts.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "schedule": {
+          "type": "string",
+          "description": "Schedule table name, or \"\" for none."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "schedule"
+      ]
+    }
+  },
+  {
+    "name": "network_add",
+    "group": "network",
+    "description": "Add a network (CAN, CAN FD, LIN or debugger) with the wizard's defaults, optionally attaching databases and mapping hardware in the same call.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "Can",
+            "CanFd",
+            "Lin",
+            "Debugger"
+          ],
+          "description": "Bus type. The wizard offers these four."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name. Default: CAN1/CAN2… for CAN and CAN FD, LIN1… for LIN, DBG1… for debugger."
+        },
+        "baudrate": {
+          "type": "integer",
+          "description": "Bit rate in bit/s. Defaults: CAN/CAN FD 500000, LIN 19200, debugger 0."
+        },
+        "fdDataBaudrate": {
+          "type": "integer",
+          "description": "CAN FD data-phase bit rate in bit/s (default 2000000)."
+        },
+        "samplePoint": {
+          "type": "number",
+          "description": "Arbitration-phase sample point 0..1 (default 0.75)."
+        },
+        "fdSamplePoint": {
+          "type": "number",
+          "description": "CAN FD data-phase sample point 0..1 (default 0.75)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the network takes part in a measurement (default true)."
+        },
+        "selfAck": {
+          "type": "boolean",
+          "description": "Self-acknowledge frames — useful with no second node (default true)."
+        },
+        "linMode": {
+          "type": "string",
+          "enum": [
+            "Master",
+            "Slave"
+          ],
+          "description": "LIN node role."
+        },
+        "linVersion": {
+          "type": "string",
+          "enum": [
+            "V1_3",
+            "V2_0",
+            "V2_1",
+            "V2_2A"
+          ],
+          "description": "LIN protocol version."
+        },
+        "databases": {
+          "type": "array",
+          "description": "Bus database files to attach (.dbc/.kdbc/.arxml for CAN, .ldf/.arxml for LIN).",
+          "items": {
+            "type": "string",
+            "description": "File path."
+          }
+        },
+        "hardware": {
+          "description": "Hardware channel: \"virtual\" for the built-in Virtual Bus, or {vendor, device, channel} as hardware_list reports them (vendor Vector | PEAK | Kvaser | Virtual).",
+          "oneOf": [
+            {
+              "type": "string",
+              "description": "\"virtual\""
+            },
+            {
+              "type": "object",
+              "properties": {
+                "vendor": {
+                  "type": "string",
+                  "description": "Vector, PEAK, Kvaser, Virtual or SEGGER."
+                },
+                "device": {
+                  "type": "string",
+                  "description": "Device name, e.g. VN1630, PCAN-USB, Virtual Bus."
+                },
+                "channel": {
+                  "type": "integer",
+                  "description": "Channel index on the device (1-based as listed)."
+                }
+              },
+              "required": [
+                "vendor",
+                "device",
+                "channel"
+              ]
+            }
+          ]
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "protocol",
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "network_list",
+    "group": "network",
+    "description": "List the project's networks with channel numbers, aliases, protocols, bit rates, databases, hardware mapping and transmit nodes.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "network_remove",
+    "group": "network",
+    "description": "Remove a network. Channel numbers of the networks after it shift down by one, which repoints panel bindings and window signals that use those numbers — the result lists them. To take a bus out of a run without that, use network_update with active=false.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        }
+      },
+      "required": [
+        "project",
+        "network"
+      ]
+    }
+  },
+  {
+    "name": "network_update",
+    "group": "network",
+    "description": "Change a network's settings: name, bit rates, sample points, active, self-ack, LIN mode/version, hardware mapping.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "Can",
+            "CanFd",
+            "Lin",
+            "Debugger"
+          ],
+          "description": "Not changeable after creation."
+        },
+        "newName": {
+          "type": "string",
+          "description": "Rename the network (display label; the alias stays)."
+        },
+        "baudrate": {
+          "type": "integer",
+          "description": "Bit rate in bit/s. Defaults: CAN/CAN FD 500000, LIN 19200, debugger 0."
+        },
+        "fdDataBaudrate": {
+          "type": "integer",
+          "description": "CAN FD data-phase bit rate in bit/s (default 2000000)."
+        },
+        "samplePoint": {
+          "type": "number",
+          "description": "Arbitration-phase sample point 0..1 (default 0.75)."
+        },
+        "fdSamplePoint": {
+          "type": "number",
+          "description": "CAN FD data-phase sample point 0..1 (default 0.75)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the network takes part in a measurement (default true)."
+        },
+        "selfAck": {
+          "type": "boolean",
+          "description": "Self-acknowledge frames — useful with no second node (default true)."
+        },
+        "linMode": {
+          "type": "string",
+          "enum": [
+            "Master",
+            "Slave"
+          ],
+          "description": "LIN node role."
+        },
+        "linVersion": {
+          "type": "string",
+          "enum": [
+            "V1_3",
+            "V2_0",
+            "V2_1",
+            "V2_2A"
+          ],
+          "description": "LIN protocol version."
+        },
+        "hardware": {
+          "description": "Hardware channel: \"virtual\" for the built-in Virtual Bus, or {vendor, device, channel} as hardware_list reports them (vendor Vector | PEAK | Kvaser | Virtual).",
+          "oneOf": [
+            {
+              "type": "string",
+              "description": "\"virtual\""
+            },
+            {
+              "type": "object",
+              "properties": {
+                "vendor": {
+                  "type": "string",
+                  "description": "Vector, PEAK, Kvaser, Virtual or SEGGER."
+                },
+                "device": {
+                  "type": "string",
+                  "description": "Device name, e.g. VN1630, PCAN-USB, Virtual Bus."
+                },
+                "channel": {
+                  "type": "integer",
+                  "description": "Channel index on the device (1-based as listed)."
+                }
+              },
+              "required": [
+                "vendor",
+                "device",
+                "channel"
+              ]
+            }
+          ]
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        }
+      },
+      "required": [
+        "project",
+        "network"
+      ]
+    }
+  },
+  {
+    "name": "replay_configure",
+    "group": "network",
+    "description": "Configure the network's offline replay block: play a recorded .asc/.blf into the measurement.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "logFile": {
+          "type": "string",
+          "description": "Recorded log (.asc or .blf); \"\" to clear."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the replay block is used."
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "OnMeasurementStart",
+            "KeyPress"
+          ],
+          "description": "What starts the replay."
+        },
+        "key": {
+          "type": "string",
+          "description": "Trigger key when trigger is KeyPress."
+        }
+      },
+      "required": [
+        "project",
+        "network"
+      ]
+    }
+  },
+  {
+    "name": "dashboard_create",
+    "group": "panel",
+    "description": "Create a dashboard (panel) and optionally place widgets on it in the same call.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Dashboard name, unique in the project."
+        },
+        "width": {
+          "type": "number",
+          "description": "Design width in pixels (default 1200)."
+        },
+        "height": {
+          "type": "number",
+          "description": "Design height in pixels (default 700)."
+        },
+        "background": {
+          "type": "string",
+          "description": "Background colour (default #0F1420)."
+        },
+        "cluster": {
+          "type": "boolean",
+          "description": "Instrument-cluster style board."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Open the dashboard tab when the project opens (default true)."
+        },
+        "controls": {
+          "type": "array",
+          "description": "Widgets to place (same shape as panel_control_add).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "Label",
+                  "Button",
+                  "Toggle",
+                  "Slider",
+                  "NumericInput",
+                  "ValueDisplay",
+                  "Led",
+                  "Gauge",
+                  "Dial",
+                  "Telltale",
+                  "Switch",
+                  "Checkbox",
+                  "Bar",
+                  "Arch",
+                  "SegBar",
+                  "Progress",
+                  "Sparkline",
+                  "Fader",
+                  "Knob",
+                  "Stepper",
+                  "Badge",
+                  "Segmented",
+                  "Dropdown",
+                  "Radio",
+                  "Momentary",
+                  "Pulse"
+                ],
+                "description": "Widget kind. Display-only: Label, ValueDisplay, Led, Gauge, Dial, Telltale, Bar, Arch, SegBar, Progress, Sparkline, Badge. The rest can write."
+              },
+              "text": {
+                "type": "string",
+                "description": "Caption. Default: the bound symbol's name."
+              },
+              "bind": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "signal",
+                      "sysvar",
+                      "elf",
+                      "none"
+                    ],
+                    "description": "signal = bus database signal, sysvar = system variable, elf = firmware symbol on a debugger network, none = unbound."
+                  },
+                  "network": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "signal: network. elf: the debugger network."
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "signal: message name or identifier."
+                  },
+                  "signal": {
+                    "type": "string",
+                    "description": "signal: signal name."
+                  },
+                  "variable": {
+                    "type": "string",
+                    "description": "sysvar: full name (Ns::Name). Created as Double if it does not exist and 'createVariable' is true."
+                  },
+                  "createVariable": {
+                    "type": "boolean",
+                    "description": "sysvar: define the variable if missing (default true)."
+                  },
+                  "symbol": {
+                    "type": "string",
+                    "description": "elf: symbol name."
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "description": "What the widget shows / drives."
+              },
+              "x": {
+                "type": "number",
+                "description": "Left edge in design pixels. Default: next free slot."
+              },
+              "y": {
+                "type": "number",
+                "description": "Top edge in design pixels."
+              },
+              "width": {
+                "type": "number",
+                "description": "Width (default 160, small widgets 132)."
+              },
+              "height": {
+                "type": "number",
+                "description": "Height (default 150, small widgets 112)."
+              },
+              "min": {
+                "type": "number",
+                "description": "Range minimum (default from the signal / variable)."
+              },
+              "max": {
+                "type": "number",
+                "description": "Range maximum."
+              },
+              "step": {
+                "type": "number",
+                "description": "Step for sliders, steppers, numeric inputs."
+              },
+              "onValue": {
+                "type": "number",
+                "description": "Value sent when on / pressed (buttons, switches)."
+              },
+              "offValue": {
+                "type": "number",
+                "description": "Value sent when off / released."
+              },
+              "unit": {
+                "type": "string",
+                "description": "Unit text."
+              },
+              "decimals": {
+                "type": "integer",
+                "description": "Decimals shown."
+              },
+              "color": {
+                "type": "string",
+                "description": "Accent colour, e.g. \"#4C8DFF\"."
+              },
+              "onColor": {
+                "type": "string",
+                "description": "LED / toggle on colour."
+              },
+              "offColor": {
+                "type": "string",
+                "description": "LED / toggle off colour."
+              },
+              "orientation": {
+                "type": "string",
+                "enum": [
+                  "h",
+                  "v"
+                ],
+                "description": "Bars, faders: h or v."
+              },
+              "options": {
+                "type": "array",
+                "description": "Enumerated choices for Segmented / Dropdown / Radio (default: the signal's value table).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "description": "Raw value."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Label."
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label"
+                  ]
+                }
+              },
+              "telltaleSymbol": {
+                "type": "string",
+                "description": "Telltale icon: warning, brake, parking, oil, battery, coolant, abs, airbag, seatbelt, highbeam, fog, turnleft, turnright, fuel, tpms, door, engine."
+              },
+              "hideTitle": {
+                "type": "boolean",
+                "description": "Hide the caption."
+              },
+              "frameless": {
+                "type": "boolean",
+                "description": "Draw without the tile frame."
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "autoLayoutColumns": {
+          "type": "integer",
+          "description": "After placing, arrange the widgets in this many columns."
+        }
+      },
+      "required": [
+        "project",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "dashboard_get",
+    "group": "panel",
+    "description": "Get one dashboard with every widget's position, binding and settings, plus designer notes (e.g. a control that cannot write its symbol).",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        }
+      },
+      "required": [
+        "project",
+        "dashboard"
+      ]
+    }
+  },
+  {
+    "name": "dashboard_list",
+    "group": "panel",
+    "description": "List dashboards with their widgets and bindings.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "dashboard_remove",
+    "group": "panel",
+    "description": "Remove a dashboard, its board and the transmit node it provisioned.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        }
+      },
+      "required": [
+        "project",
+        "dashboard"
+      ]
+    }
+  },
+  {
+    "name": "dashboard_update",
+    "group": "panel",
+    "description": "Rename, resize or recolour a dashboard, or switch it on/off for runs.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        },
+        "newName": {
+          "type": "string",
+          "description": "New name."
+        },
+        "width": {
+          "type": "number",
+          "description": "Width."
+        },
+        "height": {
+          "type": "number",
+          "description": "Height."
+        },
+        "background": {
+          "type": "string",
+          "description": "Background colour."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Dashboard drives its signals during runs."
+        }
+      },
+      "required": [
+        "project",
+        "dashboard"
+      ]
+    }
+  },
+  {
+    "name": "panel_auto_layout",
+    "group": "panel",
+    "description": "Arrange a dashboard's widgets in a grid, in their current order, and grow the board to fit.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        },
+        "columns": {
+          "type": "integer",
+          "description": "Widgets per row (default 4)."
+        }
+      },
+      "required": [
+        "project",
+        "dashboard"
+      ]
+    }
+  },
+  {
+    "name": "panel_control_add",
+    "group": "panel",
+    "description": "Place a widget on a dashboard and bind it. A writing widget bound to a bus signal gets a cyclic frame (100 ms) on the dashboard's transmit node.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Label",
+            "Button",
+            "Toggle",
+            "Slider",
+            "NumericInput",
+            "ValueDisplay",
+            "Led",
+            "Gauge",
+            "Dial",
+            "Telltale",
+            "Switch",
+            "Checkbox",
+            "Bar",
+            "Arch",
+            "SegBar",
+            "Progress",
+            "Sparkline",
+            "Fader",
+            "Knob",
+            "Stepper",
+            "Badge",
+            "Segmented",
+            "Dropdown",
+            "Radio",
+            "Momentary",
+            "Pulse"
+          ],
+          "description": "Widget kind. Display-only: Label, ValueDisplay, Led, Gauge, Dial, Telltale, Bar, Arch, SegBar, Progress, Sparkline, Badge. The rest can write."
+        },
+        "text": {
+          "type": "string",
+          "description": "Caption. Default: the bound symbol's name."
+        },
+        "bind": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "signal",
+                "sysvar",
+                "elf",
+                "none"
+              ],
+              "description": "signal = bus database signal, sysvar = system variable, elf = firmware symbol on a debugger network, none = unbound."
+            },
+            "network": {
+              "type": [
+                "string",
+                "integer"
+              ],
+              "description": "signal: network. elf: the debugger network."
+            },
+            "message": {
+              "type": "string",
+              "description": "signal: message name or identifier."
+            },
+            "signal": {
+              "type": "string",
+              "description": "signal: signal name."
+            },
+            "variable": {
+              "type": "string",
+              "description": "sysvar: full name (Ns::Name). Created as Double if it does not exist and 'createVariable' is true."
+            },
+            "createVariable": {
+              "type": "boolean",
+              "description": "sysvar: define the variable if missing (default true)."
+            },
+            "symbol": {
+              "type": "string",
+              "description": "elf: symbol name."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "What the widget shows / drives."
+        },
+        "x": {
+          "type": "number",
+          "description": "Left edge in design pixels. Default: next free slot."
+        },
+        "y": {
+          "type": "number",
+          "description": "Top edge in design pixels."
+        },
+        "width": {
+          "type": "number",
+          "description": "Width (default 160, small widgets 132)."
+        },
+        "height": {
+          "type": "number",
+          "description": "Height (default 150, small widgets 112)."
+        },
+        "min": {
+          "type": "number",
+          "description": "Range minimum (default from the signal / variable)."
+        },
+        "max": {
+          "type": "number",
+          "description": "Range maximum."
+        },
+        "step": {
+          "type": "number",
+          "description": "Step for sliders, steppers, numeric inputs."
+        },
+        "onValue": {
+          "type": "number",
+          "description": "Value sent when on / pressed (buttons, switches)."
+        },
+        "offValue": {
+          "type": "number",
+          "description": "Value sent when off / released."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit text."
+        },
+        "decimals": {
+          "type": "integer",
+          "description": "Decimals shown."
+        },
+        "color": {
+          "type": "string",
+          "description": "Accent colour, e.g. \"#4C8DFF\"."
+        },
+        "onColor": {
+          "type": "string",
+          "description": "LED / toggle on colour."
+        },
+        "offColor": {
+          "type": "string",
+          "description": "LED / toggle off colour."
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "h",
+            "v"
+          ],
+          "description": "Bars, faders: h or v."
+        },
+        "options": {
+          "type": "array",
+          "description": "Enumerated choices for Segmented / Dropdown / Radio (default: the signal's value table).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "integer",
+                "description": "Raw value."
+              },
+              "label": {
+                "type": "string",
+                "description": "Label."
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ]
+          }
+        },
+        "telltaleSymbol": {
+          "type": "string",
+          "description": "Telltale icon: warning, brake, parking, oil, battery, coolant, abs, airbag, seatbelt, highbeam, fog, turnleft, turnright, fuel, tpms, door, engine."
+        },
+        "hideTitle": {
+          "type": "boolean",
+          "description": "Hide the caption."
+        },
+        "frameless": {
+          "type": "boolean",
+          "description": "Draw without the tile frame."
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        }
+      },
+      "required": [
+        "kind",
+        "project",
+        "dashboard"
+      ]
+    }
+  },
+  {
+    "name": "panel_control_remove",
+    "group": "panel",
+    "description": "Remove a widget from a dashboard.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        },
+        "control": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "0-based index or caption."
+        }
+      },
+      "required": [
+        "project",
+        "dashboard",
+        "control"
+      ]
+    }
+  },
+  {
+    "name": "panel_control_update",
+    "group": "panel",
+    "description": "Change a widget: move/resize, rebind, range, values, colours, caption.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Label",
+            "Button",
+            "Toggle",
+            "Slider",
+            "NumericInput",
+            "ValueDisplay",
+            "Led",
+            "Gauge",
+            "Dial",
+            "Telltale",
+            "Switch",
+            "Checkbox",
+            "Bar",
+            "Arch",
+            "SegBar",
+            "Progress",
+            "Sparkline",
+            "Fader",
+            "Knob",
+            "Stepper",
+            "Badge",
+            "Segmented",
+            "Dropdown",
+            "Radio",
+            "Momentary",
+            "Pulse"
+          ],
+          "description": "Change the widget kind."
+        },
+        "text": {
+          "type": "string",
+          "description": "Caption. Default: the bound symbol's name."
+        },
+        "bind": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "signal",
+                "sysvar",
+                "elf",
+                "none"
+              ],
+              "description": "signal = bus database signal, sysvar = system variable, elf = firmware symbol on a debugger network, none = unbound."
+            },
+            "network": {
+              "type": [
+                "string",
+                "integer"
+              ],
+              "description": "signal: network. elf: the debugger network."
+            },
+            "message": {
+              "type": "string",
+              "description": "signal: message name or identifier."
+            },
+            "signal": {
+              "type": "string",
+              "description": "signal: signal name."
+            },
+            "variable": {
+              "type": "string",
+              "description": "sysvar: full name (Ns::Name). Created as Double if it does not exist and 'createVariable' is true."
+            },
+            "createVariable": {
+              "type": "boolean",
+              "description": "sysvar: define the variable if missing (default true)."
+            },
+            "symbol": {
+              "type": "string",
+              "description": "elf: symbol name."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "What the widget shows / drives."
+        },
+        "x": {
+          "type": "number",
+          "description": "Left edge in design pixels. Default: next free slot."
+        },
+        "y": {
+          "type": "number",
+          "description": "Top edge in design pixels."
+        },
+        "width": {
+          "type": "number",
+          "description": "Width (default 160, small widgets 132)."
+        },
+        "height": {
+          "type": "number",
+          "description": "Height (default 150, small widgets 112)."
+        },
+        "min": {
+          "type": "number",
+          "description": "Range minimum (default from the signal / variable)."
+        },
+        "max": {
+          "type": "number",
+          "description": "Range maximum."
+        },
+        "step": {
+          "type": "number",
+          "description": "Step for sliders, steppers, numeric inputs."
+        },
+        "onValue": {
+          "type": "number",
+          "description": "Value sent when on / pressed (buttons, switches)."
+        },
+        "offValue": {
+          "type": "number",
+          "description": "Value sent when off / released."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit text."
+        },
+        "decimals": {
+          "type": "integer",
+          "description": "Decimals shown."
+        },
+        "color": {
+          "type": "string",
+          "description": "Accent colour, e.g. \"#4C8DFF\"."
+        },
+        "onColor": {
+          "type": "string",
+          "description": "LED / toggle on colour."
+        },
+        "offColor": {
+          "type": "string",
+          "description": "LED / toggle off colour."
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "h",
+            "v"
+          ],
+          "description": "Bars, faders: h or v."
+        },
+        "options": {
+          "type": "array",
+          "description": "Enumerated choices for Segmented / Dropdown / Radio (default: the signal's value table).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "integer",
+                "description": "Raw value."
+              },
+              "label": {
+                "type": "string",
+                "description": "Label."
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ]
+          }
+        },
+        "telltaleSymbol": {
+          "type": "string",
+          "description": "Telltale icon: warning, brake, parking, oil, battery, coolant, abs, airbag, seatbelt, highbeam, fog, turnleft, turnright, fuel, tpms, door, engine."
+        },
+        "hideTitle": {
+          "type": "boolean",
+          "description": "Hide the caption."
+        },
+        "frameless": {
+          "type": "boolean",
+          "description": "Draw without the tile frame."
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "dashboard": {
+          "type": "string",
+          "description": "Dashboard name or id."
+        },
+        "control": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Widget: 0-based index (dashboard_get) or its caption."
+        }
+      },
+      "required": [
+        "project",
+        "dashboard",
+        "control"
+      ]
+    }
+  },
+  {
+    "name": "project_create",
+    "group": "project",
+    "description": "New Project wizard in one call: creates <folder>/<name>.kvbs with networks (bit rates, databases, hardware), system variables, transmit nodes, measurement windows and dashboards. Everything is checked before the file is written; on any error nothing is written. Returns the project summary, warnings and a start-validation report.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Project name; also the file name."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Folder for the project file. Created if missing."
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "Replace an existing project file of that name (default false)."
+        },
+        "networks": {
+          "type": "array",
+          "description": "Networks, in channel order (channel 1 first).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "Can",
+                  "CanFd",
+                  "Lin",
+                  "Debugger"
+                ],
+                "description": "Bus type. The wizard offers these four."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name. Default: CAN1/CAN2… for CAN and CAN FD, LIN1… for LIN, DBG1… for debugger."
+              },
+              "baudrate": {
+                "type": "integer",
+                "description": "Bit rate in bit/s. Defaults: CAN/CAN FD 500000, LIN 19200, debugger 0."
+              },
+              "fdDataBaudrate": {
+                "type": "integer",
+                "description": "CAN FD data-phase bit rate in bit/s (default 2000000)."
+              },
+              "samplePoint": {
+                "type": "number",
+                "description": "Arbitration-phase sample point 0..1 (default 0.75)."
+              },
+              "fdSamplePoint": {
+                "type": "number",
+                "description": "CAN FD data-phase sample point 0..1 (default 0.75)."
+              },
+              "active": {
+                "type": "boolean",
+                "description": "Whether the network takes part in a measurement (default true)."
+              },
+              "selfAck": {
+                "type": "boolean",
+                "description": "Self-acknowledge frames — useful with no second node (default true)."
+              },
+              "linMode": {
+                "type": "string",
+                "enum": [
+                  "Master",
+                  "Slave"
+                ],
+                "description": "LIN node role."
+              },
+              "linVersion": {
+                "type": "string",
+                "enum": [
+                  "V1_3",
+                  "V2_0",
+                  "V2_1",
+                  "V2_2A"
+                ],
+                "description": "LIN protocol version."
+              },
+              "databases": {
+                "type": "array",
+                "description": "Bus database files to attach (.dbc/.kdbc/.arxml for CAN, .ldf/.arxml for LIN).",
+                "items": {
+                  "type": "string",
+                  "description": "File path."
+                }
+              },
+              "hardware": {
+                "description": "Hardware channel: \"virtual\" for the built-in Virtual Bus, or {vendor, device, channel} as hardware_list reports them (vendor Vector | PEAK | Kvaser | Virtual).",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "\"virtual\""
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "vendor": {
+                        "type": "string",
+                        "description": "Vector, PEAK, Kvaser, Virtual or SEGGER."
+                      },
+                      "device": {
+                        "type": "string",
+                        "description": "Device name, e.g. VN1630, PCAN-USB, Virtual Bus."
+                      },
+                      "channel": {
+                        "type": "integer",
+                        "description": "Channel index on the device (1-based as listed)."
+                      }
+                    },
+                    "required": [
+                      "vendor",
+                      "device",
+                      "channel"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          }
+        },
+        "systemVariables": {
+          "type": "array",
+          "description": "System variables.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Variable name. \"Ns::Name\" sets the namespace too."
+              },
+              "namespace": {
+                "type": "string",
+                "description": "Namespace (optional)."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Int",
+                  "Double",
+                  "Bool",
+                  "String"
+                ],
+                "description": "Value type (default Double)."
+              },
+              "initialValue": {
+                "type": "string",
+                "description": "Value at measurement start (default 0 / false / empty)."
+              },
+              "min": {
+                "type": "number",
+                "description": "Minimum (default 0)."
+              },
+              "max": {
+                "type": "number",
+                "description": "Maximum (default 100; 1 for Bool)."
+              },
+              "unit": {
+                "type": "string",
+                "description": "Unit shown on panels."
+              },
+              "comment": {
+                "type": "string",
+                "description": "Free text."
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "transmitNodes": {
+          "type": "array",
+          "description": "Transmit nodes with frames.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Network name or 1-based channel."
+              },
+              "name": {
+                "type": "string",
+                "description": "Node name."
+              },
+              "active": {
+                "type": "boolean",
+                "description": "Default true."
+              },
+              "frames": {
+                "type": "array",
+                "description": "Frames (see tx_frame_add).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "Database message name or identifier. With a database message the frame takes its id, length, FD flags and name."
+                    },
+                    "id": {
+                      "type": [
+                        "string",
+                        "integer"
+                      ],
+                      "description": "Raw identifier, for a frame with no database message. Number, or hex string such as \"0x7E0\"."
+                    },
+                    "extended": {
+                      "type": "boolean",
+                      "description": "29-bit identifier (raw frames; database messages carry their own)."
+                    },
+                    "dlc": {
+                      "type": "integer",
+                      "description": "Data length in bytes (raw frames: default 8; CAN FD up to 64)."
+                    },
+                    "data": {
+                      "type": "string",
+                      "description": "Payload as hex, e.g. \"01 02 0A FF\". Applied before 'signals'."
+                    },
+                    "signals": {
+                      "type": "object",
+                      "description": "Signal values in physical units, e.g. {\"EngineSpeed\": 1500}. Needs a database message.",
+                      "additionalProperties": {
+                        "type": "number",
+                        "description": "Physical value."
+                      }
+                    },
+                    "periodMs": {
+                      "type": "integer",
+                      "description": "Cycle time in ms; 0 = not cyclic (sent on its key only). Default 100."
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Frame sends (default true)."
+                    },
+                    "fd": {
+                      "type": "boolean",
+                      "description": "Send as CAN FD (default from the database message)."
+                    },
+                    "brs": {
+                      "type": "boolean",
+                      "description": "CAN FD bit-rate switch."
+                    },
+                    "keyTrigger": {
+                      "type": "string",
+                      "description": "Keyboard key that sends the frame once in the application, e.g. \"F5\" or \"a\"."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Display name for a raw frame."
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "network",
+              "name"
+            ]
+          }
+        },
+        "windows": {
+          "type": "array",
+          "description": "Measurement windows. Omitted: one Live Trace. Empty array: none.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "trace",
+                  "signals",
+                  "graph",
+                  "stats",
+                  "log"
+                ],
+                "description": "trace = Live Trace, signals = Live Signal Value, graph = Live Signal Graph, stats = Bus Statistics (one per network), log = bus logger."
+              },
+              "title": {
+                "type": "string",
+                "description": "Window title. Default as the application names them (\"Live Trace 1\", …)."
+              },
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "stats: the network it measures (required). log: restrict the log to this network (default all)."
+              },
+              "signals": {
+                "type": "array",
+                "description": "signals / graph: signals to show.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "network": {
+                      "type": [
+                        "string",
+                        "integer"
+                      ],
+                      "description": "Network name, alias, id or 1-based channel number."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Message name, or identifier (\"0x1A0\")."
+                    },
+                    "signal": {
+                      "type": "string",
+                      "description": "Signal name as the database defines it."
+                    }
+                  },
+                  "required": [
+                    "network",
+                    "message",
+                    "signal"
+                  ],
+                  "description": "A database signal."
+                }
+              },
+              "active": {
+                "type": "boolean",
+                "description": "Whether the window takes part in a run (default true)."
+              },
+              "logPath": {
+                "type": "string",
+                "description": "log: output file (.asc or .blf)."
+              },
+              "logFormat": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "blf"
+                ],
+                "description": "log: file format (default from the extension, else asc)."
+              },
+              "logStart": {
+                "type": "string",
+                "enum": [
+                  "measurement",
+                  "manual"
+                ],
+                "description": "log: what starts recording (default measurement)."
+              },
+              "logStopSeconds": {
+                "type": "integer",
+                "description": "log: stop recording after this many seconds (otherwise it records until the run stops)."
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "dashboards": {
+          "type": "array",
+          "description": "Dashboards with widgets.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Dashboard name."
+              },
+              "width": {
+                "type": "number",
+                "description": "Default 1200."
+              },
+              "height": {
+                "type": "number",
+                "description": "Default 700."
+              },
+              "background": {
+                "type": "string",
+                "description": "Background colour."
+              },
+              "cluster": {
+                "type": "boolean",
+                "description": "Cluster style."
+              },
+              "controls": {
+                "type": "array",
+                "description": "Widgets (see panel_control_add).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "Label",
+                        "Button",
+                        "Toggle",
+                        "Slider",
+                        "NumericInput",
+                        "ValueDisplay",
+                        "Led",
+                        "Gauge",
+                        "Dial",
+                        "Telltale",
+                        "Switch",
+                        "Checkbox",
+                        "Bar",
+                        "Arch",
+                        "SegBar",
+                        "Progress",
+                        "Sparkline",
+                        "Fader",
+                        "Knob",
+                        "Stepper",
+                        "Badge",
+                        "Segmented",
+                        "Dropdown",
+                        "Radio",
+                        "Momentary",
+                        "Pulse"
+                      ],
+                      "description": "Widget kind. Display-only: Label, ValueDisplay, Led, Gauge, Dial, Telltale, Bar, Arch, SegBar, Progress, Sparkline, Badge. The rest can write."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "Caption. Default: the bound symbol's name."
+                    },
+                    "bind": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "signal",
+                            "sysvar",
+                            "elf",
+                            "none"
+                          ],
+                          "description": "signal = bus database signal, sysvar = system variable, elf = firmware symbol on a debugger network, none = unbound."
+                        },
+                        "network": {
+                          "type": [
+                            "string",
+                            "integer"
+                          ],
+                          "description": "signal: network. elf: the debugger network."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "signal: message name or identifier."
+                        },
+                        "signal": {
+                          "type": "string",
+                          "description": "signal: signal name."
+                        },
+                        "variable": {
+                          "type": "string",
+                          "description": "sysvar: full name (Ns::Name). Created as Double if it does not exist and 'createVariable' is true."
+                        },
+                        "createVariable": {
+                          "type": "boolean",
+                          "description": "sysvar: define the variable if missing (default true)."
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "description": "elf: symbol name."
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "description": "What the widget shows / drives."
+                    },
+                    "x": {
+                      "type": "number",
+                      "description": "Left edge in design pixels. Default: next free slot."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Top edge in design pixels."
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "Width (default 160, small widgets 132)."
+                    },
+                    "height": {
+                      "type": "number",
+                      "description": "Height (default 150, small widgets 112)."
+                    },
+                    "min": {
+                      "type": "number",
+                      "description": "Range minimum (default from the signal / variable)."
+                    },
+                    "max": {
+                      "type": "number",
+                      "description": "Range maximum."
+                    },
+                    "step": {
+                      "type": "number",
+                      "description": "Step for sliders, steppers, numeric inputs."
+                    },
+                    "onValue": {
+                      "type": "number",
+                      "description": "Value sent when on / pressed (buttons, switches)."
+                    },
+                    "offValue": {
+                      "type": "number",
+                      "description": "Value sent when off / released."
+                    },
+                    "unit": {
+                      "type": "string",
+                      "description": "Unit text."
+                    },
+                    "decimals": {
+                      "type": "integer",
+                      "description": "Decimals shown."
+                    },
+                    "color": {
+                      "type": "string",
+                      "description": "Accent colour, e.g. \"#4C8DFF\"."
+                    },
+                    "onColor": {
+                      "type": "string",
+                      "description": "LED / toggle on colour."
+                    },
+                    "offColor": {
+                      "type": "string",
+                      "description": "LED / toggle off colour."
+                    },
+                    "orientation": {
+                      "type": "string",
+                      "enum": [
+                        "h",
+                        "v"
+                      ],
+                      "description": "Bars, faders: h or v."
+                    },
+                    "options": {
+                      "type": "array",
+                      "description": "Enumerated choices for Segmented / Dropdown / Radio (default: the signal's value table).",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "integer",
+                            "description": "Raw value."
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "Label."
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "label"
+                        ]
+                      }
+                    },
+                    "telltaleSymbol": {
+                      "type": "string",
+                      "description": "Telltale icon: warning, brake, parking, oil, battery, coolant, abs, airbag, seatbelt, highbeam, fog, turnleft, turnright, fuel, tpms, door, engine."
+                    },
+                    "hideTitle": {
+                      "type": "boolean",
+                      "description": "Hide the caption."
+                    },
+                    "frameless": {
+                      "type": "boolean",
+                      "description": "Draw without the tile frame."
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              },
+              "autoLayoutColumns": {
+                "type": "integer",
+                "description": "Arrange widgets in this many columns."
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ]
+    }
+  },
+  {
+    "name": "project_get",
+    "group": "project",
+    "description": "Read a project: networks (with channel numbers, databases, hardware, transmit nodes), system variables, dashboards and windows. detail=\"full\" returns the complete stored model.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "detail": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "full"
+          ],
+          "description": "summary (default) or full."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "project_list_recent",
+    "group": "project",
+    "description": "Projects on the application's recent list (most recent first), with whether each file still exists.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "project_rename",
+    "group": "project",
+    "description": "Change the project's display name, optionally renaming the file to match.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "name": {
+          "type": "string",
+          "description": "New name."
+        },
+        "renameFile": {
+          "type": "boolean",
+          "description": "Also rename the .kvbs file (default false)."
+        }
+      },
+      "required": [
+        "project",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "project_save_as",
+    "group": "project",
+    "description": "Copy a project to a new file (the application's Save As). Database paths are kept as they are.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "path": {
+          "type": "string",
+          "description": "New .kvbs path, or a folder (the file is named after the project)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Give the copy a new project name."
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "Replace an existing file (default false)."
+        }
+      },
+      "required": [
+        "project",
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "project_validate",
+    "group": "project",
+    "description": "Run the same checks the application runs before a measurement starts (missing databases, unmapped or missing hardware, broken bindings, LIN/diagnostic settings…) plus the licence check. Nothing is changed.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "simulation_read_signals",
+    "group": "simulation",
+    "description": "Latest decoded values of signals during a run (from the last frame with that message's id, sent or received). Omit 'signals' for every message seen.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "signals": {
+          "type": "array",
+          "description": "Signals to read.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Network name, alias, id or 1-based channel number."
+              },
+              "message": {
+                "type": "string",
+                "description": "Message name, or identifier (\"0x1A0\")."
+              },
+              "signal": {
+                "type": "string",
+                "description": "Signal name as the database defines it."
+              }
+            },
+            "required": [
+              "network",
+              "message",
+              "signal"
+            ],
+            "description": "A database signal."
+          }
+        },
+        "maxMessages": {
+          "type": "integer",
+          "description": "Without 'signals': most messages returned (default 200)."
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "headless",
+            "gui"
+          ],
+          "description": "Where the run is: headless (this process), gui (the application). Default: whichever is running."
+        }
+      }
+    }
+  },
+  {
+    "name": "simulation_run",
+    "group": "simulation",
+    "description": "Headless run for a fixed time: start, run durationSeconds, read signals, stop — one blocking call. Works from a one-shot CLI and CI. Returns statistics, the decoded signal values at the end, and the log file if one was requested.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "durationSeconds": {
+          "type": "number",
+          "description": "How long to run (max 86400)."
+        },
+        "signals": {
+          "type": "array",
+          "description": "Signals to report at the end (default: every decoded message, up to 200).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Network name, alias, id or 1-based channel number."
+              },
+              "message": {
+                "type": "string",
+                "description": "Message name, or identifier (\"0x1A0\")."
+              },
+              "signal": {
+                "type": "string",
+                "description": "Signal name as the database defines it."
+              }
+            },
+            "required": [
+              "network",
+              "message",
+              "signal"
+            ],
+            "description": "A database signal."
+          }
+        },
+        "logPath": {
+          "type": "string",
+          "description": "Record the run to this .asc/.blf file."
+        },
+        "logFormat": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "blf"
+          ],
+          "description": "Log format."
+        }
+      },
+      "required": [
+        "project",
+        "durationSeconds"
+      ]
+    }
+  },
+  {
+    "name": "simulation_send_frame",
+    "group": "simulation",
+    "description": "Send one raw frame during a run.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "id": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Identifier. Number, or hex string such as \"0x7E0\"."
+        },
+        "data": {
+          "type": "string",
+          "description": "Payload hex, e.g. \"02 10 03\"."
+        },
+        "extended": {
+          "type": "boolean",
+          "description": "29-bit identifier (default: id > 0x7FF)."
+        },
+        "fd": {
+          "type": "boolean",
+          "description": "CAN FD frame."
+        },
+        "brs": {
+          "type": "boolean",
+          "description": "CAN FD bit-rate switch."
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "headless",
+            "gui"
+          ],
+          "description": "Where the run is: headless (this process), gui (the application). Default: whichever is running."
+        }
+      },
+      "required": [
+        "network",
+        "id",
+        "data"
+      ]
+    }
+  },
+  {
+    "name": "simulation_set_signal",
+    "group": "simulation",
+    "description": "Set a signal's physical value in the frames being transmitted during a run (the value is encoded with the database scaling and clamped to its range). Headless: if no transmit frame carries the message, pass createPeriodMs to add one for this run.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "message": {
+          "type": "string",
+          "description": "Message name or identifier."
+        },
+        "signal": {
+          "type": "string",
+          "description": "Signal name."
+        },
+        "value": {
+          "type": "number",
+          "description": "Physical value."
+        },
+        "createPeriodMs": {
+          "type": "integer",
+          "description": "Headless: create a cyclic frame with this period if none sends the message."
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "headless",
+            "gui"
+          ],
+          "description": "Where the run is: headless (this process), gui (the application). Default: whichever is running."
+        }
+      },
+      "required": [
+        "network",
+        "message",
+        "signal",
+        "value"
+      ]
+    }
+  },
+  {
+    "name": "simulation_start",
+    "group": "simulation",
+    "description": "Start the simulation (measurement) for a project. mode=auto uses the running application if its automation is on, otherwise a headless run (needs `vbs mcp` or `vbs serve`). Runs the application's start checks first and refuses with the list of errors if any fail.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project to run. Required for headless; for gui it is opened first if it is not the open project."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "gui",
+            "headless"
+          ],
+          "description": "auto (default), gui or headless."
+        },
+        "launch": {
+          "type": "boolean",
+          "description": "gui: start the application if it is not running (default true)."
+        },
+        "exePath": {
+          "type": "string",
+          "description": "gui: path to KarnexVbs.exe if not in the default place."
+        },
+        "discardUnsavedChanges": {
+          "type": "boolean",
+          "description": "gui: when another project with unsaved changes is open, discard them (default false: refuse)."
+        },
+        "logPath": {
+          "type": "string",
+          "description": "headless: record all bus traffic to this .asc/.blf file."
+        },
+        "logFormat": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "blf"
+          ],
+          "description": "headless: log format (default from extension)."
+        }
+      }
+    }
+  },
+  {
+    "name": "simulation_status",
+    "group": "simulation",
+    "description": "Is a simulation running, where, for how long; frame counters, bus load per channel, recent warnings.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "simulation_stop",
+    "group": "simulation",
+    "description": "Stop the running simulation (headless in this process first, otherwise the application's measurement). Returns run statistics and, for a logged headless run, the log file.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "headless",
+            "gui"
+          ],
+          "description": "Where the run is: headless (this process), gui (the application). Default: whichever is running."
+        }
+      }
+    }
+  },
+  {
+    "name": "sysvar_read",
+    "group": "simulation",
+    "description": "Read all system variables' live values during a run.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "headless",
+            "gui"
+          ],
+          "description": "Where the run is: headless (this process), gui (the application). Default: whichever is running."
+        }
+      }
+    }
+  },
+  {
+    "name": "sysvar_write",
+    "group": "simulation",
+    "description": "Write a system variable's live value during a run (number, bool or text).",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Full name, Ns::Name."
+        },
+        "value": {
+          "type": [
+            "number",
+            "boolean",
+            "string"
+          ],
+          "description": "New value."
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "headless",
+            "gui"
+          ],
+          "description": "Where the run is: headless (this process), gui (the application). Default: whichever is running."
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ]
+    }
+  },
+  {
+    "name": "sysvar_define",
+    "group": "sysvar",
+    "description": "Create a system variable, or update the one with the same full name (namespace::name).",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Variable name. \"Ns::Name\" sets the namespace too."
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace (optional)."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Int",
+            "Double",
+            "Bool",
+            "String"
+          ],
+          "description": "Value type (default Double)."
+        },
+        "initialValue": {
+          "type": "string",
+          "description": "Value at measurement start (default 0 / false / empty)."
+        },
+        "min": {
+          "type": "number",
+          "description": "Minimum (default 0)."
+        },
+        "max": {
+          "type": "number",
+          "description": "Maximum (default 100; 1 for Bool)."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit shown on panels."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Free text."
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "name",
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "sysvar_list",
+    "group": "sysvar",
+    "description": "List the project's system variables.",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "sysvar_remove",
+    "group": "sysvar",
+    "description": "Remove a system variable. Panel controls bound to it are reported (they stay, unresolved).",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name (\"Ns::Name\") or name."
+        }
+      },
+      "required": [
+        "project",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "tx_frame_add",
+    "group": "transmit",
+    "description": "Add a frame to a transmit node: a database message (by name or id) with optional signal values in physical units, or a raw frame (id + data).",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Database message name or identifier. With a database message the frame takes its id, length, FD flags and name."
+        },
+        "id": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Raw identifier, for a frame with no database message. Number, or hex string such as \"0x7E0\"."
+        },
+        "extended": {
+          "type": "boolean",
+          "description": "29-bit identifier (raw frames; database messages carry their own)."
+        },
+        "dlc": {
+          "type": "integer",
+          "description": "Data length in bytes (raw frames: default 8; CAN FD up to 64)."
+        },
+        "data": {
+          "type": "string",
+          "description": "Payload as hex, e.g. \"01 02 0A FF\". Applied before 'signals'."
+        },
+        "signals": {
+          "type": "object",
+          "description": "Signal values in physical units, e.g. {\"EngineSpeed\": 1500}. Needs a database message.",
+          "additionalProperties": {
+            "type": "number",
+            "description": "Physical value."
+          }
+        },
+        "periodMs": {
+          "type": "integer",
+          "description": "Cycle time in ms; 0 = not cyclic (sent on its key only). Default 100."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Frame sends (default true)."
+        },
+        "fd": {
+          "type": "boolean",
+          "description": "Send as CAN FD (default from the database message)."
+        },
+        "brs": {
+          "type": "boolean",
+          "description": "CAN FD bit-rate switch."
+        },
+        "keyTrigger": {
+          "type": "string",
+          "description": "Keyboard key that sends the frame once in the application, e.g. \"F5\" or \"a\"."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name for a raw frame."
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node name or id. Created if it does not exist."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "node"
+      ]
+    }
+  },
+  {
+    "name": "tx_frame_remove",
+    "group": "transmit",
+    "description": "Remove a frame from a transmit node.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node name or id."
+        },
+        "message": {
+          "type": "string",
+          "description": "Message name or identifier."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "node",
+        "message"
+      ]
+    }
+  },
+  {
+    "name": "tx_frame_update",
+    "group": "transmit",
+    "description": "Change a frame on a transmit node: signal values, raw data, cycle time, enabled, FD/BRS, key trigger.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Frame to change: message name or identifier."
+        },
+        "id": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Raw identifier, for a frame with no database message. Number, or hex string such as \"0x7E0\"."
+        },
+        "extended": {
+          "type": "boolean",
+          "description": "29-bit identifier (raw frames; database messages carry their own)."
+        },
+        "dlc": {
+          "type": "integer",
+          "description": "Data length in bytes (raw frames: default 8; CAN FD up to 64)."
+        },
+        "data": {
+          "type": "string",
+          "description": "Payload as hex, e.g. \"01 02 0A FF\". Applied before 'signals'."
+        },
+        "signals": {
+          "type": "object",
+          "description": "Signal values in physical units, e.g. {\"EngineSpeed\": 1500}. Needs a database message.",
+          "additionalProperties": {
+            "type": "number",
+            "description": "Physical value."
+          }
+        },
+        "periodMs": {
+          "type": "integer",
+          "description": "Cycle time in ms; 0 = not cyclic (sent on its key only). Default 100."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Frame sends (default true)."
+        },
+        "fd": {
+          "type": "boolean",
+          "description": "Send as CAN FD (default from the database message)."
+        },
+        "brs": {
+          "type": "boolean",
+          "description": "CAN FD bit-rate switch."
+        },
+        "keyTrigger": {
+          "type": "string",
+          "description": "Keyboard key that sends the frame once in the application, e.g. \"F5\" or \"a\"."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name for a raw frame."
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node name or id."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "node",
+        "message"
+      ]
+    }
+  },
+  {
+    "name": "tx_node_add",
+    "group": "transmit",
+    "description": "Add a transmit node to a network, optionally with frames (same shape as tx_frame_add).",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "name": {
+          "type": "string",
+          "description": "Node name, unique on the network."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Node transmits during a run (default true)."
+        },
+        "frames": {
+          "type": "array",
+          "description": "Frames to add.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "Database message name or identifier. With a database message the frame takes its id, length, FD flags and name."
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Raw identifier, for a frame with no database message. Number, or hex string such as \"0x7E0\"."
+              },
+              "extended": {
+                "type": "boolean",
+                "description": "29-bit identifier (raw frames; database messages carry their own)."
+              },
+              "dlc": {
+                "type": "integer",
+                "description": "Data length in bytes (raw frames: default 8; CAN FD up to 64)."
+              },
+              "data": {
+                "type": "string",
+                "description": "Payload as hex, e.g. \"01 02 0A FF\". Applied before 'signals'."
+              },
+              "signals": {
+                "type": "object",
+                "description": "Signal values in physical units, e.g. {\"EngineSpeed\": 1500}. Needs a database message.",
+                "additionalProperties": {
+                  "type": "number",
+                  "description": "Physical value."
+                }
+              },
+              "periodMs": {
+                "type": "integer",
+                "description": "Cycle time in ms; 0 = not cyclic (sent on its key only). Default 100."
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "Frame sends (default true)."
+              },
+              "fd": {
+                "type": "boolean",
+                "description": "Send as CAN FD (default from the database message)."
+              },
+              "brs": {
+                "type": "boolean",
+                "description": "CAN FD bit-rate switch."
+              },
+              "keyTrigger": {
+                "type": "string",
+                "description": "Keyboard key that sends the frame once in the application, e.g. \"F5\" or \"a\"."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name for a raw frame."
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "tx_node_list",
+    "group": "transmit",
+    "description": "List the transmit nodes and their frames on a network (or all networks).",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Network; omit for all."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "tx_node_remove",
+    "group": "transmit",
+    "description": "Remove a transmit node and its frames. Nodes a dashboard owns are refused — remove the control or dashboard instead.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node name or id."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "node"
+      ]
+    }
+  },
+  {
+    "name": "tx_node_update",
+    "group": "transmit",
+    "description": "Rename a transmit node or switch it on/off.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "The network: its name (\"CAN1\"), alias, id, or 1-based channel number."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node name or id."
+        },
+        "newName": {
+          "type": "string",
+          "description": "New name."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Transmit during a run."
+        }
+      },
+      "required": [
+        "project",
+        "network",
+        "node"
+      ]
+    }
+  },
+  {
+    "name": "window_add",
+    "group": "window",
+    "description": "Add a measurement window. It opens with the project in the application. Adding a window resets the saved dock arrangement so the new tab is not hidden by it.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "trace",
+            "signals",
+            "graph",
+            "stats",
+            "log"
+          ],
+          "description": "trace = Live Trace, signals = Live Signal Value, graph = Live Signal Graph, stats = Bus Statistics (one per network), log = bus logger."
+        },
+        "title": {
+          "type": "string",
+          "description": "Window title. Default as the application names them (\"Live Trace 1\", …)."
+        },
+        "network": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "stats: the network it measures (required). log: restrict the log to this network (default all)."
+        },
+        "signals": {
+          "type": "array",
+          "description": "signals / graph: signals to show.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Network name, alias, id or 1-based channel number."
+              },
+              "message": {
+                "type": "string",
+                "description": "Message name, or identifier (\"0x1A0\")."
+              },
+              "signal": {
+                "type": "string",
+                "description": "Signal name as the database defines it."
+              }
+            },
+            "required": [
+              "network",
+              "message",
+              "signal"
+            ],
+            "description": "A database signal."
+          }
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the window takes part in a run (default true)."
+        },
+        "logPath": {
+          "type": "string",
+          "description": "log: output file (.asc or .blf)."
+        },
+        "logFormat": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "blf"
+          ],
+          "description": "log: file format (default from the extension, else asc)."
+        },
+        "logStart": {
+          "type": "string",
+          "enum": [
+            "measurement",
+            "manual"
+          ],
+          "description": "log: what starts recording (default measurement)."
+        },
+        "logStopSeconds": {
+          "type": "integer",
+          "description": "log: stop recording after this many seconds (otherwise it records until the run stops)."
+        },
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "kind",
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "window_list",
+    "group": "window",
+    "description": "List the project's measurement windows (trace, signal values, graphs, statistics, loggers).",
+    "readOnly": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  },
+  {
+    "name": "window_remove",
+    "group": "window",
+    "description": "Remove a measurement window from the project.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "window": {
+          "type": "string",
+          "description": "Content id or title of the window."
+        }
+      },
+      "required": [
+        "project",
+        "window"
+      ]
+    }
+  },
+  {
+    "name": "window_update",
+    "group": "window",
+    "description": "Change a measurement window: title, active, signals (replaces the list), log settings.",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Path to the .kvbs project file (absolute, or relative to the current directory)."
+        },
+        "window": {
+          "type": "string",
+          "description": "Content id or title of the window (window_list)."
+        },
+        "title": {
+          "type": "string",
+          "description": "New title."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Take part in a run."
+        },
+        "signals": {
+          "type": "array",
+          "description": "signals / graph: the new list of signals.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Network name, alias, id or 1-based channel number."
+              },
+              "message": {
+                "type": "string",
+                "description": "Message name, or identifier (\"0x1A0\")."
+              },
+              "signal": {
+                "type": "string",
+                "description": "Signal name as the database defines it."
+              }
+            },
+            "required": [
+              "network",
+              "message",
+              "signal"
+            ],
+            "description": "A database signal."
+          }
+        },
+        "addSignals": {
+          "type": "array",
+          "description": "signals / graph: signals to append.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Network name, alias, id or 1-based channel number."
+              },
+              "message": {
+                "type": "string",
+                "description": "Message name, or identifier (\"0x1A0\")."
+              },
+              "signal": {
+                "type": "string",
+                "description": "Signal name as the database defines it."
+              }
+            },
+            "required": [
+              "network",
+              "message",
+              "signal"
+            ],
+            "description": "A database signal."
+          }
+        },
+        "logPath": {
+          "type": "string",
+          "description": "log: output file."
+        },
+        "logFormat": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "blf"
+          ],
+          "description": "log: format."
+        },
+        "logStart": {
+          "type": "string",
+          "enum": [
+            "measurement",
+            "manual"
+          ],
+          "description": "log: what starts recording."
+        },
+        "logStopSeconds": {
+          "type": "integer",
+          "description": "log: stop after this many seconds; 0 = record until the run stops."
+        }
+      },
+      "required": [
+        "project",
+        "window"
+      ]
+    }
+  }
+]

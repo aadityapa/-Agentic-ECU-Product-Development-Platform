@@ -8,7 +8,7 @@ and everything under User/.
 
 CANoe: CAPL simulation nodes (.can), panels (.xvp), system variables (.vsysvar), the databases, and
 build_cfg.py, which builds the .cfg through CANoe's COM interface (a .cfg cannot be written as a file).
-VEH-SIM: veh_sim_project.json with the same content (the agent API is not confirmed yet).
+VEH-SIM (Karnex VBS): vbs_project_create.json, project_create's arguments with relative paths (app/generate/vbs_project.py).
 """
 from __future__ import annotations
 
@@ -324,8 +324,11 @@ def _readme(bench: dict, tool: str) -> str:
                   "A CANoe configuration (.cfg) is built by CANoe itself: run `py -3 build_cfg.py` on the PC with CANoe",
                   "(or AI Studio's \"Build CANoe configuration\" button). It needs `pywin32`.", ""]
     else:
-        lines += ["## VEH-SIM", "", "`veh_sim_project.json` holds the whole bench; the VEH-SIM agent imports it.",
-                  "TODO(VEH-SIM): the agent API is not confirmed yet.", ""]
+        lines += ["## VEH-SIM (Karnex VBS)", "",
+                  "AI Studio makes the .kvbs project through VBS's automation (project_create). Without that,",
+                  "run this in this folder (vbs.exe is beside KarnexVbs.exe):", "",
+                  "    vbs call project_create @vbs_project_create.json", "",
+                  "`vbs_project_create.json` is the record of what AI Studio asked VBS to make.", ""]
     return "\n".join(lines)
 
 
@@ -372,35 +375,15 @@ def canoe_files(bench: dict) -> dict[str, bytes]:
     return files
 
 
-def vehsim_project(bench: dict) -> dict:
-    """The whole bench for VEH-SIM, as the agent would receive it (TODO(VEH-SIM): format not confirmed)."""
-    return {
-        "format": "karnex.vehsim.project/0.1", "generator": GENERATOR, "project": bench["project"], "dut": bench["dut"],
-        "networks": [{"channel": ch["name"], "kind": ch["kind"], "bitrate": ch.get("bitrate"), "dataBitrate": ch.get("dataBitrate"),
-                      "port": ch.get("port", ""), "databases": [_db_rel(d) for d in ch["databases"]]} for ch in bench["channels"]],
-        "nodes": [{"name": e["name"], "channel": e["channel"], "role": "simulate" if (e["role"] == "simulate" and not e["dut"]) else "real",
-                   "dut": e["dut"],
-                   "messages": [{"name": m["name"], "id": m["id"], "extended": m["extended"], "length": m["length"], "cycleMs": m.get("cycleMs"),
-                                 "signals": [{"name": s["name"], "start": s.get("startPhys")} for s in m["signals"]]}
-                                for m in e["messages"]] if (e["role"] == "simulate" and not e["dut"]) else []}
-                  for e in bench["ecus"]],
-        "panels": [{"name": f"{e['name']} (simulated)", "node": e["name"], "controls": panel_controls(e)} for e in simulated(bench)]
-        + [{"name": f"{bench['dut']} bench dashboard", "node": bench["dut"], "controls": dashboard_controls(bench)}]
-        + ([{"name": "HIL I/O", "node": bench["dut"], "controls": hil_controls(bench)}] if hil_controls(bench) else []),
-        "ioMap": [{"signal": r["signal"], "pins": r["pins"], "channel": r["channel"], "type": r.get("channelType", "")}
-                  for r in (bench.get("hil") or {}).get("rows", []) if r.get("channel")],
-        "hilSystem": (bench.get("hil") or {}).get("system", ""),
-        "logging": _logging(bench), "plots": _plots(bench),
-        "tests": sorted(f"Tests/{rel}" for rel in (bench.get("tests") or {})),
-    }
-
-
 def vehsim_files(bench: dict) -> dict[str, bytes]:
+    """The databases, the tests, README and vbs_project_create.json (relative paths: run it in this folder)."""
+    from app.generate import vbs_project
+
     files: dict[str, bytes] = {}
     for ch in bench["channels"]:
         for d in ch["databases"]:
             files[_db_rel(d)] = d["text"].encode("latin-1", errors="replace")
-    files["veh_sim_project.json"] = json.dumps(vehsim_project(bench), indent=2).encode("utf-8")
+    files["vbs_project_create.json"] = json.dumps(vbs_project.project_create_args(bench, "")["args"], indent=2).encode("utf-8")
     files["README.md"] = _readme(bench, "VEH-SIM").encode("utf-8")
     for rel, data in (bench.get("tests") or {}).items():
         files[f"Tests/{rel}"] = data

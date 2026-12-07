@@ -1,27 +1,102 @@
 {
-  "_todo": "TODO(KARNEX): confirm the supported version ranges. TODO(VEH-SIM): VEH-SIM's install folder, version source, licence check and local agent port are placeholders until the VEH-SIM side confirms them. A copy of this file in <data>/_tools/test_tools.json wins over this one.",
+  "_todo": "TODO(KARNEX): confirm the supported version ranges (vbs_info gives no rule; the VEH-SIM range below is a placeholder). A copy of this file in <data>/_tools/test_tools.json wins over this one.",
   "tools": [
     {
       "id": "vehsim",
-      "label": "VEH-SIM",
+      "label": "VEH-SIM (Karnex VBS)",
       "vendor": "Karnex",
       "folder": "VEH-SIM",
-      "description": "Karnex's own test tool: network simulation and rest-bus, panels, signal plots, logging, Python test automation.",
-      "supported": {"min": "1.0", "max": "1.99"},
-      "displayName": "VEH-?SIM",
-      "exe": ["VehSim.exe", "veh-sim.exe", "vehsim.exe"],
-      "folders": ["{pf}/Karnex/VEH-SIM*", "{pf}/VEH-SIM*", "{drive}/Karnex/VEH-SIM*"],
-      "_todo_folders": "TODO(VEH-SIM): install folder and program name not confirmed",
-      "versionFrom": ["registry", "folder"],
-      "license": {"how": "agent", "_todo": "TODO(VEH-SIM): GET /api/license of the VEH-SIM agent; the answer's shape is not confirmed"},
-      "agent": {"url": "http://127.0.0.1:5095", "_todo": "TODO(VEH-SIM): agent port not confirmed"},
+      "description": "Karnex VBS: network simulation and rest-bus, dashboards, trace, graphs, logging, Python test automation. Driven through VBS's automation tools (vbs serve / vbs call / vbs mcp).",
+      "supported": {
+        "min": "1.0",
+        "max": "9.99"
+      },
+      "_todo_supported": "TODO(KARNEX): the supported VBS versions; vbs_info reports the version but no rule.",
+      "displayName": "Karnex ?VBS|VEH-?SIM",
+      "exe": [
+        "KarnexVbs.exe",
+        "vbs.exe"
+      ],
+      "folders": [
+        "{pf}/Karnex/Karnex VBS",
+        "{pf}/Karnex/Karnex VBS*",
+        "{pf}/Karnex/VBS*"
+      ],
+      "versionFrom": [
+        "registry",
+        "folder"
+      ],
+      "license": {
+        "how": "vbs",
+        "text": "vbs_info reports the licence (licensing.dat beside vbs.exe)."
+      },
+      "automation": {
+        "port": 5087,
+        "transport": "auto",
+        "exe": "C:/Program Files/Karnex/Karnex VBS/vbs.exe",
+        "serve": "vbs serve --port 5087 --token <secret>",
+        "note": "5086 is the K-Flash agent's port."
+      },
+      "bridge": {
+        "port": 5088,
+        "origins": [
+          "https://aistudio.karnexgroup.com",
+          "http://localhost:4114"
+        ]
+      },
       "interfaces": [
-        {"id": "vehsim-agent", "label": "Interfaces reported by the VEH-SIM agent (GET /api/hardware)", "ports": []},
-        {"id": "karnex-can4", "label": "Karnex CAN/LIN box (4 CAN FD, 2 LIN) - placeholder", "_todo": "TODO(VEH-SIM): real interface models",
-         "ports": [
-           {"id": "CAN1", "kinds": ["CAN", "CAN FD"]}, {"id": "CAN2", "kinds": ["CAN", "CAN FD"]},
-           {"id": "CAN3", "kinds": ["CAN", "CAN FD"]}, {"id": "CAN4", "kinds": ["CAN", "CAN FD"]},
-           {"id": "LIN1", "kinds": ["LIN"]}, {"id": "LIN2", "kinds": ["LIN"]}]}
+        {
+          "id": "vbs:virtual",
+          "label": "Virtual bus (no hardware, desk run)",
+          "ports": [
+            {
+              "id": "Virtual CAN1",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ],
+              "hardware": "virtual"
+            },
+            {
+              "id": "Virtual CAN2",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ],
+              "hardware": "virtual"
+            },
+            {
+              "id": "Virtual CAN3",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ],
+              "hardware": "virtual"
+            },
+            {
+              "id": "Virtual CAN4",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ],
+              "hardware": "virtual"
+            },
+            {
+              "id": "Virtual LIN1",
+              "kinds": [
+                "LIN"
+              ],
+              "hardware": "virtual"
+            },
+            {
+              "id": "Virtual LIN2",
+              "kinds": [
+                "LIN"
+              ],
+              "hardware": "virtual"
+            }
+          ]
+        }
       ]
     },
     {
@@ -30,25 +105,156 @@
       "vendor": "Vector",
       "folder": "CANoe",
       "description": "Vector CANoe: simulation, panels, logging and test execution. The configuration (.cfg) is built through CANoe's COM interface.",
-      "supported": {"min": "15.0", "max": "18.99"},
+      "supported": {
+        "min": "15.0",
+        "max": "18.99"
+      },
       "displayName": "^(Vector )?CANoe",
-      "exe": ["CANoe64.exe", "CANoe32.exe", "CANoe.exe"],
-      "folders": ["{pf}/Vector CANoe*/Exec64", "{pf}/Vector CANoe*/Exec32", "{pf}/Vector CANoe*"],
-      "registryKeys": ["SOFTWARE\\Vector\\CANoe*", "SOFTWARE\\WOW6432Node\\Vector\\CANoe*"],
-      "versionFrom": ["vector", "registry", "folder"],
-      "license": {"how": "tool", "text": "CANoe checks its licence (Vector License Client / dongle) when it starts; AI Studio cannot read it."},
-      "driver": {"files": ["C:/Windows/System32/vxlapi64.dll", "C:/Windows/System32/vxlapi.dll"], "label": "Vector XL Driver Library"},
+      "exe": [
+        "CANoe64.exe",
+        "CANoe32.exe",
+        "CANoe.exe"
+      ],
+      "folders": [
+        "{pf}/Vector CANoe*/Exec64",
+        "{pf}/Vector CANoe*/Exec32",
+        "{pf}/Vector CANoe*"
+      ],
+      "registryKeys": [
+        "SOFTWARE\\Vector\\CANoe*",
+        "SOFTWARE\\WOW6432Node\\Vector\\CANoe*"
+      ],
+      "versionFrom": [
+        "vector",
+        "registry",
+        "folder"
+      ],
+      "license": {
+        "how": "tool",
+        "text": "CANoe checks its licence (Vector License Client / dongle) when it starts; AI Studio cannot read it."
+      },
+      "driver": {
+        "files": [
+          "C:/Windows/System32/vxlapi64.dll",
+          "C:/Windows/System32/vxlapi.dll"
+        ],
+        "label": "Vector XL Driver Library"
+      },
       "interfaces": [
-        {"id": "vn1610", "label": "Vector VN1610 (2 CAN FD)",
-         "ports": [{"id": "CAN 1", "kinds": ["CAN", "CAN FD"]}, {"id": "CAN 2", "kinds": ["CAN", "CAN FD"]}]},
-        {"id": "vn1630a", "label": "Vector VN1630A (4 channels: CAN FD or LIN with piggies)",
-         "ports": [{"id": "CH1", "kinds": ["CAN", "CAN FD"]}, {"id": "CH2", "kinds": ["CAN", "CAN FD"]},
-                   {"id": "CH3", "kinds": ["CAN", "CAN FD", "LIN"]}, {"id": "CH4", "kinds": ["CAN", "CAN FD", "LIN"]}]},
-        {"id": "vn1640a", "label": "Vector VN1640A (4 channels: CAN FD or LIN with piggies)",
-         "ports": [{"id": "CH1", "kinds": ["CAN", "CAN FD", "LIN"]}, {"id": "CH2", "kinds": ["CAN", "CAN FD", "LIN"]},
-                   {"id": "CH3", "kinds": ["CAN", "CAN FD", "LIN"]}, {"id": "CH4", "kinds": ["CAN", "CAN FD", "LIN"]}]},
-        {"id": "virtual", "label": "Virtual CAN bus (no hardware)",
-         "ports": [{"id": "Virtual 1", "kinds": ["CAN", "CAN FD"]}, {"id": "Virtual 2", "kinds": ["CAN", "CAN FD"]}]}
+        {
+          "id": "vn1610",
+          "label": "Vector VN1610 (2 CAN FD)",
+          "ports": [
+            {
+              "id": "CAN 1",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ]
+            },
+            {
+              "id": "CAN 2",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "vn1630a",
+          "label": "Vector VN1630A (4 channels: CAN FD or LIN with piggies)",
+          "ports": [
+            {
+              "id": "CH1",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ]
+            },
+            {
+              "id": "CH2",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ]
+            },
+            {
+              "id": "CH3",
+              "kinds": [
+                "CAN",
+                "CAN FD",
+                "LIN"
+              ]
+            },
+            {
+              "id": "CH4",
+              "kinds": [
+                "CAN",
+                "CAN FD",
+                "LIN"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "vn1640a",
+          "label": "Vector VN1640A (4 channels: CAN FD or LIN with piggies)",
+          "ports": [
+            {
+              "id": "CH1",
+              "kinds": [
+                "CAN",
+                "CAN FD",
+                "LIN"
+              ]
+            },
+            {
+              "id": "CH2",
+              "kinds": [
+                "CAN",
+                "CAN FD",
+                "LIN"
+              ]
+            },
+            {
+              "id": "CH3",
+              "kinds": [
+                "CAN",
+                "CAN FD",
+                "LIN"
+              ]
+            },
+            {
+              "id": "CH4",
+              "kinds": [
+                "CAN",
+                "CAN FD",
+                "LIN"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "virtual",
+          "label": "Virtual CAN bus (no hardware)",
+          "ports": [
+            {
+              "id": "Virtual 1",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ]
+            },
+            {
+              "id": "Virtual 2",
+              "kinds": [
+                "CAN",
+                "CAN FD"
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

@@ -22,6 +22,8 @@ DEFAULTS: dict = {
     "hilMap": {},                   # signal name -> HIL channel id ("" = left unmapped on purpose)
     "manifest": {},                 # tool -> {relative path: sha256}
     "createdAt": {},                # tool -> time of the last create / update
+    "vbs": {},                      # Karnex VBS: project (.kvbs path), folder, sent {key: value}, report, at,
+                                    # pending (the plan in flight), bridge {info, hardware, at} (hosted site)
 }
 
 
@@ -39,7 +41,7 @@ def load(data_dir: Path, project_id: str) -> dict:
         saved = {}
     out = json.loads(json.dumps(DEFAULTS))
     out.update({k: v for k, v in saved.items() if k in DEFAULTS})
-    for k in ("roles", "ports", "hilMap", "manifest", "createdAt"):
+    for k in ("roles", "ports", "hilMap", "manifest", "createdAt", "vbs"):
         if not isinstance(out[k], dict):
             out[k] = {}
     return out
