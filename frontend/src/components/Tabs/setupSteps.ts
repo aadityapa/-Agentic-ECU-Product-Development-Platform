@@ -67,10 +67,3 @@ export function stepsIn(area: string, mode: SetupMode | null): StepId[] {
   const all = mode.kind === "new" ? NEW_STEPS : EDIT_STEPS;
   return (AREA_STEPS[area] ?? []).filter((s) => all.includes(s));
 }
-
-/** An area's status from its steps: every step filled in = done, some = in progress, none = pending. */
-export function stepsStatus(steps: StepId[], ready: Partial<Record<StepId, boolean>> | null): "done" | "active" | "pending" | null {
-  if (!ready || steps.length === 0) return null;
-  const n = steps.filter((s) => ready[s]).length;
-  return n === steps.length ? "done" : n > 0 ? "active" : "pending";
-}

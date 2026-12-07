@@ -91,6 +91,8 @@ class ProjectSnapshot(BaseModel):
     buildStatus: str = "not_started"
     testStatus: str = "not_started"
     latestActivity: Optional[str] = None
+    # what has really been done, per area (app/services/progress.py), as in the project list
+    progress: dict = Field(default_factory=dict)
 
 
 class WorkflowStage(BaseModel):
@@ -138,6 +140,8 @@ class ProjectSummary(BaseModel):
     # the account that made the project; filled in for the administrator, who sees everyone's
     owner: Optional[str] = None
     ownerName: Optional[str] = None
+    # what has really been done, per area (app/services/progress.py): the page turns it into percentages
+    progress: dict = Field(default_factory=dict)
 
 
 class CreateProjectRequest(BaseModel):

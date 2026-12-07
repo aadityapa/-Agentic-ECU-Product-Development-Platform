@@ -124,6 +124,8 @@ interface Props {
    *  ask the area to move (`onStep`), and `onReady` reports which steps are filled in. */
   inline?: {
     step: StepId; onStep: (step: StepId) => void; onReady?: (ready: Record<StepId, boolean>) => void;
+    /** the steps the engineer has confirmed in this project (progress counts only these) */
+    onConfirmed?: (steps: StepId[]) => void;
     /** the vehicle domain picked in the pop-up (asked once, outside the steps) */
     domain?: { value: string; own: boolean } | null;
     /** reports the project's domain as it is now */
@@ -283,6 +285,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   // later when no board fits outright), true/false is the engineer's own pick
   const [laterPick, setLaterPick] = useState<boolean | null>(init("laterPick", null));
   const [confirmed, setConfirmed] = useState(init("confirmed", false));
+  // the steps the engineer confirmed (Continue, Create project); kept with the draft so progress survives a reload.
+  // A draft from before this records none: only name, domain and ECU, which New project and Project setup set.
+  const [doneSteps, setDoneSteps] = useState<StepId[]>(init("doneSteps", [] as StepId[]));
+  const confirmSteps = (ids: StepId[]) => setDoneSteps((cur) => (ids.every((x) => cur.includes(x)) ? cur : [...cur, ...ids.filter((x) => !cur.includes(x))]));
   const [pendingBoard, setPendingBoard] = useState<string | null>(init("pendingBoard", null));
   const [boardsTick, setBoardsTick] = useState(0);        // boards were added or removed: match again
   const [result, setResult] = useState<MatchResult | null>(null);
@@ -338,7 +344,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   }, [editing, filesBack, outcome, reqDocs, dbc, ldf, cdd, otherFiles, createdId]);
   const draftNow = (): WizardDraft => ({
     step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
-    netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard,
+    netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard, doneSteps,
     platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId, syncedDocs,
     merges, sigNames, ioTab, busPick, crystalMhz,
   });
@@ -1144,6 +1150,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         for (const f of [...reqDocs, ...extra]) sentDocs.current.add(docKey(f));
         if (out.projectId) setCreatedId(out.projectId);
         setMade(true);
+        confirmSteps(steps.slice(0, steps.indexOf("review") + 1));
         clearDraft();
         setOutcome(out); setCodeReady(false); setSaving(false);
       }
@@ -1202,11 +1209,16 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   useEffect(() => { inline?.onFacts?.(facts); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [factsKey]);
   const readyKey = JSON.stringify(ready);
   useEffect(() => { inline?.onReady?.(ready); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [readyKey]);
+  // done = confirmed and still holding (a new domain or ECU clears what followed); name and domain come from New
+  // project and its pop-up, the ECU is confirmed by picking it in Project setup
+  const doneNow = steps.filter((x) => ready[x] && (doneSteps.includes(x) || x === "name" || x === "domain" || x === "ecu"));
+  const doneKey = doneNow.join();
+  useEffect(() => { inline?.onConfirmed?.(doneNow); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [doneKey]);
   // the IDE step works on the created project: it opens once Review has created it
   const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]) && (steps[i] !== "ide" || (made && !!createdId));
   // leaving the wizard happens only on the engineer's click (Close / Go to Dashboard), never by itself
   const leave = (tab?: string) => (onDone ? onDone(tab) : onCancel());
-  const next = () => { if (ready[stepId] && step < steps.length - 1) setStep(step + 1); };
+  const next = () => { if (ready[stepId] && step < steps.length - 1) { confirmSteps([stepId]); setStep(step + 1); } };
 
   // ---- step bodies ----
   // what the test specification is written from: the features as reviewed, the finalized H/W signals,

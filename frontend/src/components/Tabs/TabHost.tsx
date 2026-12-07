@@ -2,15 +2,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Project } from "../../types/project";
 import { useProject } from "../../state/projectStore";
 import {
-  PHASES, STATUS_TEXT, areaOpen, areaStatus, areasOf, phaseProgress, resolvePlace,
+  PHASES, STATUS_TEXT, areaOpen, areasOf, resolvePlace,
   type AreaDef, type AreaStatus, type PhaseDef,
 } from "./phaseRegistry";
 import { SetupWizard, STEP_LABEL, type SetupFacts, type StepId } from "../Wizard/SetupWizard";
 import { ProjectSetupSummary } from "./ProjectSetupSummary";
 import { ProjectAgentSettingsCard } from "../Agent/AgentModelField";
 import { ecuSelectClient } from "../../api/ecuSelectClient";
+import { projectClient } from "../../api/projectClient";
 import { DomainDialog } from "../DomainDialog";
-import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, stepsStatus, type SetupMode } from "./setupSteps";
+import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, type SetupMode } from "./setupSteps";
+import { measureArea, measuredStatus, percent, phaseMeasure, type Measure, type MeasureInput, type ProgressData } from "./areaMeasures";
 import { Icon } from "../Icon";
 import { Dashboard } from "../Tabs/Dashboard";
 import { Requirements } from "../Tabs/Requirements";
@@ -132,7 +134,9 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
   }
 }
 
-function PhaseOverview({ phase, open, statusOf }: { phase: PhaseDef; open: (id: string) => void; statusOf: (a: AreaDef) => AreaStatus }) {
+function PhaseOverview({ phase, open, statusOf, measureOf }: {
+  phase: PhaseDef; open: (id: string) => void; statusOf: (a: AreaDef) => AreaStatus; measureOf: (a: AreaDef) => Measure | null;
+}) {
   return (
     <section className="ph-ov" data-testid="phase-overview">
       <header className="ph-area__head">
@@ -142,6 +146,7 @@ function PhaseOverview({ phase, open, statusOf }: { phase: PhaseDef; open: (id: 
       <ul className="ph-ov__grid" aria-label={`${phase.label} areas`}>
         {areasOf(phase.id).map((a) => {
           const st = statusOf(a);
+          const m = measureOf(a);
           return (
             <li key={a.id}>
               <button type="button" className={`ph-card ph-card--${a.kind}`} onClick={() => open(a.id)}>
@@ -152,6 +157,13 @@ function PhaseOverview({ phase, open, statusOf }: { phase: PhaseDef; open: (id: 
                   {a.global && <span className="ph-tag ph-tag--global">Global</span>}
                 </span>
                 <span className="ph-card__desc">{a.desc}</span>
+                {m && (
+                  <span className="ph-card__prog" data-testid={`area-progress-${a.id}`}>
+                    <span className="ph-card__pct">{percent(m)}%</span>
+                    <span className="ph-card__basis" title={m.text}>{m.text}</span>
+                    <span className="ph-card__bar" aria-hidden><i style={{ width: `${percent(m)}%` }} /></span>
+                  </span>
+                )}
               </button>
             </li>
           );
@@ -171,6 +183,16 @@ export function TabHost() {
   // is open, shown inline in the area of the step it is on and hidden elsewhere.
   const [mode, setMode] = useState<SetupMode | null>(null);
   const [ready, setReady] = useState<Partial<Record<StepId, boolean>> | null>(null);
+  const [confirmed, setConfirmed] = useState<StepId[] | null>(null);
+  // what the server counted as done in this project (for the progress of every area)
+  const [pdata, setPdata] = useState<ProgressData | null>(null);
+  useEffect(() => {
+    if (!project) { setPdata(null); return; }
+    let alive = true;
+    projectClient.snapshot(project.id).then((s) => { if (alive) setPdata(s?.progress ?? null); }).catch(() => undefined);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id, project?.updatedAt, activeTab]);
   const [picks, setPicks] = useState<Record<string, StepId>>({});
   const [lastStep, setLastStep] = useState<StepId | null>(null);
   // the vehicle domain: asked once in a pop-up (at New project; for an older project without one, the first time
@@ -182,7 +204,7 @@ export function TabHost() {
   const [facts, setFacts] = useState<SetupFacts | null>(null);
   const [ecuEdit, setEcuEdit] = useState(false);               // "Change" the ECU from the project information
   useEffect(() => {
-    setMode(null); setReady(null); setPicks({}); setLastStep(null);
+    setMode(null); setReady(null); setConfirmed(null); setPdata(null); setPicks({}); setLastStep(null);
     setDomain(""); setPickedDomain(null); setAskDomain(false); setDomainLater(false); setFacts(null); setEcuEdit(false);
     if (!project) return;
     let alive = true;
@@ -215,25 +237,16 @@ export function TabHost() {
     setPicks((p) => ({ ...p, [area]: st }));
     setActiveTab(area);
   };
-  const statusOf = (a: AreaDef): AreaStatus => {
-    const base = areaStatus(a, project);
-    if (base === "new" || base === "locked") return base;
-    const st = stepsStatus(stepsIn(a.id, mode), ready);
-    // while the project is still being set up a step's "ready" only means its earlier steps are done: the areas
-    // after Project setup are at most in progress until the project is created on Review
-    if (st === "done" && mode?.kind === "new" && a.id !== "setup") return "active";
-    return st ?? base;
+  // progress = coverage and implementation of each area in this project (areaMeasures.ts): the server's counts,
+  // with the open set-up steps' live values (steps confirmed, domain, ECU) over what it last kept
+  const measureIn: MeasureInput = {
+    data: pdata, workflow: project?.workflow, ecuType: project?.ecuType,
+    live: mode?.kind === "new" ? { steps: confirmed ?? undefined, domain: facts ? !!facts.domain : undefined, ecu: facts ? !!facts.ecu : undefined } : null,
   };
-  /** % done of a phase from its areas that track progress (set-up steps, workflow stages); null: none does. */
-  const phasePct = (p: PhaseDef): number | null => {
-    const tracked = areasOf(p.id).map(statusOf).filter((st) => st === "done" || st === "active" || st === "pending" || st === "blocked");
-    if (tracked.length === 0) {
-      const prog = phaseProgress(p, project?.workflow);
-      return prog ? Math.round((prog.done / prog.total) * 100) : null;
-    }
-    return Math.round((tracked.reduce((n, st) => n + (st === "done" ? 1 : st === "active" ? 0.5 : 0), 0) / tracked.length) * 100);
-  };
-
+  const measureOf = (a: AreaDef): Measure | null => measureArea(a, measureIn);
+  const statusOf = (a: AreaDef): AreaStatus => measuredStatus(a, measureOf(a), project?.tabAvailability);
+  const phasePct = (p: PhaseDef): number | null => phaseMeasure(p, measureIn);
+  const stepDone = (st: StepId) => (mode?.kind === "edit" ? !!mode.selection : (confirmed ?? []).includes(st));
   const wizard = project && mode && (
     <div className="ph-setup" hidden={!shownStep} data-testid="setup-steps">
       {curArea === "setup" && domain && (
@@ -244,7 +257,7 @@ export function TabHost() {
           {hosted.map((st) => (
             <button key={st} type="button" role="tab" aria-selected={st === shownStep}
               className={`ph-step ${st === shownStep ? "is-on" : ""}`} onClick={() => setPicks((p) => ({ ...p, [curArea!]: st }))}>
-              <span className={`ph-dot ph-dot--${ready?.[st] ? "done" : "pending"}`} />
+              <span className={`ph-dot ph-dot--${stepDone(st) ? "done" : "pending"}`} />
               {STEP_LABEL[st]}
             </button>
           ))}
@@ -258,7 +271,7 @@ export function TabHost() {
           onFinish={async (r) => { const out = await createConfigured(r); setActiveTab("kstack"); return out; }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
         />
       ) : (
         <SetupWizard
@@ -271,7 +284,7 @@ export function TabHost() {
           }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
         />
       )}
       {askDomain && (
@@ -315,7 +328,7 @@ export function TabHost() {
       )}
 
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
-        {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} />}
+        {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} measureOf={measureOf} />}
         {wizard}
         {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => setEcuEdit(true)} />}
         {project && place.kind === "area" && (

@@ -92,7 +92,7 @@ class ProjectService:
         imported = self._count_documents(project_id)
         stmts, open_q, analyzed = self._analysis_stats(project_id)
         validation_status = self._validation_status(project_id)
-        return self._compute_snapshot(
+        snap = self._compute_snapshot(
             project,
             imported_files=imported,
             requirement_count=stmts,
@@ -100,6 +100,10 @@ class ProjectService:
             analyzed=analyzed,
             validation_status=validation_status,
         )
+        from app.services import progress
+
+        snap.progress = progress.gather(self.store.data_dir / project_id)
+        return snap
 
     @staticmethod
     def _validation_status(project_id: str) -> str:

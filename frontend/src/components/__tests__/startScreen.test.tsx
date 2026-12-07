@@ -22,7 +22,9 @@ describe("Start screen", () => {
     vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
     vi.spyOn(projectClient, "list").mockResolvedValue([
       row({ id: "p1", name: "Asha BCM", customer: "Acme Motors", mcu: "TC4D7",
-        workflow: [{ id: "requirements", label: "Requirements", state: "done" }, { id: "clarifications", label: "Clarifications", state: "active" }] }),
+        workflow: [{ id: "requirements", label: "Requirements", state: "done" }, { id: "clarifications", label: "Clarifications", state: "active" }],
+        // the same measure as the phase tabs: board 100, specifications 100, analysis 33 (no requirement read yet), system configuration 100, architecture 0 -> 67 %
+        progress: { setup: { mode: "edit", board: true, functions: 0, signals: 0 }, documents: { total: 2, analysed: 2 } } }),
       row({ id: "p2", name: "Asha ABS", status: "validated", stagesDone: 6, stage: "" }),
     ]);
     const onOpen = vi.fn();
@@ -37,7 +39,7 @@ describe("Start screen", () => {
     expect(bcm).toHaveTextContent("TC4D7");
     expect(bcm).toHaveTextContent("Owner");
     expect(bcm).toHaveTextContent(/Next: Architecture · 2\/6/);
-    expect(within(bcm).getByLabelText("System Engineering: 1 of 2 stages done")).toBeInTheDocument();
+    expect(within(bcm).getByLabelText("System Engineering: 67% done")).toBeInTheDocument();
     expect(within(bcm).getByLabelText("Hardware Design: not tracked yet")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: /Working list/ }));
     const working = screen.getByRole("list", { name: "Working list" });

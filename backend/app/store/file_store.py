@@ -11,6 +11,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.models.project import Project, ProjectSummary, WorkflowStage
+from app.services import progress
 
 _STAGE_STATES = {"pending", "active", "done", "blocked"}
 
@@ -89,6 +90,7 @@ class FileStore:
                         customer=(info.get("customer") or {}).get("oem") or setup.get("customer") or None,
                         projectStatus=info.get("status") or "",
                         mcu=setup.get("microcontroller") or None,
+                        progress=progress.gather(path.parent),
                     )
                 )
             except (json.JSONDecodeError, KeyError):

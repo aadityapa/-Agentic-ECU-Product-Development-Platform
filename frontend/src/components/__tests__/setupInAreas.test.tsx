@@ -152,6 +152,20 @@ describe("set-up steps inside their areas", () => {
     expect(await screen.findByRole("dialog", { name: /vehicle domain/ })).toBeInTheDocument();
   });
 
+  it("a project with only Project setup done: Project Configuration 100 %, the later phases 0 % with nothing in progress", async () => {
+    kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
+    open("phase:syseng");
+    const bar = screen.getByTestId("phasebar");
+    await vi.waitFor(() => expect(within(bar).getByRole("tab", { name: /Project Configuration/ })).toHaveTextContent("100% done"));
+    for (const p of [/System Engineering/, /Software Design/, /Validation/])
+      expect(within(bar).getByRole("tab", { name: p })).toHaveTextContent("0% done");
+    const ov = screen.getByTestId("phase-overview");
+    expect(within(ov).queryAllByRole("img", { name: "In progress" })).toHaveLength(0);
+    expect(within(ov).getByTestId("area-progress-specs")).toHaveTextContent("0%No specification imported yet");
+    expect(within(ov).getByTestId("area-progress-board")).toHaveTextContent("No board confirmed for this project yet");
+    expect(within(ov).queryByTestId("area-progress-sync")).not.toBeInTheDocument();     // nothing to measure
+  });
+
   it("once the ECU is set, Project setup shows only name, domain and ECU; Change brings the ECU step back", async () => {
     kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");

@@ -1,3 +1,4 @@
+import type { ProgressData } from "../components/Tabs/areaMeasures";
 // Re-exported frontend copy of the shared contract.
 // Source of truth: ../../../shared/types/project.ts (kept identical).
 
@@ -80,6 +81,8 @@ export interface ProjectSnapshot {
   buildStatus: string;
   testStatus: string;
   latestActivity: string | null;
+  /** what has really been done, per area (backend app/services/progress.py) */
+  progress?: ProgressData;
 }
 
 export interface WorkflowStage {
@@ -127,4 +130,6 @@ export interface ProjectSummary {
   /** whose project it is: filled in for the administrator only */
   owner?: string | null;
   ownerName?: string | null;
+  /** what has really been done, per area (backend app/services/progress.py) */
+  progress?: ProgressData;
 }

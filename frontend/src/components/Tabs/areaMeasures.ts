@@ -1,0 +1,174 @@
+// Progress of each area (sub-stage) of a project = coverage and implementation of its work in THIS project
+// (engineer, 2026-12-08: "Progress % must be based on the coverage and implementation of this stage …
+// if we confirmed all … no open point then it can be 100%"). One measure per area, in one place: pure functions
+// over what the server counted (app/services/progress.py) and the workflow, never "ready to continue" flags,
+// defaults, the shared board catalogue or merely opening a screen. An area with nothing honest to count has no
+// measure (null) and shows no number. The phase tabs, the area cards and My projects all use these functions.
+
+import { AREAS, areaOpen, areasOf, type AreaDef, type AreaStatus, type PhaseDef } from "./phaseRegistry";
+
+/** What the server counted (app/services/progress.py); every field optional: an older server sends nothing. */
+export interface ProgressData {
+  setup?: { mode?: "new" | "edit" | "none"; steps?: string[]; domain?: boolean; ecu?: boolean; board?: boolean;
+    functions?: number; signals?: number; signalsPlaced?: number; syncedDocs?: number;
+    /** questions the set-up's analysis raised, and how many the engineer answered (skipped ones stay open) */
+    issues?: number; answered?: number };
+  documents?: { total?: number; analysed?: number };
+  analysis?: { statements?: number; flagged?: number; clarifications?: number; answered?: number; ecuQuestions?: number };
+  issues?: { total?: number; open?: number };
+  architecture?: boolean;
+  kstack?: { created?: boolean; pushed?: boolean; generated?: boolean };
+  ide?: { created?: boolean };
+  build?: { status?: string; errors?: number };
+  testenv?: { created?: boolean };
+}
+
+export interface MeasureInput {
+  data: ProgressData | null | undefined;
+  workflow?: { id: string; state: string }[];
+  /** live values of a project being set up (the open set-up steps), over what the server last kept */
+  live?: { steps?: string[]; domain?: boolean; ecu?: boolean } | null;
+  /** the project's own ECU type (a project made before the set-up draft existed) */
+  ecuType?: string | null;
+}
+
+export interface Measure { done: number; total: number; text: string }
+
+const stageDone = (inp: MeasureInput, id: string) => (inp.workflow ?? []).some((s) => s.id === id && s.state === "done");
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function setupOf(inp: MeasureInput) {
+  const s = inp.data?.setup ?? {};
+  const mode = s.mode ?? "none";
+  return {
+    mode,
+    steps: inp.live?.steps ?? s.steps ?? [],
+    domain: inp.live?.domain ?? (mode === "edit" ? true : !!s.domain),
+    ecu: inp.live?.ecu ?? (mode === "edit" ? true : !!s.ecu || !!inp.ecuType),
+    board: !!s.board, functions: s.functions ?? 0, signals: s.signals ?? 0, placed: s.signalsPlaced ?? 0,
+    syncedDocs: s.syncedDocs ?? 0, issues: s.issues ?? 0, answered: s.answered ?? 0,
+  };
+}
+
+/** The measures, per area id. */
+export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
+  // Project setup: name, domain, ECU
+  setup: (inp) => {
+    const s = setupOf(inp);
+    const missing = [!s.domain && "domain", !s.ecu && "ECU"].filter(Boolean) as string[];
+    const done = 3 - missing.length;
+    return { done, total: 3, text: missing.length ? `${done} of 3 set · ${missing.join(" and ")} not set` : "Name, domain and ECU set" };
+  },
+  // Hardware board & HSIS: a board confirmed for this project (the board catalogue itself is shared and counts for nothing)
+  board: (inp) => {
+    const s = setupOf(inp);
+    const ok = s.mode === "edit" ? s.board : s.steps.includes("board");
+    return { done: ok ? 1 : 0, total: 1, text: ok ? "Board confirmed for this project" : "No board confirmed for this project yet" };
+  },
+  // Collect system specifications: imported specification files the analysis has read
+  specs: (inp) => {
+    const docs = inp.data?.documents ?? {};
+    const s = setupOf(inp);
+    if ((docs.total ?? 0) > 0) {
+      const n = docs.analysed ?? 0, t = docs.total ?? 0;
+      return { done: n, total: t, text: `${n} of ${plural(t, "specification file")} analysed` };
+    }
+    // a project being set up keeps its documents in the set-up until Create project imports them
+    if ((s.mode === "edit" || s.steps.includes("reqs")) && s.syncedDocs > 0)
+      return { done: s.syncedDocs, total: s.syncedDocs, text: `${plural(s.syncedDocs, "specification file")} analysed in the set-up` };
+    return { done: 0, total: 1, text: "No specification imported yet" };
+  },
+  // Analysis: every point to decide is decided: the specification analysed, AI questions answered, open points
+  // (validation issues, else flagged requirements) closed, functions and inputs/outputs confirmed
+  analysis: (inp) => {
+    const a = inp.data?.analysis ?? {}, iss = inp.data?.issues ?? {}, s = setupOf(inp);
+    const analysed = (a.statements ?? 0) > 0 || ((s.mode === "edit" || s.steps.includes("reqs")) && s.syncedDocs > 0);
+    const openPoints = (iss.total ?? 0) > 0 ? { t: iss.total ?? 0, d: (iss.total ?? 0) - (iss.open ?? 0) } : { t: a.flagged ?? 0, d: 0 };
+    const fns = s.mode === "edit" ? s.functions > 0 : s.steps.includes("fns");
+    const io = s.mode === "edit" ? true : s.steps.includes("io");
+    const total = 1 + (a.clarifications ?? 0) + openPoints.t + (a.ecuQuestions ?? 0) + s.issues + 2;
+    const done = (analysed ? 1 : 0) + (a.answered ?? 0) + openPoints.d + (s.ecu ? a.ecuQuestions ?? 0 : 0) + s.answered + (fns ? 1 : 0) + (io ? 1 : 0);
+    const open = total - done;
+    return { done, total, text: !analysed && done === 0 ? "Not analysed yet" : open === 0 ? "No open points" : `${done} of ${total} points closed` };
+  },
+  // System-level configuration: networks confirmed and the signals placed on pins
+  sysconfig: (inp) => {
+    const s = setupOf(inp);
+    if (s.mode === "edit") {
+      const t = s.signals || 1, d = s.signals ? s.placed : 1;
+      return { done: 1 + d, total: 1 + t, text: s.signals ? `${s.placed} of ${plural(s.signals, "signal")} on pins · networks confirmed` : "Networks and pins confirmed" };
+    }
+    const done = ["net", "pins"].filter((x) => s.steps.includes(x)).length;
+    return { done, total: 2, text: done === 2 ? "Networks and pins confirmed" : done ? `${s.steps.includes("net") ? "Networks" : "Pins"} confirmed` : "Networks and pins not confirmed yet" };
+  },
+  // System architecture: produced, and its stage done
+  sysarch: (inp) => {
+    const made = !!inp.data?.architecture, ok = stageDone(inp, "architecture");
+    return { done: (made ? 1 : 0) + (ok ? 1 : 0), total: 2, text: ok ? "Architecture produced and accepted" : made ? "Architecture produced, not accepted yet" : "No architecture yet" };
+  },
+  // K-Stack: project created, configuration pushed, code generated
+  kstack: (inp) => {
+    const k = inp.data?.kstack ?? {};
+    const parts: [boolean, string][] = [[!!k.created, "created"], [!!k.pushed, "pushed"], [!!k.generated, "generated"]];
+    const done = parts.filter(([v]) => v).length;
+    return { done, total: 3, text: done === 0 ? "No K-Stack project yet" : `K-Stack project ${parts.filter(([v]) => v).map(([, t]) => t).join(", ")}` };
+  },
+  // IDE & Workspace: the IDE project made from K-Stack's output
+  ide: (inp) => {
+    const ok = !!inp.data?.ide?.created;
+    return { done: ok ? 1 : 0, total: 1, text: ok ? "IDE project created" : "No IDE project yet" };
+  },
+  // Build: the last build passed
+  build: (inp) => {
+    const b = inp.data?.build ?? {};
+    if (b.status === "passed") return { done: 1, total: 1, text: "Last build passed" };
+    if (b.status === "failed") return { done: 0, total: 1, text: `Last build failed${b.errors ? `: ${plural(b.errors, "error")}` : ""}` };
+    return { done: 0, total: 1, text: "Not built yet" };
+  },
+  // Test environment: the bench project made in VEH-SIM or CANoe
+  testenv: (inp) => {
+    const ok = !!inp.data?.testenv?.created;
+    return { done: ok ? 1 : 0, total: 1, text: ok ? "Test bench created" : "No test bench yet" };
+  },
+  // Test specification: one per feature (written from the set-up's features)
+  testspec: (inp) => {
+    const s = setupOf(inp);
+    if (s.mode === "edit") return s.functions > 0
+      ? { done: 1, total: 1, text: `Specification for each of ${plural(s.functions, "feature")}` }
+      : { done: 0, total: 1, text: "No features to specify yet" };
+    const ok = s.steps.includes("tests");
+    return { done: ok ? 1 : 0, total: 1, text: ok ? "Test specification reviewed" : "Test specification not reviewed yet" };
+  },
+  // Delivery report: the report stage done
+  delivery: (inp) => {
+    const ok = stageDone(inp, "reports");
+    return { done: ok ? 1 : 0, total: 1, text: ok ? "Delivery report generated" : "No delivery report yet" };
+  },
+  // no measure (nothing honest to count yet): agent, sync, flashing, flash, automation, summary and every new area
+};
+
+/** The area's measure, or null when it has none. */
+export function measureArea(area: AreaDef, inp: MeasureInput): Measure | null {
+  if (area.kind === "new") return null;
+  return MEASURES[area.id]?.(inp) ?? null;
+}
+
+export const percent = (m: Measure): number => (m.total <= 0 ? 0 : Math.round(Math.min(1, m.done / m.total) * 100));
+
+/** Dot of an area: from its % (0 pending, 1-99 in progress, 100 done); unmeasured areas keep their plain state. */
+export function measuredStatus(area: AreaDef, m: Measure | null, availability?: Record<string, boolean>): AreaStatus {
+  if (area.kind === "new") return "new";
+  const open = areaOpen(area, availability);
+  if (!m) return open ? "ready" : "locked";
+  const p = percent(m);
+  return p >= 100 ? "done" : p > 0 ? "active" : open ? "pending" : "locked";
+}
+
+/** Phase % = average of its measured areas' % (each area equal weight; areas not open yet count 0); null: none. */
+export function phaseMeasure(phase: PhaseDef, inp: MeasureInput): number | null {
+  const ps = areasOf(phase.id).map((a) => measureArea(a, inp)).filter((m): m is Measure => !!m).map(percent);
+  return ps.length ? Math.round(ps.reduce((a, b) => a + b, 0) / ps.length) : null;
+}
+
+/** The areas that have a measure (for the record and the tests). */
+export const MEASURED_AREAS = AREAS.filter((a) => a.kind !== "new" && !!MEASURES[a.id]).map((a) => a.id);

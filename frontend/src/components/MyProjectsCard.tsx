@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { ProjectStatus, ProjectSummary } from "../types/project";
 import type { User } from "../api/authClient";
 import { projectClient } from "../api/projectClient";
-import { PHASES, phaseProgress } from "./Tabs/phaseRegistry";
+import { PHASES } from "./Tabs/phaseRegistry";
+import { phaseMeasure } from "./Tabs/areaMeasures";
 
 const STATUS_LABEL: Record<ProjectStatus, string> = {
   draft: "Draft",
@@ -50,11 +51,12 @@ function PhaseProgress({ p }: { p: ProjectSummary }) {
   return (
     <span className="myproj__phases" role="list" aria-label="Progress per phase">
       {PHASES.map((ph) => {
-        const prog = phaseProgress(ph, p.workflow);
-        const pct = prog ? Math.round((prog.done / prog.total) * 100) : 0;
-        const text = prog ? `${ph.label}: ${prog.done} of ${prog.total} stages done` : `${ph.label}: not tracked yet`;
+        // the same measure as the phase tabs inside the project (areaMeasures.ts)
+        const m = phaseMeasure(ph, { data: p.progress, workflow: p.workflow, ecuType: p.ecuType });
+        const pct = m ?? 0;
+        const text = m === null ? `${ph.label}: not tracked yet` : `${ph.label}: ${m}% done`;
         return (
-          <span key={ph.id} role="listitem" className={`myproj__ph ${prog ? "" : "myproj__ph--none"}`} title={text} aria-label={text}>
+          <span key={ph.id} role="listitem" className={`myproj__ph ${m === null ? "myproj__ph--none" : ""}`} title={text} aria-label={text}>
             <span style={{ width: `${pct}%` }} />
           </span>
         );

@@ -1,0 +1,135 @@
+import { describe, it, expect } from "vitest";
+import { AREAS, PHASES } from "../Tabs/phaseRegistry";
+import { MEASURED_AREAS, measureArea, measuredStatus, percent, phaseMeasure, type MeasureInput, type ProgressData } from "../Tabs/areaMeasures";
+
+// Progress = coverage and implementation of each area in THIS project (engineer, 2026-12-08). A project with only
+// Project setup done showed System Engineering, Software Design and V&V at 50 % before.
+
+const area = (id: string) => AREAS.find((a) => a.id === id)!;
+const phase = (id: string) => PHASES.find((p) => p.id === id)!;
+const wf = (done: string[] = []) => ["requirements", "clarifications", "architecture", "build", "simulation", "reports"]
+  .map((id, i) => ({ id, state: done.includes(id) ? "done" : i === 0 ? "active" : "pending" }));
+const pctOf = (id: string, inp: MeasureInput) => { const m = measureArea(area(id), inp); return m ? percent(m) : null; };
+
+// a brand-new project: name from New project, domain from the pop-up, ECU picked in Project setup; nothing else
+const fresh: MeasureInput = { data: { setup: { mode: "new", steps: [], domain: true, ecu: true } }, workflow: wf() };
+// a set-up project (saved hardware), nothing run after it
+const setUp = (extra: ProgressData = {}): MeasureInput => ({
+  data: { setup: { mode: "edit", ecu: true, domain: true, board: true, functions: 4, signals: 10, signalsPlaced: 10 }, ...extra },
+  workflow: wf(),
+});
+
+describe("a brand-new project", () => {
+  it("Project Configuration 100 %, System Engineering, Software Design and V&V 0 %, no area in progress", () => {
+    expect(phaseMeasure(phase("config"), fresh)).toBe(100);
+    expect(phaseMeasure(phase("syseng"), fresh)).toBe(0);
+    expect(phaseMeasure(phase("swdesign"), fresh)).toBe(0);
+    expect(phaseMeasure(phase("vv"), fresh)).toBe(0);
+    expect(phaseMeasure(phase("hwdesign"), fresh)).toBeNull();
+    expect(phaseMeasure(phase("status"), fresh)).toBeNull();
+    const st = AREAS.map((a) => measuredStatus(a, measureArea(a, fresh), { requirements: true }));
+    expect(st).not.toContain("active");
+    expect(AREAS.filter((_a, i) => st[i] === "done").map((a) => a.id)).toEqual(["setup"]);
+    expect(measureArea(area("specs"), fresh)?.text).toBe("No specification imported yet");
+    expect(measureArea(area("board"), fresh)?.text).toBe("No board confirmed for this project yet");
+  });
+
+  it("an older server without counts still shows 0 %, not a made-up number", () => {
+    expect(phaseMeasure(phase("syseng"), { data: undefined, workflow: wf() })).toBe(0);
+  });
+});
+
+describe("the measures", () => {
+  it("Project setup: name, domain, ECU", () => {
+    expect(pctOf("setup", { data: { setup: { mode: "new", domain: true } } })).toBe(67);
+    expect(measureArea(area("setup"), { data: { setup: { mode: "new", domain: true } } })!.text).toBe("2 of 3 set · ECU not set");
+    // the open set-up's live values win over what the server last kept
+    expect(pctOf("setup", { data: { setup: { mode: "new" } }, live: { domain: true, ecu: true } })).toBe(100);
+  });
+
+  it("Hardware board: only a board confirmed for this project", () => {
+    expect(pctOf("board", { data: { setup: { mode: "new", steps: ["board"] } } })).toBe(100);
+    expect(pctOf("board", setUp())).toBe(100);
+    expect(pctOf("board", { data: { setup: { mode: "edit", board: false } } })).toBe(0);
+  });
+
+  it("Collect system specifications: files analysed out of files imported", () => {
+    expect(pctOf("specs", setUp({ documents: { total: 4, analysed: 0 } }))).toBe(0);
+    expect(pctOf("specs", setUp({ documents: { total: 4, analysed: 1 } }))).toBe(25);
+    expect(pctOf("specs", setUp({ documents: { total: 4, analysed: 4 } }))).toBe(100);
+    // in the set-up the documents are analysed before Create project imports them
+    expect(pctOf("specs", { data: { setup: { mode: "new", steps: ["reqs"], syncedDocs: 3 } } })).toBe(100);
+    expect(pctOf("specs", { data: { setup: { mode: "new", steps: ["reqs"], syncedDocs: 0 } } })).toBe(0);
+  });
+
+  it("Analysis: 100 % only when nothing is open", () => {
+    const open = setUp({ analysis: { statements: 20, flagged: 0, clarifications: 4, answered: 1 }, issues: { total: 6, open: 4 } });
+    const m = measureArea(area("analysis"), open)!;
+    expect(m).toMatchObject({ done: 1 + 1 + 2 + 2, total: 1 + 4 + 6 + 2 });
+    expect(m.text).toBe("6 of 13 points closed");
+    const closed = setUp({ analysis: { statements: 20, clarifications: 4, answered: 4 }, issues: { total: 6, open: 0 } });
+    expect(pctOf("analysis", closed)).toBe(100);
+    expect(measureArea(area("analysis"), closed)!.text).toBe("No open points");
+    // the set-up's own questions: skipped ones stay open; documents analysed in the set-up count as read
+    const vcu = setUp(); Object.assign(vcu.data!.setup!, { syncedDocs: 1, issues: 2, answered: 1 });
+    expect(measureArea(area("analysis"), vcu)).toMatchObject({ done: 4, total: 5, text: "4 of 5 points closed" });
+    expect(measureArea(area("specs"), vcu)!.text).toBe("1 specification file analysed in the set-up");
+    // flagged requirements are open points while the validation has not run
+    expect(pctOf("analysis", setUp({ analysis: { statements: 20, flagged: 5 } }))).toBeLessThan(100);
+    // without a specification the analysis cannot be complete
+    expect(pctOf("analysis", setUp())).toBeLessThan(100);
+    // in the set-up: one step at a time
+    const steps = (s: string[]) => pctOf("analysis", { data: { setup: { mode: "new", steps: s, syncedDocs: 2 } } })!;
+    expect(steps([])).toBe(0);
+    expect(steps(["fns"])).toBeGreaterThan(0);
+    expect(steps(["reqs", "fns", "io"])).toBe(100);
+  });
+
+  it("System-level configuration: networks and signals on pins", () => {
+    expect(pctOf("sysconfig", setUp())).toBe(100);
+    const half = setUp(); half.data!.setup!.signalsPlaced = 4;
+    expect(measureArea(area("sysconfig"), half)!.text).toBe("4 of 10 signals on pins · networks confirmed");
+    expect(pctOf("sysconfig", half)).toBe(45);
+    expect(pctOf("sysconfig", { data: { setup: { mode: "new", steps: ["net"] } } })).toBe(50);
+  });
+
+  it("System architecture, K-Stack, IDE, build, test bench, test specification, delivery", () => {
+    expect(pctOf("sysarch", setUp())).toBe(0);
+    expect(pctOf("sysarch", setUp({ architecture: true }))).toBe(50);
+    expect(pctOf("sysarch", { ...setUp({ architecture: true }), workflow: wf(["architecture"]) })).toBe(100);
+    expect(pctOf("kstack", setUp({ kstack: { created: true } }))).toBe(33);
+    expect(pctOf("kstack", setUp({ kstack: { created: true, pushed: true, generated: true } }))).toBe(100);
+    expect(pctOf("ide", setUp({ ide: { created: true } }))).toBe(100);
+    expect(pctOf("build", setUp())).toBe(0);
+    expect(measureArea(area("build"), setUp({ build: { status: "failed", errors: 3 } }))!.text).toBe("Last build failed: 3 errors");
+    expect(pctOf("build", setUp({ build: { status: "passed" } }))).toBe(100);
+    expect(pctOf("testenv", setUp({ testenv: { created: true } }))).toBe(100);
+    expect(pctOf("testspec", setUp())).toBe(100);
+    expect(pctOf("testspec", { data: { setup: { mode: "new", steps: [] } } })).toBe(0);
+    expect(pctOf("delivery", setUp())).toBe(0);
+    expect(pctOf("delivery", { ...setUp(), workflow: wf(["reports"]) })).toBe(100);
+  });
+
+  it("areas with nothing honest to count have no measure", () => {
+    for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "hwarch", "milestones"])
+      expect(measureArea(area(id), setUp())).toBeNull();
+    expect(MEASURED_AREAS).toEqual(["setup", "board", "specs", "analysis", "sysconfig", "sysarch", "kstack", "ide", "build", "testenv", "testspec", "delivery"]);
+  });
+});
+
+describe("phases", () => {
+  it("average of the measured areas, each equal, closed areas counting 0", () => {
+    const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
+    // System Engineering: board 100, specs 100, analysis 100, sysconfig 100, sysarch 0 -> 80
+    expect(phaseMeasure(phase("syseng"), inp)).toBe(80);
+    // Software Design: K-Stack 100, IDE 0, build 0 -> 33
+    expect(phaseMeasure(phase("swdesign"), inp)).toBe(33);
+  });
+
+  it("a set-up project with requirements, architecture and build not started is not shown as finished", () => {
+    const vcu = setUp();
+    expect(phaseMeasure(phase("syseng"), vcu)).toBeLessThan(100);
+    expect(phaseMeasure(phase("swdesign"), vcu)).toBe(0);
+    expect(measuredStatus(area("build"), measureArea(area("build"), vcu), {})).toBe("locked");
+  });
+});
