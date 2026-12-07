@@ -152,13 +152,20 @@ describe("set-up steps inside their areas", () => {
     expect(await screen.findByRole("dialog", { name: /vehicle domain/ })).toBeInTheDocument();
   });
 
-  it("once the ECU is set, Project setup shows the project information; Change brings the ECU step back", async () => {
+  it("once the ECU is set, Project setup shows only name, domain and ECU; Change brings the ECU step back", async () => {
     kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");
-    const info = await screen.findByRole("region", { name: "Project information" });
+    const info = await screen.findByRole("region", { name: "Project summary" });
+    expect(info).toHaveTextContent("Truck BCM");
     expect(info).toHaveTextContent("Body");
     expect(await within(info).findByText("BCM – Body Control Module")).toBeInTheDocument();
-    // the ECU step is kept (out of sight) while the information shows
+    // no project-information cards (the engineer decided against them, 2026-12-07)
+    const panel = screen.getByTestId("tabpanel");
+    for (const gone of ["Customer", "Contacts", "Commercial", "Milestones", "Compliance", "Documents", "Studio settings", "Project status", "Project code"])
+      expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/fields filled/)).not.toBeInTheDocument();
+    expect(within(panel).queryByText("Save setup")).not.toBeInTheDocument();
+    // the ECU step is kept (out of sight) while the summary shows
     expect(screen.getByTestId("setup-steps")).not.toBeVisible();
     await userEvent.click(within(info).getByRole("button", { name: "Change" }));
     expect(await screen.findByText("Which ECU?")).toBeVisible();

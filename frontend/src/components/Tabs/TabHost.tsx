@@ -6,7 +6,8 @@ import {
   type AreaDef, type AreaStatus, type PhaseDef,
 } from "./phaseRegistry";
 import { SetupWizard, STEP_LABEL, type SetupFacts, type StepId } from "../Wizard/SetupWizard";
-import { ProjectInfoPanel } from "./ProjectInfoPanel";
+import { ProjectSetupSummary } from "./ProjectSetupSummary";
+import { ProjectAgentSettingsCard } from "../Agent/AgentModelField";
 import { ecuSelectClient } from "../../api/ecuSelectClient";
 import { DomainDialog } from "../DomainDialog";
 import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, stepsStatus, type SetupMode } from "./setupSteps";
@@ -70,9 +71,15 @@ function LockedArea({ area }: { area: AreaDef }) {
 function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project: Project; open: (id: string) => void; settingUp: boolean }) {
   const av = project.tabAvailability;
   switch (area.id) {
-    // the project information (or, before the ECU is set, the ECU step) is the whole area; the old setup form is gone
+    // the project summary (or, before the ECU is set, the ECU step) is the whole area; the old setup form is gone
     case "setup": return null;
-    case "agent": return <AgentPanel key={project.id} project={project} />;
+    // the project's AI model, steps per run and agent memory live here, beside the agent itself
+    case "agent": return (
+      <>
+        <ProjectAgentSettingsCard projectId={project.id} />
+        <AgentPanel key={project.id} project={project} />
+      </>
+    );
     case "board": return null;
     case "specs": return <Requirements project={project} />;
     case "analysis": return (
@@ -155,7 +162,7 @@ function PhaseOverview({ phase, open, statusOf }: { phase: PhaseDef; open: (id: 
 }
 
 export function TabHost() {
-  const { project, activeTab, setActiveTab, createConfigured, refreshProject, updateSetup } = useProject();
+  const { project, activeTab, setActiveTab, createConfigured, refreshProject } = useProject();
   const place = resolvePlace(activeTab);
   const curPhase = place.phase.id;
   const curArea = place.kind === "area" ? place.area.id : null;
@@ -184,7 +191,7 @@ export function TabHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
   const areaUsable = place.kind === "area" && place.area.kind !== "new" && !!project && areaOpen(place.area, project.tabAvailability);
-  // Project setup with its ECU set shows the project information, not the ECU step (unless asked to change it)
+  // Project setup with its ECU set shows the project summary, not the ECU step (unless asked to change it)
   const infoShown = curArea === "setup" && areaUsable && !!ready?.ecu && !ecuEdit;
   const hosted = curArea && areaUsable && !infoShown ? stepsIn(curArea, mode) : [];
   useEffect(() => { if (curArea !== "setup") setEcuEdit(false); }, [curArea]);
@@ -310,7 +317,7 @@ export function TabHost() {
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
         {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} />}
         {wizard}
-        {project && infoShown && <ProjectInfoPanel project={project} facts={facts} onChangeEcu={() => setEcuEdit(true)} onSaveSetup={updateSetup} />}
+        {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => setEcuEdit(true)} />}
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
