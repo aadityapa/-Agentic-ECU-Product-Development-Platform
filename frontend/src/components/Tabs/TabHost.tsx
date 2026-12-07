@@ -174,7 +174,7 @@ function PhaseOverview({ phase, open, statusOf, measureOf }: {
 }
 
 export function TabHost() {
-  const { project, activeTab, setActiveTab, createConfigured, refreshProject } = useProject();
+  const { project, activeTab, setActiveTab, createConfigured, refreshProject, setSetupEcu } = useProject();
   const place = resolvePlace(activeTab);
   const curPhase = place.phase.id;
   const curArea = place.kind === "area" ? place.area.id : null;
@@ -243,6 +243,9 @@ export function TabHost() {
     data: pdata, workflow: project?.workflow, ecuType: project?.ecuType,
     live: mode?.kind === "new" ? { steps: confirmed ?? undefined, domain: facts ? !!facts.domain : undefined, ecu: facts ? !!facts.ecu : undefined } : null,
   };
+  // the title bar shows the ECU picked in the set-up until the project itself has one (it gets it on Create)
+  const setupEcuName = mode?.kind === "new" ? facts?.ecu || null : null;
+  useEffect(() => { setSetupEcu(setupEcuName); }, [setupEcuName, setSetupEcu]);
   const measureOf = (a: AreaDef): Measure | null => measureArea(a, measureIn);
   const statusOf = (a: AreaDef): AreaStatus => measuredStatus(a, measureOf(a), project?.tabAvailability);
   const phasePct = (p: PhaseDef): number | null => phaseMeasure(p, measureIn);

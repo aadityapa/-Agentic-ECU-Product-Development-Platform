@@ -357,7 +357,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const keptText = useRef("");
   const keeping = useRef(false);
   const keepNow = async (): Promise<void> => {
-    if (!onKeep || editing || outcome || keeping.current || !name.trim() || (step === 0 && !createdId)) return;
+    if (!onKeep || editing || outcome || saving || keeping.current || !name.trim() || (step === 0 && !createdId)) return;
     const d = draftNow();
     const text = JSON.stringify(d);
     if (text === keptText.current) return;

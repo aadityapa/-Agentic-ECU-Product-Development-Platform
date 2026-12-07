@@ -36,6 +36,9 @@ export interface ProjectState {
   refreshProject: () => Promise<void>;
   setActiveTab: (tab: string) => void;
   clearError: () => void;
+  /** The ECU picked in the set-up of a project still being set up (the project gets its ECU type on Create). */
+  setupEcu: string | null;
+  setSetupEcu: (ecu: string | null) => void;
 }
 
 const OPEN_KEY = "karnexOpenProject";
@@ -228,8 +231,14 @@ export function ProjectProvider({
     setActiveTab("dashboard");
   }, [project]);
 
+  const [setupEcu, setSetupEcu] = useState<string | null>(null);
+  // the set-up's ECU belongs to the project that is open
+  useEffect(() => { setSetupEcu(null); }, [project?.id]);
+
   const value: ProjectState = {
     project,
+    setupEcu,
+    setSetupEcu,
     restoring,
     activeTab,
     busy,

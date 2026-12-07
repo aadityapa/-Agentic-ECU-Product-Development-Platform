@@ -13,8 +13,10 @@ import { setWizardOpen } from "./components/Wizard/wizardDraft";
 type Dialog = "create" | "open" | "manual" | null;
 
 function Workspace() {
-  const { project, restoring, openProject, importFiles, createManual, closeProject, setActiveTab, busy, error, clearError } =
+  const { project, restoring, openProject, importFiles, createManual, closeProject, setActiveTab, busy, error, clearError, setupEcu } =
     useProject();
+  // a project still being set up gets its ECU type on Create: until then the title bar shows the ECU picked in the set-up
+  const shown = project && !project.ecuType && setupEcu ? { ...project, ecuType: setupEcu } : project;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [backHome, setBackHome] = useState(false);       // left a project with "My projects": Start here, not the introduction
   // the set-up wizard is gone (its steps are areas of the project): an old "reopen the wizard" mark is dropped
@@ -41,7 +43,7 @@ function Workspace() {
       {/* the home page stands alone; the bars appear once a project is open */}
       {project && (
         <>
-          <TitleBar project={project} onOpenTab={setActiveTab} onBack={() => { setBackHome(true); void closeProject(); }}
+          <TitleBar project={shown} onOpenTab={setActiveTab} onBack={() => { setBackHome(true); void closeProject(); }}
             busy={busy} error={error} onDismissError={clearError} />
         </>
       )}
