@@ -30,6 +30,7 @@ export type TabId =
   | "build"
   | "simulation"
   | "reports"
+  | "agent"
   | "settings";
 
 export type DevelopmentStandard =

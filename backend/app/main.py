@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api import (
+    agent,
     ai,
     analysis,
     arch_gen,
@@ -92,6 +93,7 @@ app.include_router(delivery.router)
 app.include_router(export.router)
 app.include_router(suggestions.router)
 app.include_router(chat.router)
+app.include_router(agent.router)
 
 
 def _provider_selfcheck() -> None:

@@ -42,6 +42,8 @@ import { HwSignals } from "./HwSignalsTab";
 import { applyMerges, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
 import { PinMapping, type BusRow } from "./PinMapping";
 import { TestSpecView } from "./TestSpecView";
+import { AgentModelField } from "../Agent/AgentModelField";
+import { agentClient } from "../../api/agentClient";
 import { boardChannels, deviationsOf, notConsideredOf, placementsOf, proposePins, signalEdits, type SignalChoice } from "./signalPins";
 import {
   PeripheralPicker, emptyPeripherals, peripheralsFromSetup, toPeripheralSetup, type PeripheralState,
@@ -190,6 +192,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
 
   const [step, setStep] = useState(init("step", 0));
   const [name, setName] = useState(init("name", existing?.name ?? ""));
+  // the AI agent's model for this project: chosen with the name, kept once the project exists
+  const [agentModel, setAgentModel] = useState("");
+  const agentModelKept = useRef("");
   const [domain, setDomain] = useState(init("domain", ""));
   const [ecuNo, setEcuNo] = useState<number | null>(init("ecuNo", null));
   const [fns, setFns] = useState<Fn[]>(init("fns", []));
@@ -285,6 +290,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [outcome, setOutcome] = useState<WizardOutcome | null>(null);
   // the project exists already (kept while setting up, or created): creating again updates it
   const [createdId, setCreatedId] = useState<string | null>(resume?.projectId ?? init<string | null>("createdId", null));
+  useEffect(() => {
+    if (!createdId || !agentModel || agentModelKept.current === `${createdId}:${agentModel}`) return;
+    agentModelKept.current = `${createdId}:${agentModel}`;
+    void agentClient.saveSettings(createdId, { model: agentModel }).catch(() => { agentModelKept.current = ""; });
+  }, [createdId, agentModel]);
   const [filesBack, setFilesBack] = useState(editing || !snap);       // the chosen files were read back after a refresh
   useEffect(() => {
     if (filesBack) return;
@@ -1188,6 +1198,12 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 onCheck={setPathCheck}
                 section="folder"
               />
+            )}
+            {!editing && (
+              <fieldset className="wiz__agent">
+                <legend>AI agent</legend>
+                <AgentModelField value={agentModel} onChange={setAgentModel} />
+              </fieldset>
             )}
           </>
         );

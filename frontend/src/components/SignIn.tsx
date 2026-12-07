@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { authClient, type User } from "../api/authClient";
+import { AgentAdmin } from "./Agent/AgentAdmin";
 
 const MIN = 8;
 const isEmail = (v: string) => /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(v.trim());
@@ -99,6 +100,7 @@ export function SignIn({ setup: first, signup = false, onDone, onBack }: { setup
 /** Shown on the Start screen: who is signed in, sign out, own password, and for the administrator the accounts. */
 export function AccountBar({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [panel, setPanel] = useState<"" | "password" | "users">("");
+  const [ai, setAi] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [f, setF] = useState({ email: "", username: "", name: "", password: "", current: "", next: "" });
   const [note, setNote] = useState("");
@@ -119,6 +121,7 @@ export function AccountBar({ user, onSignedOut }: { user: User; onSignedOut: () 
       <div className="acct__bar">
         <span className="acct__who">Signed in as <strong>{user.name}</strong>{user.role === "admin" ? " (administrator)" : ""}</span>
         {user.role === "admin" && <button type="button" className="acct__link" aria-expanded={panel === "users"} onClick={() => open("users")}>Accounts</button>}
+        {user.role === "admin" && <button type="button" className="acct__link" onClick={() => setAi(true)}>AI models and access</button>}
         <button type="button" className="acct__link" aria-expanded={panel === "password"} onClick={() => open("password")}>Change password</button>
         <button type="button" className="acct__link" onClick={() => void authClient.logout().finally(onSignedOut)}>Sign out</button>
       </div>
@@ -163,6 +166,7 @@ export function AccountBar({ user, onSignedOut }: { user: User; onSignedOut: () 
       )}
       {note && <p className="acct__note" role="status">{note}</p>}
       {error && <p className="wiz__error" role="alert">{error}</p>}
+      {ai && <AgentAdmin onClose={() => setAi(false)} />}
     </div>
   );
 }

@@ -50,13 +50,15 @@ export const TAB_DEFS: TabDef[] = [
   { id: "build", label: "Build", hint: "Detect tools, open K-Stack + IDE, build.", phase: 5, group: "integration", icon: "hammer" },
   { id: "simulation", label: "Simulation", hint: "CANoe (or equivalent) network simulation.", phase: 6, group: "verification", icon: "wave" },
   { id: "reports", label: "Reports", hint: "Reporting & delivery package.", phase: 7, group: "delivery", icon: "box" },
+  { id: "agent", label: "Agent", hint: "Give the AI agent a task; approve its changes.", phase: 1, group: "system", icon: "chat" },
   { id: "settings", label: "Settings", hint: "Project, toolchain & integration settings.", phase: 1, group: "system", icon: "gear" },
 ];
 
 /** Ordered visible tabs given the availability map. */
 export function visibleTabs(availability: Record<string, boolean> | undefined): TabDef[] {
-  if (!availability) return TAB_DEFS.filter((t) => t.id === "dashboard" || t.id === "settings");
-  return TAB_DEFS.filter((t) => availability[t.id]);
+  // the Agent tab is in every project (the server's workflow does not list it)
+  if (!availability) return TAB_DEFS.filter((t) => t.id === "dashboard" || t.id === "agent" || t.id === "settings");
+  return TAB_DEFS.filter((t) => t.id === "agent" || availability[t.id]);
 }
 
 export interface TabGroup {

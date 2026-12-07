@@ -7,6 +7,7 @@ import type {
 } from "../../types/project";
 import { useProject } from "../../state/projectStore";
 import { AiSuggestButton } from "../AiSuggestButton";
+import { ProjectAgentSettingsCard } from "../Agent/AgentModelField";
 
 // Phase 2.1 setup form. Every field is optional (the project name lives on the
 // project header and is set at creation). Saving flows ecuType to the header.
@@ -145,6 +146,7 @@ export function ProjectSetupForm({ project }: { project: Project }) {
           </label>
         </div>
       </fieldset>
+      <ProjectAgentSettingsCard projectId={project.id} />
     </div>
   );
 }

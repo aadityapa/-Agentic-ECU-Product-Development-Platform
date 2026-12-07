@@ -5,7 +5,7 @@
 > goes to *Decisions*. Update *Last updated* each time. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-06 · latest commit on `main`: `64f300c` (K-Stack SWC agent 0204–0209, device knowledge 0206/0207, PWM through IoHwAb; the earlier K-Stack push fixes, wizard step swap, auto-configuration stages 1–4 and the Tests step are in `cdb7c37`…`a95e2da`), not pushed · live on AWS: `a17d247` (deployed 2026-12-06; nothing after it is deployed)
+**Last updated:** 2026-12-07 · latest commit on `main`: the project AI agent (Claude, per-project, admin model access), pushed to GitHub; before it `b467dae` / `64f300c` (K-Stack SWC agent 0204–0209 …) · live on AWS: `a17d247` (deployed 2026-12-06; nothing after it is deployed)
 
 ---
 
@@ -36,7 +36,7 @@ engineer's PC).
 |---|---|
 | Frontend | React 18 + TypeScript + Vite 5, three.js (3D board view), Vitest + Testing Library |
 | Backend | Python 3.10+ + FastAPI + Uvicorn, Pydantic models, file-based project store (`projects/`) |
-| AI | OpenAI (key in `backend/.env`, server side only); `AI_PROVIDER=mock` for tests and offline |
+| AI | OpenAI (key in `backend/.env`, server side only); `AI_PROVIDER=mock` for tests and offline. Project AI agent: Anthropic Claude (`anthropic` SDK; key from `ANTHROPIC_API_KEY`, AWS Secrets Manager `ANTHROPIC_SECRET_ID`, or typed in by the administrator and kept in `<data>/_admin/anthropic.key`) |
 | K-Stack | K-Stack Configurator 2.0.50 workspace in `KStack/` (Config XML, Input, `.kpa`); local agent (`tools/setup-kstack-agent.bat`) |
 | Shared | `shared/` JSON schemas and TypeScript types |
 | Deploy | Docker Compose (`deploy/docker-compose.yml`) on AWS EC2: `app` (FastAPI, 8009) → `nginx` (web pages, `/api` to the app) → `web` (Caddy 2, ports 80/443, HTTPS certificate) |
@@ -83,7 +83,8 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 
 ## Rules
 
-- Secrets: `backend/.env` holds the real OpenAI key. Never print, log or commit it. No keys in frontend code.
+- Secrets: `backend/.env` holds the real OpenAI key (and may hold `ANTHROPIC_API_KEY`). Never print, log or commit them. No keys in frontend code; the admin page shows only the key's source and last four characters.
+- Tests never call Anthropic: they replace `agent_service.client_factory` with a scripted client.
 - Engineers type passwords, API keys, licence keys and cloud credentials themselves.
 - Do not touch the other AWS servers (`karnex-app`, `klicense`). Do not use CloudFormation "Update stack" for `ecu-ai-server`. Paid AWS resources (e.g. RDS) need the owner's approval first.
 - Push to GitHub and deploy to AWS only when asked.
@@ -118,6 +119,9 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 
 - **Test specification and scripts** (engineer's request, 2026-12-06): one specification per feature (`TS_<code>_<nnn>`, code from the document name `_FS_nn_<CODE>_`), written only from what the documents state: the feature's state transitions and actions (functional), its network messages' cycle, init values and timeouts (network), and its wired signals' pins, thresholds, debounce and diagnosis (hardware). Every precondition, action and expected result names the real signal, its message or pin and the value (enum names shown); each test gives its requirement reference, its pass criteria, and links to its Python (pytest + python-can + cantools) and CAPL (CANoe) function. The sheet and both scripts are written from the same steps, so they cannot drift. Timing limits not stated in the documents use one rule: 3 cycles of the output message, at least 100 ms (100 ms for a pin). Steps the bench adapter cannot do yet (I/O box, power supply, UDS, XCP) skip with a reason in Python and are marked "needs a tester" on the sheet. The pin comes from the HSIS mapping when a pin label equals the signal name, else the document's pin.
 
+- **Project AI agent** (KARNEX, 2026-12-07, from the approved mock-up): every project has an Agent tab where the engineer types a task. Claude (Messages API, manual tool loop, effort medium, server-side refusal fallbacks on Sonnet/Opus) reads the project through tools and only *proposes* edits; nothing is written until the engineer approves. Approve writes the files, keeps a snapshot (undo restores them only if nobody changed them since) and runs the parameter check; "Ask for changes" starts a follow-up run. The administrator sets the key once, which models are on and the default, limits (output tokens, steps, spend per run), allowed tools, instructions for every project, and per engineer: agent on/off, allowed models, monthly limit. Engineers choose a model from their allowed list when creating a project and in project Settings; a model no longer allowed falls back to their default. Memory is per project (`<data>/<project>/agent/memory.json`), never shared, editable and clearable; the agent may only suggest memory items, saved on approval.
+- **Agent file access:** two roots only, the project folder and the studio's own data of the project; `agent/`, `_auth`, `_admin`, `.env`, `*.key`, `secret*`, `chat.json`, `.git` and paths outside the roots are refused; text files up to 2 MB.
+
 ## Made
 
 - Project wizard end to end, with draft saving and the 3D board view.
@@ -141,6 +145,9 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - Port pins from the HSIS with requirement names: TC4D7 BGA-292 ball → port table (`app/data/pinmaps/tc4d7_bga292.csv`, 154 balls, transcribed from the engineer's logic-symbol image and checked against the HSIS functions: CAN00 P02.0/P02.1, QSPI0 P20.11/12/14, ASCLIN3 P15.6/7, ERAY0 P14.0/1); `kstack_port.pad_port` resolves balls through it (Dio ports and `PortPinId` follow); `port_pins` gives `rename`/`port`; `kstackAgent.placePortPins` reads the whole Port tree, matches K-Stack's `PortPin_Pxx_y`, renames, creates only missing pins.
 - Device knowledge in the push: `kstackKnowledge.ts` (`loadKnowledge`, `routePins`, `keepToSchema`, `notGenerated`, `functionFor`, `kstackSignal`); `port_pins` gives each pin's `use`, HSIS `function` and `direction`; generate takes a module list when a module has no generator. K-Stack's TC4D7 BGA292 pads (0206 export) equal our ball table (154 of 154). Tests: `__tests__/kstackKnowledge.test.ts` (real TC4D7 pads), the knowledge case in `kstackAgent.test.tsx`.
 
+
+- Project AI agent: backend `services/agent_admin.py` (key, models, access, usage per engineer and month in `<data>/_admin/ai_usage.json`), `services/agent_service.py` (settings, memory, runs, tools `project_overview`, `list_files`, `read_file`, `search_files`, `knowledge_search`, `run_parameter_check`, `propose_edit`, `propose_new_file`, `remember`; approve/reject/undo), `api/agent.py` (`/api/admin/ai[/key|/test]`, `/api/ai/access`, `/api/projects/{id}/agent[/settings|/runs|/memory]`). Frontend `api/agentClient.ts`, `components/Agent/` (`AgentPanel` = Agent tab, `AgentAdmin` = AI models and access, opened from the start page's account bar or the Agent tab for an administrator, `AgentModelField` = model dropdown in the wizard's first step and `ProjectAgentSettingsCard` in project Settings), `agent.css`. Tests: `tests/test_agent.py`, `__tests__/agent.test.tsx`.
+
 ## Remaining
 
 - **Confirm Port pin matching on TC4D7:** the run of 2026-12-06 (CSV 5) still had 767 Port values refused, all because K-Stack's TC4D7 pins carry other names (and `PortConfigSet` exists, so it cannot be added). The push now renames K-Stack's pins instead; whether a ball-named pad (A6) matches depends on K-Stack's pin naming or values naming the ball or the Pxx.y. If many pins stay unmatched, the TC4D7 ball → Pxx.y table or K-Stack's TC4D7 Port.xml is needed.
@@ -157,11 +164,13 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - **Network signals read by several SWCs (Proj_VCUx2026: 33 Rx signals, 84 ports):** K-Stack maps a received signal to one require port. Needs either K-Stack fan-out (`signal.map` with `ports`) or a studio Com gateway SWC; decision asked from KARNEX 2026-12-06. Also: SWCs left over from an earlier feature list (22 in Proj_VCUx2026) are not removed by the agent path.
 - **Auto-configuration, still to do:** real-run check of the 0207 / 0209 paths against K-Stack (in particular: our `IoHwAbPwmOutput` entry next to the one K-Stack adds per Pwm channel; the name match of network signals); exclusive areas (agent has `area.*`, not planned yet); NvM-backed per-instance memory (only RAM is planned); IoHwAb PWM output container name (needs an IoHwAb.xml with a PWM output); sender-receiver interfaces and data types (K-Stack's format unknown, all samples empty); runnable-to-Os task mapping; wizard view of the channel plan; check how K-Stack stores a runnable period (`MinimumStartInterval` assumed); confirm `PwmChannelId` / `IcuChannelId` are accepted.
 - **Test specification, next:** read value tables, init values and cycle times straight from the DBC/LDF files (today they come from the requirement analysis' signal details and the network scan); the bench adapter for the I/O box, power supply, UDS (DTC read) and XCP (internal values), so those steps run instead of skipping; pin labels in existing projects are board names, so most hardware tests still take the document's pin; review the generated tests with the engineer on the real VCU 2W project (410 tests over 19 features in the sample run).
+- **Project AI agent, next:** set the Anthropic key on AWS (`ANTHROPIC_API_KEY` in `/opt/karnex/secrets.env`, or the admin page) and try a real run; the agent cannot drive K-Stack itself (the push and K-Stack validate run through the local agent from the browser), so after an applied change the engineer runs the Review page's K-Stack run; a run in progress is lost if the server restarts (marked running); no streaming of the answer yet (the page polls every 1.5 s); edits are text replacements, so a large XML restructure is many small edits.
 - **Infrastructure:** optional RDS database (needs approval). HTTPS is done by Caddy in front of nginx.
 - **Open question:** whether "start all fresh" on deploy should wipe projects and accounts (today: restart only).
 
 ## Change log
 
+- 2026-12-07 — Per-project AI agent (Claude) with administrator model access, per-engineer models and monthly limits, approval before any change, snapshot and undo, per-project memory and instructions; model choice on project creation and in Settings. `anthropic` added to the Dockerfile and `pyproject.toml`. Tab registry test updated for the Agent tab. Backend 395 pass (1 needing a C compiler deselected), frontend 235 pass; tsc clean. Committed on `main` and pushed; not deployed (PWM eGTM and the IDE work stay uncommitted on `feature/ide-workspace-build`).
 - 2026-12-06 — Network-signal ports (KARNEX's Proj_VCUx2026: 245 signals, 2 mapped): mapping now matches by the end of the signal name and sends one `signal.map` per signal, lists received signals read by several SWCs, NM / Diag / HW ports and leftover SWCs, and says when the agent has no `swc-signals` (`networkSignalOps`). On that project: 161 ports mapped, 84 wait for fan-out, 79 are not Com signals. Frontend 228 pass, tsc clean.
 - 2026-12-06 — K-Stack 0209: PWM outputs go through IoHwAb (`IoHwAbPwmOutput` entry named after its Pwm channel, `IoHwAbPwmChannelRef`, duty 0..0x8000, `IoHwAb_PwmOutput` client port with a uint16 duty, `kstack_autoconfig.py`); Application SWCs stage uses `iohwab.port` (with `replace`), `signal.map` and `pim.add` when the agent has `iohwab-ports`, `swc-signals`, `swc-pim`. Backend all pass, frontend 227 pass, tsc clean.
 - 2026-12-06 — Application SWCs stage uses K-Stack 0207's SWC knowledge when the agent reports `swc-knowledge`: edits kept to `/api/swc/schema`, IoHwAb connected through `servicePorts`, open ports connected from `unconnected` candidates, RTE buckets and OS tasks checked (`keepToSwcSchema`, `addSwcsByAgent`). Fixed `component.add` category. Frontend 225 tests pass, tsc clean.
