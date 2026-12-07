@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Project, ProjectSnapshot } from "../../types/project";
 import { projectClient } from "../../api/projectClient";
 import { projectInfoClient } from "../../api/projectInfoClient";
+import { serverDraft } from "../Wizard/wizardDraft";
 import { useProject } from "../../state/projectStore";
 import { AnalysisPanel } from "./AnalysisPanel";
 import { EcuSelectPanel } from "./EcuSelectPanel";
@@ -47,7 +48,16 @@ export function Dashboard({ project }: { project: Project }) {
     return () => { alive = false; };
   }, [project.id, project.updatedAt]);
   const customer = oem || project.setup.customer || "";
-  const setupDone = !!(customer || project.setup.vehiclePlatform);
+  const platform = project.setup.vehiclePlatform || "";
+  // Project setup is name, domain (asked at creation) and ECU: done once the ECU is chosen (saved on the project,
+  // or picked in the set-up that is still going on)
+  const [draftEcu, setDraftEcu] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void serverDraft(project.id).then((d) => { if (alive) setDraftEcu(!!d && (d.ecuNo != null || !!d.custom)); });
+    return () => { alive = false; };
+  }, [project.id, project.updatedAt]);
+  const setupDone = !!(project.ecuType || project.setup.ecuType || draftEcu);
   const canValidate = snap?.analysisStatus === "complete";
   const hasFiles = (snap?.importedFiles ?? 0) > 0;
   const canAnalyze = hasFiles && snap?.analysisStatus !== "complete";
@@ -94,8 +104,8 @@ export function Dashboard({ project }: { project: Project }) {
   const nextStep: NextStep | null = (() => {
     if (!setupDone) {
       return {
-        title: "Next: complete project setup",
-        body: "Add customer and vehicle platform so downstream steps stay contextual.",
+        title: "Next: choose the ECU",
+        body: "Pick the ECU in Project setup; the board, pins and K-Stack steps follow from it.",
         actionLabel: "Open Project setup",
         run: () => setActiveTab("settings"),
       };
@@ -135,17 +145,11 @@ export function Dashboard({ project }: { project: Project }) {
       <div className="dash__head">
         <div>
           <h2 className="dash__title">{project.name}</h2>
-          <p className="dash__sub">
-            {customer || "No customer set"} ·{" "}
-            {project.setup.vehiclePlatform ?? "platform TBD"}
-          </p>
+          {(customer || platform) && (
+            <p className="dash__sub">{[customer, platform].filter(Boolean).join(" · ")}</p>
+          )}
         </div>
         <div className="dash__head-actions">
-          {!setupDone && (
-            <button className="btn" onClick={() => setActiveTab("settings")}>
-              Complete project setup
-            </button>
-          )}
           {canAnalyze && (
             <button
               className="btn btn--primary btn--ai"

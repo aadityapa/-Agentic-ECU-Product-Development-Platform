@@ -68,7 +68,7 @@ describe("Dashboard", () => {
     expect(screen.getByText("Project setup updated.")).toBeInTheDocument();
   });
 
-  it("nudges to complete setup when customer/platform are unset", async () => {
+  it("no longer asks for a customer or platform: with neither set it shows neither, and no setup button", async () => {
     vi.spyOn(projectClient, "snapshot").mockResolvedValue(snapshot);
     const bare = { ...project, setup: { ...project.setup, customer: null, vehiclePlatform: null } };
     render(
@@ -76,9 +76,21 @@ describe("Dashboard", () => {
         <Dashboard project={bare} />
       </ProjectProvider>,
     );
-    expect(
-      screen.getByRole("button", { name: "Complete project setup" }),
-    ).toBeInTheDocument();
+    await screen.findByText("47");
+    expect(screen.queryByRole("button", { name: "Complete project setup" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No customer set|platform TBD|Add customer and vehicle platform/)).not.toBeInTheDocument();
+  });
+
+  it("points at Project setup only while the ECU is not chosen", async () => {
+    vi.spyOn(projectClient, "snapshot").mockResolvedValue(snapshot);
+    const noEcu = { ...project, ecuType: null, setup: { ...project.setup, ecuType: null } };
+    render(
+      <ProjectProvider initialProject={noEcu}>
+        <Dashboard project={noEcu} />
+      </ProjectProvider>,
+    );
+    expect(await screen.findByText("Next: choose the ECU")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Project setup" })).toBeInTheDocument();
   });
 
   it("shows the customer from Project setup's Customer card", async () => {

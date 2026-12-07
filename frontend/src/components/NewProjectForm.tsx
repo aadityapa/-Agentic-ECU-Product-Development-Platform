@@ -69,8 +69,8 @@ export function NewProjectForm({ onCreated, onCancel }: Props) {
       >
         <h3 className="modal__title">New project</h3>
         <p className="modal__muted">
-          Name it and say where it is stored. The project opens on its phase tabs, where you fill in the domain, ECU,
-          requirements, signals, board, pins and the rest, each in its own area.
+          Name it and say where it is stored. Next you pick the vehicle domain; the project then opens on its phase
+          tabs, where you choose the ECU and fill in the requirements, signals, board, pins and the rest, each in its own area.
         </p>
         <label className="npf__f">
           <span>Project name</span>

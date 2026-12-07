@@ -31,7 +31,7 @@ export interface PhaseDef {
 }
 
 export const PHASES: PhaseDef[] = [
-  { id: "config", label: "Project Configuration", desc: "The project itself: name, customer, folders, toolchain, and the AI agent with who may use it.", stages: [] },
+  { id: "config", label: "Project Configuration", desc: "The project itself: name, domain and ECU, and the AI agent with who may use it.", stages: [] },
   { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements", "clarifications", "architecture"] },
   { id: "swdesign", label: "Software Design", desc: "K-Stack configuration, the IDE workspace, the build, and the software release.", stages: ["build"] },
   { id: "hwdesign", label: "Hardware Design", desc: "The ECU hardware: architecture, circuits, schematic, PCB and bill of materials.", stages: [] },
@@ -41,7 +41,7 @@ export const PHASES: PhaseDef[] = [
 
 export const AREAS: AreaDef[] = [
   // Project Configuration
-  { id: "setup", label: "Project setup", desc: "Name, customer, ECU, folders, toolchain and integration settings of the project.", phase: "config", kind: "existing", icon: "gear", tab: "settings" },
+  { id: "setup", label: "Project setup", desc: "Project name, domain and ECU.", phase: "config", kind: "existing", icon: "gear", tab: "settings" },
   { id: "agent", label: "AI agent & access", desc: "Give the AI agent a task and approve its changes; models and access per engineer.", phase: "config", kind: "existing", icon: "chat", tab: "agent" },
   // System Engineering
   { id: "board", label: "Hardware board & HSIS", desc: "The Open ECU board matched to the signals, its connectors and HSIS pin functions.", phase: "syseng", kind: "existing", icon: "chip", global: true },
