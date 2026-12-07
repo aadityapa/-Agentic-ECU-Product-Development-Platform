@@ -348,6 +348,7 @@
 .dbc__ch { padding: 5px 8px; }
 
 /* ---------- created summary ---------- */
+.made__wait { margin: 0 0 14px; }
 .made__list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 2px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .made__item { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-soft, var(--border)); }
 .made__item:last-child { border-bottom: none; }
@@ -1186,13 +1187,12 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 /* "Check this PC" and the folder chosen with Browse */
 .pset__check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
 .pset__check > .wiz__hint { flex: 1 1 320px; margin: 0; }
-.pset__steps { flex: 1 1 100%; margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
-.pset__steps a { text-decoration: underline; }
+.pset__check > .wiz__error { flex: 1 1 100%; margin: 0; }
+.pset__spin { width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; display: inline-block; vertical-align: -1px;
+  border: 2px solid rgba(34,211,238,.35); border-top-color: var(--accent-2); animation: ring .7s linear infinite; }
 .pset__picked { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .ksa__device { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 12px; }
 .ksa__device > p { grid-column: 1 / -1; margin: 0; }
-.pset__steps--allow { padding-left: 0; }
-.pset__steps--allow p { margin: 0; }
 .ksdev { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; }
 @media (max-width: 1100px) { .ksdev { grid-template-columns: 1fr 1fr; } }
 .ksa__device { display: block; }

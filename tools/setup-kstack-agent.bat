@@ -16,6 +16,8 @@ taskkill /IM KStack.Agent.exe /F >nul 2>&1
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PUB%" -Repo "%REPO%" -Out "%OUT%"
 if errorlevel 1 goto failed
 if not exist "%OUT%\agent\KStack.Agent.exe" goto failed
+rem "Check this PC" in AI Studio: the agent runs this scan beside its program (GET /api/tools/scan)
+copy /Y "%~dp0Scan-ECU-Tools.ps1" "%OUT%\agent\Scan-ECU-Tools.ps1" >nul
 "%OUT%\agent\KStack.Agent.exe" -register
 call "%~dp0allow-this-studio.bat" /quiet
 start "" "%OUT%\agent\KStack.Agent.exe"

@@ -16,7 +16,7 @@ AI Studio page / web tool / program on this PC --HTTP--> http://127.0.0.1:5085 (
 - `openapi/kstack-agent.openapi.yaml`: this reference as OpenAPI 3.
 - `clients/`: ready clients for JavaScript, Python and PowerShell.
 
-API version: **1**. Features: `bsw` (the ECUC tree, since 0193), `swc` (application software, since 0204/0205) and `device-knowledge` (vendor-specific device data, since 0206) `swc-knowledge` (SWC / RTE rules and project learning set, since 0207), and `swc-signals`, `swc-pim`, `iohwab-ports` (network signals, per-instance memory / exclusive areas and IoHwAb ports, since 0209). `GET /api/hello` returns them.
+API version: **1**. Features: `bsw` (the ECUC tree, since 0193), `swc` (application software, since 0204/0205) and `device-knowledge` (vendor-specific device data, since 0206) `swc-knowledge` (SWC / RTE rules and project learning set, since 0207), and `swc-signals`, `swc-pim`, `iohwab-ports` (network signals, per-instance memory / exclusive areas and IoHwAb ports, since 0209). Proposed: `tools-scan` (Check this PC: K-Stack, IDEs and compilers installed on the PC; see `tools-scan/README.md`). `GET /api/hello` returns them.
 
 ## 1. Rules for calling the agent
 
@@ -92,6 +92,7 @@ All bodies are JSON (camelCase). An uploaded file is `{fileName, contentBase64}`
 |---|---|---|
 | GET `/api/hello` | – | product, version, api, paired, licensed, license, features |
 | GET `/api/license` | – | `{valid, status, headline, licensedTo, edition, expiry, remaining, machineId, message}` |
+| GET `/api/tools/scan` | – | Proposed, feature `tools-scan`: runs `Scan-ECU-Tools.ps1` beside the agent (uninstall registry, install folders on every fixed drive, `where.exe`) and answers `{computer, at, complete, tools[{kind, id, label, path, version}]}`. Paired; no licence needed. See `tools-scan/README.md` |
 | GET `/api/devices` | – | `[{vendor, family, part, packages[], orderingCode}]` |
 | GET `/api/modules/catalog` | – | `[{layer, modules[]}]` |
 | GET `/api/devices/{part}` | – | 0206: the part - memory, clock, peripheral resources, binding rules, `modules[]` with `generation` (family / generic / none / s32k-default). See `Vendor_Device_Knowledge.md` |

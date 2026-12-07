@@ -1,10 +1,16 @@
 """Finds K-Stack, the IDEs and the compilers on a PC ("Check this PC" in the K-Stack and IDE step).
 
-Two ways to the same result ({"tools": [{kind, id, label, path, version}]}):
-  * the app runs on the engineer's PC: `scan()` walks every drive itself;
-  * the app runs on a server (the AWS site): the server cannot see the engineer's PC, so
-    `script()` is a small Windows program the engineer runs there; it writes ecu-tools.json,
-    which the page reads.
+One scan, one result ({"computer", "at", "complete", "tools": [{kind, id, label, path, version}]}):
+`ps_script()` is a PowerShell program that reads the Windows uninstall registry (HKLM, HKLM
+WOW6432Node, HKCU), searches the usual install folders on every fixed drive (C:\\Infineon,
+C:\\HighTec, C:\\Tasking, C:\\NXP, C:\\Renesas, C:\\ST, Program Files ...) and asks `where.exe` for the
+compilers on PATH, and prints the result as JSON. It only reads; nothing is changed or sent.
+
+  * the app runs on the engineer's PC: `scan()` runs that script itself (a folder walk when
+    PowerShell is not there or the script fails);
+  * the app runs on a server (the AWS site): the server cannot see the PC, so the page asks the
+    KStack Local Agent on the PC (`GET /api/tools/scan`, feature `tools-scan`), which runs the same
+    script installed beside it (`tools/Scan-ECU-Tools.ps1`, copied by `tools/setup-kstack-agent.bat`).
 """
 from __future__ import annotations
 
@@ -12,6 +18,8 @@ import json
 import os
 import platform
 import re
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -30,6 +38,13 @@ DEPTH = 7
 # program names other products use too: counted only inside a folder that says whose they are
 HINTS: dict[str, str] = {"ads.exe": "aurix|infineon", "dcc.exe": "diab|wind ?river", "multi.exe": "ghs|green ?hills",
                          "eclipse.exe": "tasking|eclipse", "eclipsec.exe": "tasking|eclipse", "cctc.exe": "tasking|ctc"}
+# folders tools are installed in, at the top of every fixed drive
+KNOWN_ROOTS = ["Infineon", "HighTec", "Tasking", "NXP", "Freescale", "Renesas", "Renesas Electronics",
+               "ST", "STMicroelectronics", "Microchip", "ghs", "WindRiver", "IAR Systems", "Keil_v5",
+               "KStack-Install", "KSTACK", "Program Files", "Program Files (x86)", "Tools", "Compiler"]
+# uninstall entries worth looking into (their DisplayName)
+VENDORS = (r"aurix|infineon|tasking|hightec|tricore|nxp|s32|freescale|renesas|e2 ?studio|cs\+|mplab|microchip|"
+           r"k-?stack|green ?hills|ghs|iar|keil|arm|wind ?river|diab|stm32|eclipse")
 
 
 def names() -> dict[str, tuple[str, str, str]]:
@@ -62,7 +77,7 @@ def classify(file_name: str, table: dict | None = None, folder: str = "") -> tup
 
 
 def version_in(path: str) -> str:
-    """The version an installation folder is named after: C:\\NXP\\S32DS.3.5\\… -> 3.5."""
+    """The version an installation folder is named after: C:\\NXP\\S32DS.3.5\\... -> 3.5."""
     found = _VERSION.findall(path.replace("\\", "/").rsplit("/", 1)[0])
     return found[-1] if found else ""
 
@@ -75,6 +90,15 @@ def _roots() -> list[str]:
 
 
 def scan(roots: list[str] | None = None, budget_s: float = 240.0) -> dict:
+    """This computer: the PowerShell scan on Windows; otherwise (or when it fails) the drives walked."""
+    if roots is None and platform.system() == "Windows":
+        got = run_script(budget_s)
+        if got is not None:
+            return got
+    return walk(roots, budget_s)
+
+
+def walk(roots: list[str] | None = None, budget_s: float = 240.0) -> dict:
     """Every drive of this computer, as deep as programs are installed."""
     table = names()
     started, tools, seen, complete = time.time(), [], set(), True
@@ -117,23 +141,15 @@ def load(data_dir: Path) -> dict | None:
         return None
 
 
-_BAT = r"""@echo off
-rem KARNEX AI Studio - finds K-Stack, the IDEs and the compilers installed on this PC.
-rem It only reads the names of program files; nothing is changed and nothing is sent anywhere.
-rem The result is written next to this file as ecu-tools.json - choose that file in AI Studio.
-setlocal
-title KARNEX AI Studio - check this PC
-set "KARNEX_SELF=%~f0"
-echo Looking for K-Stack, IDEs and compilers on every drive of this PC.
-echo This can take a few minutes...
-echo.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$f=[IO.File]::ReadAllText($env:KARNEX_SELF); Invoke-Expression $f.Substring($f.IndexOf('#'+'PS-START'))"
-echo.
-pause
-exit /b
-#PS-START
+# ---- the PowerShell scan: the PC app runs it itself, the K-Stack agent runs the copy installed beside it ----
+
+_PS = r"""# KARNEX AI Studio - finds K-Stack, the IDEs and the compilers installed on this PC.
+# It only reads (the uninstall registry, folder and file names, file versions, where.exe) and prints
+# one JSON object on standard output: {computer, at, complete, tools[{kind, id, label, path, version}]}.
+# Nothing is changed and nothing is sent anywhere.
+# Generated by backend/app/services/tool_scan.py (ps_script); do not edit by hand.
 $ErrorActionPreference = 'SilentlyContinue'
-$out = Join-Path (Split-Path -Parent $env:KARNEX_SELF) 'ecu-tools.json'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 $names = @{
 __NAMES__
 }
@@ -141,9 +157,12 @@ $hints = @{
 __HINTS__
 }
 $skip = @(__SKIP__)
+$known = @(__KNOWN__)
+$vendors = '__VENDORS__'
 $found = New-Object System.Collections.ArrayList
 $seen = @{}
-function Add-Tool([string]$path) {
+$walked = @{}
+function Add-Tool([string]$path, [string]$fallback) {
   $key = [IO.Path]::GetFileName($path).ToLower()
   $spec = $names[$key]
   $hint = $hints[$key]
@@ -156,12 +175,15 @@ function Add-Tool([string]$path) {
   $p = $spec.Split('|')
   $v = ''
   try { $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($path); $v = [string]$info.ProductVersion; if (-not $v) { $v = [string]$info.FileVersion } } catch {}
+  if (-not $v -and $p[0] -ne 'compiler') { $v = $fallback }
   if (-not $v) { $v = '' }
   [void]$found.Add([pscustomobject]@{ kind = $p[0]; id = $p[1]; label = $p[2]; path = $path; version = $v.Trim() })
-  Write-Host ('  found  ' + $p[2] + '   ' + $path)
 }
-function Walk([string]$dir, [int]$depth) {
-  try { foreach ($f in [IO.Directory]::GetFiles($dir, '*.exe')) { Add-Tool $f } } catch {}
+function Walk([string]$dir, [int]$depth, [string]$ver) {
+  $k = $dir.TrimEnd('\').ToLower()
+  if ($walked.ContainsKey($k) -and $walked[$k] -ge $depth) { return }
+  $walked[$k] = $depth
+  try { foreach ($f in [IO.Directory]::GetFiles($dir, '*.exe')) { Add-Tool $f $ver } } catch {}
   if ($depth -le 0) { return }
   $subs = @()
   try { $subs = [IO.Directory]::GetDirectories($dir) } catch { return }
@@ -169,29 +191,78 @@ function Walk([string]$dir, [int]$depth) {
     $n = [IO.Path]::GetFileName($d).ToLower()
     if ($skip -contains $n) { continue }
     try { if ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) { continue } } catch { continue }
-    Walk $d ($depth - 1)
+    Walk $d ($depth - 1) $ver
   }
 }
+# 1. the uninstall registry (64-bit, 32-bit and per-user): where each vendor's installer put its program
+$keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+          'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+          'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*')
+foreach ($e in @(Get-ItemProperty -Path $keys)) {
+  $n = [string]$e.DisplayName
+  if (-not $n -or ($n -notmatch $vendors)) { continue }
+  $dirs = @()
+  if ($e.InstallLocation) { $dirs += ([string]$e.InstallLocation).Trim().Trim('"') }
+  if ($e.DisplayIcon) { $icon = ([string]$e.DisplayIcon).Split(',')[0].Trim().Trim('"'); if ($icon) { $dirs += [IO.Path]::GetDirectoryName($icon) } }
+  foreach ($d in $dirs) { if ($d -and [IO.Directory]::Exists($d)) { Walk $d 5 ([string]$e.DisplayVersion) } }
+}
+# 2. the usual install folders on every fixed drive, and the top of each drive
 foreach ($drive in [IO.DriveInfo]::GetDrives()) {
   if ($drive.DriveType -ne 'Fixed' -or -not $drive.IsReady) { continue }
-  Write-Host ('Drive ' + $drive.Name)
-  Walk $drive.RootDirectory.FullName __DEPTH__
+  $root = $drive.RootDirectory.FullName
+  foreach ($k in $known) { $d = Join-Path $root $k; if ([IO.Directory]::Exists($d)) { Walk $d __DEPTH__ '' } }
+  Walk $root 2 ''
 }
+# 3. compilers and tools on PATH
+foreach ($exe in @($names.Keys)) { foreach ($p in @(& where.exe $exe 2>$null)) { if ($p) { Add-Tool ([string]$p) '' } } }
 $result = [pscustomobject]@{ computer = $env:COMPUTERNAME; at = (Get-Date).ToString('s'); complete = $true; tools = @($found.ToArray()) }
-$json = ConvertTo-Json -InputObject $result -Depth 4
-[IO.File]::WriteAllText($out, $json, (New-Object Text.UTF8Encoding($false)))
-Write-Host ''
-Write-Host ([string]$found.Count + ' programs found. The list is in:')
-Write-Host ('  ' + $out)
-Write-Host 'Go back to AI Studio and choose this file.'
-Start-Process explorer.exe ('/select,"' + $out + '"')
+[Console]::Out.Write((ConvertTo-Json -InputObject $result -Depth 4 -Compress))
 """
 
 
-def script() -> str:
-    """The checker for the engineer's PC, as one .bat file (CRLF line ends)."""
+def ps_script() -> str:
+    """The scan as one PowerShell file (CRLF line ends): prints JSON {computer, at, complete, tools}."""
     rows = "\n".join(f"  '{exe}' = '{kind}|{ident}|{label}'" for exe, (kind, ident, label) in sorted(names().items()))
-    skip = ", ".join(f"'{d}'" for d in sorted(SKIP_DIRS))
     hints = "\n".join(f"  '{exe}' = '{rx}'" for exe, rx in sorted(HINTS.items()))
-    text = _BAT.replace("__NAMES__", rows).replace("__HINTS__", hints).replace("__SKIP__", skip).replace("__DEPTH__", str(DEPTH))
+    skip = ", ".join(f"'{d}'" for d in sorted(SKIP_DIRS))
+    known = ", ".join(f"'{d}'" for d in KNOWN_ROOTS)
+    text = (_PS.replace("__NAMES__", rows).replace("__HINTS__", hints).replace("__SKIP__", skip)
+            .replace("__KNOWN__", known).replace("__VENDORS__", VENDORS).replace("__DEPTH__", str(DEPTH)))
     return text.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
+def parse(text: str) -> dict:
+    """The scan's JSON, cleaned as the page reads it; ValueError when it is not a scan."""
+    v = json.loads(text.lstrip("\ufeff").strip() or "null")
+    if not isinstance(v, dict) or not isinstance(v.get("tools"), list):
+        raise ValueError("not a tool scan")
+    tools = [{"kind": t["kind"], "id": str(t.get("id") or ""), "label": str(t.get("label") or ""), "path": t["path"],
+              "version": str(t.get("version") or "")}
+             for t in v["tools"] if isinstance(t, dict) and isinstance(t.get("path"), str)
+             and t.get("kind") in ("kstack", "platform", "compiler")]
+    return {"computer": str(v.get("computer") or platform.node()),
+            "at": str(v.get("at") or time.strftime("%Y-%m-%dT%H:%M:%S")),
+            "complete": v.get("complete") is not False, "tools": tools}
+
+
+def run_script(budget_s: float = 240.0, run=None) -> dict | None:
+    """Runs the PowerShell scan on this computer; None when PowerShell is missing or the scan fails."""
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8-sig", newline="") as f:
+            f.write(ps_script())
+            path = f.name
+        out = (run or subprocess.run)(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=budget_s,
+                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if out.returncode != 0:
+            return None
+        return parse(out.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass

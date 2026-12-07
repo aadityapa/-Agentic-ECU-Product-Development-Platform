@@ -1,14 +1,15 @@
 // "Check this PC": K-Stack, the IDEs and the compilers found on the engineer's computer.
-// On the engineer's own PC the backend searches the drives. On the hosted site the server cannot
-// see the PC, so the engineer runs a small checker there and gives the page the list it wrote.
+// On the engineer's own PC the backend runs the scan. On the hosted site the server cannot see the PC,
+// so the page asks the KStack Local Agent on the PC (GET /api/tools/scan), which runs the same scan
+// (tools/Scan-ECU-Tools.ps1: uninstall registry, install folders on every fixed drive, where.exe).
 import type { ToolOption, WorkspaceOptions } from "./workspaceClient";
+import { AgentError, type KStackAgent } from "./kstackAgent";
 
 export interface FoundTool { kind: "kstack" | "platform" | "compiler"; id: string; label: string; path: string; version: string }
 export interface ToolScan { computer?: string; at?: string; complete?: boolean; tools: FoundTool[] }
 
 const KEY = "karnexPcTools";
 const BASE = "/api";
-export const checkerUrl = `${BASE}/workspace/find-tools.bat`;
 
 /** Version of a found program: what the program states, else what its folder is named after. */
 export function versionOf(t: { path: string; version?: string }): string {
@@ -21,9 +22,9 @@ export function versionOf(t: { path: string; version?: string }): string {
 
 export function parseScan(text: string): ToolScan {
   let v: unknown;
-  try { v = JSON.parse(text.replace(/^﻿/, "")); } catch { throw new Error("This is not the list the checker wrote (ecu-tools.json)."); }
+  try { v = JSON.parse(text.replace(/^﻿/, "")); } catch { throw new Error("The scan of this PC did not answer a list of tools."); }
   const tools = (v as ToolScan)?.tools;
-  if (!Array.isArray(tools)) throw new Error("This is not the list the checker wrote (ecu-tools.json).");
+  if (!Array.isArray(tools)) throw new Error("The scan of this PC did not answer a list of tools.");
   return {
     computer: String((v as ToolScan).computer ?? ""), at: String((v as ToolScan).at ?? ""), complete: (v as ToolScan).complete !== false,
     tools: tools.filter((t) => t && typeof t.path === "string" && ["kstack", "platform", "compiler"].includes(t.kind))
@@ -89,72 +90,41 @@ export function scanSummary(scan: ToolScan | null): string {
     + `installations (${names.slice(0, 6).join(", ")}${names.length > 6 ? "…" : ""}).${scan.complete === false ? " The search ran out of time; some drives were not finished." : ""}`;
 }
 
-/** PC app: the backend searches every drive (takes up to a few minutes). */
+/** PC app: the backend runs the scan on this computer. */
 export async function checkThisComputer(): Promise<WorkspaceOptions> {
   const r = await fetch(`${BASE}/workspace/scan-tools`, { method: "POST" });
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `The check failed (${r.status}).`);
   return r.json();
 }
 
-// ---- the browser itself searches a folder the engineer allows (hosted site) ----
-interface Dir { name: string; kind: "directory"; entries(): AsyncIterable<[string, Dir | { kind: "file"; name: string }]> }
-type DirPicker = (o?: { mode?: string; id?: string }) => Promise<Dir>;
-const dirPicker = (): DirPicker | null => (window as unknown as { showDirectoryPicker?: DirPicker }).showDirectoryPicker ?? null;
-export const canScanFolder = (): boolean => !!dirPicker();
+// ---- hosted site: the KStack Local Agent on this PC runs the scan ----
 
-interface Names { names: Record<string, [string, string, string]>; hints: Record<string, string>; skip: string[]; depth: number }
-
-/** A program file, as the checker classifies it: null when it is none of the tools. */
-export function classifyTool(file: string, folder: string, n: Names): [string, string, string] | null {
-  const low = file.toLowerCase();
-  const hit = n.names[low];
-  if (hit) {
-    const hint = n.hints[low];
-    if (hint && !new RegExp(hint, "i").test(folder)) return null;
-    if (low.startsWith("eclipse") && !/tasking/i.test(folder)) return ["platform", "eclipse", "Eclipse CDT"];
-    return hit;
-  }
-  return /k-?stack.*configurator.*\.exe$/.test(low) ? ["kstack", "kstack", "K-Stack"] : null;
+/** Why the agent could not scan: not running, too old for the scan, or the scan itself failed. */
+export class PcScanError extends Error {
+  constructor(readonly reason: "no-agent" | "old-agent" | "failed", message: string) { super(message); }
 }
 
 /**
- * Asks the browser's permission for one folder and searches it for K-Stack, IDEs and compilers.
- * The browser shows its own permission window; Windows system folders (Program Files, Windows)
- * cannot be opened by a web page. Returns null when the engineer cancels.
+ * One click: the agent on this PC scans it and answers the list. The page is paired with the agent
+ * first when it is not yet (the PC shows the code). Nothing is downloaded or uploaded.
  */
-export async function scanAllowedFolder(onProgress?: (folders: number, found: number) => void): Promise<ToolScan | null> {
-  const pick = dirPicker();
-  if (!pick) throw new Error("This browser cannot ask for a folder. Use Chrome or Edge, or the checker.");
-  let root: Dir;
-  try { root = await pick({ mode: "read", id: "karnex-tools" }); }
-  catch (e) { if ((e as Error)?.name === "AbortError") return null; throw e; }
-  const r = await fetch(`${BASE}/workspace/tool-names`);
-  if (!r.ok) throw new Error(`The list of programs to look for could not be read (${r.status}).`);
-  const n = (await r.json()) as Names;
-  const skip = new Set(n.skip);
-  const tools: FoundTool[] = [];
-  let folders = 0;
-  const walk = async (dir: Dir, path: string, depth: number) => {
-    folders += 1;
-    if (folders % 50 === 0) onProgress?.(folders, tools.length);
-    const subs: Dir[] = [];
-    try {
-      for await (const [name, h] of dir.entries()) {
-        if (h.kind === "directory") { if (depth > 0 && !skip.has(name.toLowerCase())) subs.push(h as Dir); continue; }
-        if (!name.toLowerCase().endsWith(".exe")) continue;
-        const hit = classifyTool(name, path, n);
-        if (hit) tools.push({ kind: hit[0] as FoundTool["kind"], id: hit[1], label: hit[2], path: `${path}\\${name}`, version: "" });
-      }
-    } catch { return; }                                   // a folder Windows does not let be read
-    for (const s of subs) await walk(s, `${path}\\${s.name}`, depth - 1);
-  };
-  await walk(root, root.name, n.depth);
-  onProgress?.(folders, tools.length);
-  return { computer: "", at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), complete: true, tools };
-}
-
-/** Two scans of the same PC as one (a folder searched after another, or after the checker's list). */
-export function mergeScans(a: ToolScan | null, b: ToolScan): ToolScan {
-  const seen = new Set(b.tools.map((t) => t.path.toLowerCase()));
-  return { ...b, computer: b.computer || a?.computer || "", tools: [...b.tools, ...(a?.tools ?? []).filter((t) => !seen.has(t.path.toLowerCase()))] };
+export async function scanWithAgent(k: KStackAgent, onPairCode?: (code: string) => void): Promise<ToolScan> {
+  let h = await k.detect();
+  if (!h) throw new PcScanError("no-agent", "The KStack Local Agent is not running on this PC.");
+  if (!h.paired) {
+    await k.pair((code) => onPairCode?.(code));
+    h = (await k.detect()) ?? h;
+  }
+  let raw: unknown;
+  try {
+    raw = await k.get<unknown>("/api/tools/scan");
+  } catch (e) {
+    const st = e instanceof AgentError ? e.status : 0;
+    const msg = e instanceof Error ? e.message : String(e);
+    // an agent without the scan answers 404 without saying why (or 405)
+    if ((st === 404 && !/Scan-ECU-Tools/i.test(msg)) || st === 405)
+      throw new PcScanError("old-agent", `The K-Stack agent on this PC (${h.version || "an older version"}) cannot check the PC yet.`);
+    throw new PcScanError("failed", msg || `The scan failed (${st}).`);
+  }
+  return parseScan(typeof raw === "string" ? raw : JSON.stringify(raw));
 }

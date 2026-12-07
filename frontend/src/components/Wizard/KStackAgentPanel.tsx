@@ -20,9 +20,11 @@ type State = "idle" | "looking" | "missing" | "found" | "pairing" | "running" | 
 const fullPath = (p: string) => /^(?:[A-Za-z]:[\\/]\S|\\\\[^\\/]+[\\/][^\\/]+)/.test(p.trim());
 const parts = (p: string) => p.split(/[\\/]+/).filter(Boolean);
 
-export function KStackAgentPanel({ workspace: ws, agent, onWorkspace }: {
+export function KStackAgentPanel({ workspace: ws, agent, onWorkspace, onRun }: {
   workspace: ProjectWorkspace;
   agent?: KStackAgent;
+  /** Called when a run in K-Stack has finished (null when it stopped with an error). */
+  onRun?: (run: AgentRun | null) => void;
   /** Called when the project's record changed (K-Stack now works in the project folder). */
   onWorkspace?: (w: ProjectWorkspace) => void;
 }) {
@@ -200,8 +202,10 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace }: {
   const runBuild = async (device: DeviceChoice | undefined, place: KStackPlace | undefined, keep?: Record<string, string>) => {
     setStarted(Date.now()); setElapsed(0);
     setState("running"); setRun(null);
-    try { setRun(await buildInKStack(k, ws, setRun, true, device, place, { keep: keep ?? syncState?.keep ?? {} })); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    let done: AgentRun | null = null;
+    try { done = await buildInKStack(k, ws, setRun, true, device, place, { keep: keep ?? syncState?.keep ?? {} }); setRun(done); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setState("done");
+    onRun?.(done);
     setSynced(null);
     try { setSyncState(await syncClient.state(ws.projectId)); } catch { /* keep what is shown */ }
   };

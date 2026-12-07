@@ -14,7 +14,7 @@ const options: WorkspaceOptions = {
 };
 
 describe("Check this PC", () => {
-  it("reads the checker's list and fills the tool lists from it", () => {
+  it("reads the scan of the PC and fills the tool lists from it", () => {
     const scan = parseScan(list);
     expect(scan.tools).toHaveLength(3);
     const o = withScan(options, scan);
@@ -28,6 +28,6 @@ describe("Check this PC", () => {
   it("takes the version from the folder name, else from the program", () => {
     expect(versionOf({ path: "C:\\NXP\\S32DS.3.5\\eclipse\\s32ds.exe", version: "1.0.0.0" })).toBe("3.5");
     expect(versionOf({ path: "C:\\Tools\\ide\\ide.exe", version: "9.60.2.0 build" })).toBe("9.60.2");
-    expect(() => parseScan("hello")).toThrow(/ecu-tools.json/);
+    expect(() => parseScan("hello")).toThrow(/did not answer a list of tools/);
   });
 });
