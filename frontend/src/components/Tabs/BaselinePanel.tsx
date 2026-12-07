@@ -110,6 +110,10 @@ function CreateForm({ projectId, state, onDone }: { projectId: string; state: Ba
           </label>
         )}
       </div>
+      {state.reprogramming?.warning && (
+        <p className="bl-waiver" data-testid="baseline-reprog-warning"><strong>Reprogramming:</strong> {state.reprogramming.warning} The
+          baseline can still be taken; K-Flash shows the procedure as not customer-approved.</p>
+      )}
       {error && <p className="bl-error" role="alert">{error}</p>}
       <button type="submit" className="bl-btn bl-btn--primary"
         disabled={busy || !milestoneId || !reason.trim() || (blocked && !waiver.trim()) || !!state.inReview}>
@@ -177,6 +181,11 @@ function BaselineRow({ b, projectId, onState, onCompare }: {
       {b.rejectReason && <p className="bl-waiver"><strong>Rejected:</strong> {b.rejectReason}</p>}
       <SignatureList projectId={projectId} baseline={b} />
       {b.waiver && <p className="bl-waiver"><strong>Waiver:</strong> {b.waiver}</p>}
+      {b.reprogramming && b.reprogramming.status !== "none" && (
+        <p className={b.reprogramming.warning ? "bl-waiver" : "bl-bl__meta"} data-testid={`baseline-reprog-${b.id}`}>
+          <strong>Reprogramming:</strong> {b.reprogramming.text}{b.reprogramming.warning ? ` · ${b.reprogramming.warning}` : ""}
+        </p>
+      )}
       <div className="bl-row">
         {b.status === "review" && <button type="button" className="bl-btn bl-btn--primary" onClick={() => setSigning(true)}>Sign…</button>}
         <button type="button" className="bl-btn" onClick={() => onCompare(b)}>Compare with the draft</button>

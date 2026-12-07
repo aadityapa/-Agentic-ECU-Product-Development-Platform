@@ -36,6 +36,7 @@ from app.api import (
     hw_design,
     baselines,
     releases,
+    reprogramming,
     spec_analysis,
     projects,
     questionnaire,
@@ -110,6 +111,7 @@ app.include_router(hw_design.router)
 app.include_router(baselines.router)
 app.include_router(releases.router)
 app.include_router(spec_analysis.router)
+app.include_router(reprogramming.router)
 
 
 def _provider_selfcheck() -> None:

@@ -28,6 +28,7 @@ import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
+import { ReprogrammingCard } from "../Reprogramming/ReprogrammingCard";
 import { TestSpecView } from "../Wizard/TestSpecView";
 import { HwDesignArea } from "../HwDesign/HwDesignArea";
 import { SpecAnalysisArea, SpecQuestionsPanel } from "../SpecAnalysis/SpecAnalysisArea";
@@ -94,6 +95,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
       <>
         <AreaHead area={area} />
         <AnalysisPanel project={project} />
+        <ReprogrammingCard key={`rp-${project.id}`} projectId={project.id} onOpenBaseline={() => open("baseline")} />
         {av?.clarifications ? <Clarifications project={project} />
           : <p className="ph-note">Clarifications open once the requirement analysis is done.</p>}
         <SpecQuestionsPanel key={project.id} projectId={project.id} />
@@ -132,8 +134,8 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
         {av?.simulation && <SimulationPanel project={project} />}
       </>
     );
-    case "flashing":
-    case "flash": return <FlashPage key={project.id} project={project} />;
+    case "flashing": return <FlashPage key={`${project.id}-sw`} project={project} stage="swdesign" />;
+    case "flash": return <FlashPage key={`${project.id}-vv`} project={project} stage="vv" />;
     case "testspec": return settingUp ? null : (
       <><AreaHead area={area} /><TestSpecView key="spec" source={{ kind: "project", projectId: project.id }} projectName={project.name} /></>
     );

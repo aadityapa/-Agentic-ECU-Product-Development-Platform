@@ -197,6 +197,8 @@ export class KFlashAgent {
   }
   removeFile(id: string, n: number) { return this.del<{ files: KFlashFile[]; image: KFlashImage }>(`${this.p(id)}/files/${n}`); }
   sequence(id: string) { return this.get<KFlashSequence>(`${this.p(id)}/sequence`); }
+  /** Replaces the whole sequence (K-Flash checks every step and answers 400 with the field on a bad one). */
+  setSequence(id: string, seq: KFlashSequence) { return this.put<KFlashSequence>(`${this.p(id)}/sequence`, seq); }
   patchStep(id: string, n: number, step: Partial<KFlashStep>) { return this.patch<KFlashSequence>(`${this.p(id)}/sequence/steps/${n}`, step); }
   defaultSequence(id: string) { return this.post<KFlashSequence>(`${this.p(id)}/sequence/default`); }
   async importSequence(id: string, xml: File) { return this.post<KFlashSequence>(`${this.p(id)}/sequence/import`, { file: await KFlashAgent.file(xml) }); }

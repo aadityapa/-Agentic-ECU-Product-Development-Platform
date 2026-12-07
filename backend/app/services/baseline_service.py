@@ -47,14 +47,16 @@ DEFAULT_MILESTONES = ("A-sample", "B-sample", "C-sample", "SOP")
 # the System Engineering inputs that a baseline freezes (paths relative to the project folder)
 SNAP_FILES = ("ecu_selection.json", "requirements.json", "documents.json", "analysis.json", "issues.json",
               "applications.json", "architecture.json", "ecu_arch.json", "info.json", "questionnaire.json",
-              "wizard_draft.json", "peripheral_settings.json", "traceability.json")
+              "wizard_draft.json", "peripheral_settings.json", "traceability.json", "reprogramming.json")
 MAX_COPY = 50 * 1024 * 1024
 # which downstream stage a kind of item affects
 IMPACT = {"req": ("hwdesign", "swdesign", "vv"), "sig": ("hwdesign", "swdesign", "vv"), "net": ("swdesign", "vv"),
           "fn": ("swdesign", "vv"), "board": ("hwdesign", "swdesign"), "doc": ("hwdesign", "swdesign", "vv"),
-          "arch": ("swdesign",), "asil": ("hwdesign", "vv"), "chan": ("hwdesign", "swdesign", "vv")}
+          "arch": ("swdesign",), "asil": ("hwdesign", "vv"), "chan": ("hwdesign", "swdesign", "vv"),
+          "reprog": ("swdesign", "vv")}
 KIND_LABEL = {"req": "Requirement", "sig": "Signal", "net": "Network file", "fn": "Feature", "board": "Board",
-              "doc": "Document", "arch": "Architecture", "asil": "ASIL", "chan": "Bus channel"}
+              "doc": "Document", "arch": "Architecture", "asil": "ASIL", "chan": "Bus channel",
+              "reprog": "Reprogramming procedure"}
 
 
 class BaselineError(ValueError):
@@ -161,7 +163,34 @@ def items_of(folder: Path) -> dict[str, dict]:
     asil = _dict(info.get("compliance")).get("asil")
     if asil:
         put("asil", asil, "ASIL target", str(asil))
+    rp = reprogramming_summary(d)
+    if rp["status"] != "none":
+        put("reprog", rp["content"], "Reprogramming procedure", rp["text"])
     return out
+
+
+def reprogramming_summary(folder: Path) -> dict:
+    """The reprogramming procedure of a folder (live project or a baseline's frozen copy): {status, statusLabel, label,
+    approved, text, content (what counts as a change), warning (when it is not customer-approved)}."""
+    from app.services import reprogramming as rp
+    raw = _dict(_read(Path(folder) / rp.FILE))
+    st = raw.get("status") or "none"
+    steps = _list(raw.get("steps"))
+    ap = _dict(raw.get("approval"))
+    label = rp.label_of(raw)
+    text = {"not_required": "No reprogramming",
+            "approved": f"{label} · {len(steps)} steps · customer approved by {ap.get('approver', '')}, ref. {ap.get('reference', '')}"
+            }.get(st, f"{label} · {len(steps)} steps · {rp.STATUS_LABEL.get(st, st)}")
+    content = {"status": st, "version": raw.get("version"), "params": raw.get("params"), "bootloader": raw.get("bootloader"),
+               "steps": [{k: x.get(k) for k in rp.KFLASH_FIELDS if k != "comment"} for x in steps if isinstance(x, dict)],
+               "approval": {k: ap.get(k) for k in ("decision", "approver", "reference")} if ap else None}
+    warning = ""
+    if st in ("draft", "sent", "change_requested"):
+        warning = f"The reprogramming procedure is not customer-approved ({rp.STATUS_LABEL.get(st, st)})."
+    elif st == "none":
+        warning = "No reprogramming procedure is defined: K-Flash will have no sequence from the specification."
+    return {"status": st, "statusLabel": rp.STATUS_LABEL.get(st, st), "label": label, "approved": st == "approved",
+            "steps": len(steps), "text": text, "content": content, "warning": warning}
 
 
 def _networks(project_dir: Path) -> list[dict]:
@@ -447,7 +476,8 @@ class BaselineService:
              "kind": kind, "reason": reason, "reviewer": (reviewer or "").strip()[:80], "createdBy": (by or "")[:80],
              "createdById": (by_id or "")[:80], "signatures": [],
              "createdAt": _now(), "approvedBy": "", "approvedAt": "", "comment": "",
-             "waiver": waiver if failing else "", "gates": gates, "files": files, "frozen": frozen, "items": items}
+             "waiver": waiver if failing else "", "gates": gates, "files": files, "frozen": frozen, "items": items,
+             "reprogramming": {k: v for k, v in reprogramming_summary(self.snapshot_dir(project_id, bid)).items() if k != "content"}}
         state["baselines"].append(b)
         # the milestone is now the active one; planned milestones before it close (forward only)
         for x in state["milestones"]:
@@ -846,6 +876,7 @@ class BaselineService:
             "nextVersion": {"minor": self.next_version(state, "minor"), "major": self.next_version(state, "major")},
             "latestMilestoneId": next((m["id"] for m in ms if m["order"] == latest_used), None),
             "settings": {**DEFAULT_SETTINGS, **_dict(state.get("settings"))},
+            "reprogramming": {k: v for k, v in reprogramming_summary(self._dir(project_id)).items() if k != "content"},
         }
 
     def progress(self, project_id: str) -> dict:

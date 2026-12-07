@@ -7,6 +7,7 @@ import {
   type KFlashNetwork, type KFlashPlan, type KFlashProject, type KFlashProjectSummary, type KFlashStepResult, type KFlashVendor,
 } from "../../api/kflashAgent";
 import { FlashReleaseLine, recordReleaseFlash } from "../Tabs/FlashReleaseLine";
+import { flashDifferences, reprogrammingClient, type FlashOption, type ForFlash } from "../../api/reprogrammingClient";
 import "./flash.css";
 
 // Flashing: the software binary goes to the ECU through its bootloader (UDS over CAN, CAN FD or LIN)
@@ -43,7 +44,12 @@ const formFrom = (p: KFlashProject): Form => ({
   rxId: p.diagnostic?.rxId ?? "", functionalId: p.diagnostic?.functionalId ?? "", txDataLength: p.diagnostic?.txDataLength ?? 8, brs: !!p.diagnostic?.brs,
 });
 
-export function FlashPage({ project, agent = defaultAgent }: { project: Project; agent?: KFlashAgent }) {
+/** One choice of the "Sequence from" list. */
+const optionText = (o: FlashOption) =>
+  `${o.label} · ${o.usable ? o.procedureLabel : o.procedureStatus === "not_required" ? "no reprogramming" : "no procedure"}`
+  + `${o.stageBaseline ? " · this stage's baseline" : ""}${o.baselineStatus === "review" ? " · baseline in review" : ""}`;
+
+export function FlashPage({ project, agent = defaultAgent, stage = "swdesign" }: { project: Project; agent?: KFlashAgent; stage?: "swdesign" | "vv" }) {
   const [hello, setHello] = useState<KFlashHello | null | undefined>(undefined); // undefined: not checked yet
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +68,23 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
   const [job, setJob] = useState<KFlashJob | null>(null);
   const [live, setLive] = useState<{ percent: number; kBps?: number; eta?: number; step?: string; steps: KFlashStepResult[]; log: string[] } | null>(null);
   const [askAbort, setAskAbort] = useState(false);
+  // where the sequence comes from: a baseline's reprogramming procedure, the live draft, or "manual" (K-Flash's own)
+  const [ff, setFf] = useState<ForFlash | null>(null);
+  const [seqRef, setSeqRef] = useState("");
   const watching = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    reprogrammingClient.forFlash(project.id, stage)
+      .then((f) => {
+        if (!alive) return;
+        const ok = Array.isArray(f?.options);
+        setFf(ok ? f : null);
+        setSeqRef((r) => r || (ok && f.default ? f.default : "manual"));
+      })
+      .catch(() => { if (alive) setSeqRef((r) => r || "manual"); });
+    return () => { alive = false; };
+  }, [project.id, stage]);
 
   useEffect(() => {
     authClient.status().then((s) => { if (s.user?.name) setEngineer((e) => e || s.user!.name); }).catch(() => undefined);
@@ -161,6 +183,17 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
   const importSeq = (f: File) => act("sequence", async () => { if (!kp) return; stale(); await agent.importSequence(kp.id, f); await reload(); });
   const defaultSeq = () => act("sequence", async () => { if (!kp) return; stale(); await agent.defaultSequence(kp.id); await reload(); });
 
+  const seqOpt = ff?.options.find((o) => o.ref === seqRef) ?? null;
+  const writeSeq = () => act("sequence", async () => {
+    if (!kp || !seqOpt?.kflash) return;
+    stale();
+    if (kp.connected) await agent.disconnect(kp.id);
+    await agent.setSequence(kp.id, seqOpt.kflash.sequence);
+    await agent.setDiagnostic(kp.id, seqOpt.kflash.diagnostic);
+    const p = await reload();
+    if (p) { setForm(formFrom(p)); setDirty(false); }
+  });
+
   const preflight = () => act("plan", async () => { if (!kp) return; setChecked(false); setJob(null); setLive(null); setPlan(await agent.preflight(kp.id)); });
 
   const flash = () => act("flash", async () => {
@@ -215,6 +248,7 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
     if (i === 3) return plan?.canStart ? "done" : "todo";
     return job && job.state === "Passed" ? "done" : "todo";
   };
+  const seqDiffs = seqOpt?.kflash && kp ? flashDifferences(seqOpt.kflash, kp.sequence, kp.diagnostic) : [];
   const channelOptions = hardware.flatMap((v) => v.channels.map((c) => ({ ...c, vendor: v.vendor })));
   const failed = job?.steps?.find((s) => s.verdict === "Failed");
 
@@ -385,8 +419,54 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
                 </table>
               ) : <p className="kfl__dim">No flash file yet.</p>}
 
+              <div className="kfl__stack" data-testid="kfl-seq-source">
+                <div className="kfl__row">
+                  <label className="kfl__lbl">Sequence from
+                    <select aria-label="Sequence from" value={seqRef} disabled={!!busy || running} onChange={(e) => setSeqRef(e.target.value)}>
+                      {(ff?.options ?? []).map((o) => <option key={o.ref} value={o.ref}>{optionText(o)}</option>)}
+                      <option value="manual">Manual: the K-Flash project's own sequence or a Sequence.xml</option>
+                    </select>
+                  </label>
+                  {seqRef === "manual" ? <span className="kfl__pill kfl__pill--warn" data-testid="kfl-seq-pill">Manual · not traced to the specification</span>
+                    : !seqOpt?.kflash ? <span className="kfl__pill kfl__pill--err" data-testid="kfl-seq-pill">No procedure in {seqOpt?.label ?? "the baseline"}</span>
+                    : seqDiffs.length ? <span className="kfl__pill kfl__pill--warn" data-testid="kfl-seq-pill">Differs from {seqOpt.label}</span>
+                    : <span className="kfl__pill kfl__pill--ok" data-testid="kfl-seq-pill">Matches {seqOpt.label}</span>}
+                </div>
+                {seqRef === "manual" && (
+                  <p className="kfl__banner">Manual sequence: the steps are K-Flash's own (UDS default, edited in K-Flash or an imported Sequence.xml), not traced
+                    to the customer's reprogramming procedure.</p>
+                )}
+                {seqRef !== "manual" && seqOpt && !seqOpt.kflash && (
+                  <p className="kfl__banner">{seqOpt.procedureStatus === "not_required"
+                    ? `${seqOpt.label} records that this ECU has no reprogramming.`
+                    : `${seqOpt.label} has no reprogramming procedure.`} Define it in System Engineering → Analysis and freeze it in a new baseline, or flash with a manual sequence.</p>
+                )}
+                {seqRef !== "manual" && seqOpt?.kflash && (
+                  <>
+                    <p className="kfl__small">
+                      {seqOpt.traced ? <>Customer specification → Analysis → <b>{seqOpt.label}</b></> : <b>Live draft, not in a baseline</b>}
+                      {" · "}{seqOpt.kflash.sequence.steps.length} steps · {seqOpt.kflash.bus} · security level {seqOpt.kflash.securityLevel} · {seqOpt.kflash.checksum}
+                      {" · "}<span className={`kfl__pill ${seqOpt.approved ? "kfl__pill--ok" : "kfl__pill--warn"}`}>{seqOpt.procedureLabel}</span>
+                      {seqOpt.approved && seqOpt.approval ? ` by ${seqOpt.approval.approver}, ref. ${seqOpt.approval.reference}` : ""}
+                    </p>
+                    {!seqOpt.approved && <p className="kfl__banner">This procedure is not customer-approved ({seqOpt.procedureLabel}).</p>}
+                    {!seqOpt.traced && <p className="kfl__banner">The live draft is not frozen in a baseline: the flash is not traced to an approved System Engineering baseline.</p>}
+                    {seqDiffs.length > 0 && (
+                      <div className="kfl__banner" data-testid="kfl-seq-diffs">The K-Flash project differs from {seqOpt.label} in {seqDiffs.length} place{seqDiffs.length === 1 ? "" : "s"}:
+                        <ul>{seqDiffs.slice(0, 12).map((d) => <li key={d}>{d}</li>)}{seqDiffs.length > 12 && <li>… {seqDiffs.length - 12} more</li>}</ul>
+                      </div>
+                    )}
+                    <div className="kfl__row">
+                      <button className="kfl__btn kfl__btn--go" disabled={!!busy || running || seqDiffs.length === 0} onClick={writeSeq}>
+                        {busy === "sequence" ? "Writing…" : "Write sequence into K-Flash project"}</button>
+                      <span className="kfl__small">Writes the steps, the request / response / functional IDs and P2 / P2* into the K-Flash project. The security DLL stays K-Flash's.</span>
+                    </div>
+                  </>
+                )}
+              </div>
+
               <div className="kfl__row">
-                <b className="kfl__small">Sequence: {kp.sequence?.name ?? ""} ({kp.sequence?.steps.length ?? 0} steps)</b>
+                <b className="kfl__small">K-Flash sequence: {kp.sequence?.name ?? ""} ({kp.sequence?.steps.length ?? 0} steps)</b>
                 <label className="kfl__btn kfl__btn--sm kfl__file">Import Sequence.xml
                   <input type="file" accept=".xml" aria-label="Sequence file" disabled={!!busy || running}
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importSeq(f); }} /></label>
@@ -394,14 +474,15 @@ export function FlashPage({ project, agent = defaultAgent }: { project: Project;
               </div>
               {(kp.sequence?.steps.length ?? 0) > 0 && (
                 <table className="kfl__table" aria-label="Sequence">
-                  <thead><tr><th>#</th><th>Step</th><th>Action</th><th>Request</th><th>Expected</th><th>Per segment</th><th>Mandatory</th></tr></thead>
+                  <thead><tr><th>#</th><th>Step</th><th>Action</th><th>Request</th><th>Expected</th><th>Per segment</th><th>Mandatory</th><th>Note</th></tr></thead>
                   <tbody>{kp.sequence!.steps.map((s, i) => (
                     <tr key={i} className={s.enabled === false ? "kfl__off" : ""}><td>{s.stepIndex ?? i + 1}</td><td>{s.name}</td><td>{s.actionType}</td>
                       <td className="kfl__mono">{s.actionCommand}</td><td className="kfl__mono">{s.expectedResult}</td>
-                      <td>{s.forEachSegment ? "yes" : ""}</td><td>{s.isMandatory === false ? "no" : "yes"}</td></tr>))}</tbody>
+                      <td>{s.forEachSegment ? "yes" : ""}</td><td>{s.isMandatory === false ? "no" : "yes"}</td><td className="kfl__dim">{s.comment ?? ""}</td></tr>))}</tbody>
                 </table>
               )}
-              <p className="kfl__small">Change the sequence to match the ECU's bootloader specification in K-Flash (same project file) or import its Sequence.xml.</p>
+              <p className="kfl__small">The sequence comes from the reprogramming procedure in System Engineering → Analysis, frozen in a baseline: change it there and take a new baseline.
+                Changes made in K-Flash or an imported Sequence.xml are not traced to the customer's specification.</p>
             </div>
           </section>
         )}

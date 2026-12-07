@@ -156,6 +156,10 @@ def baseline_blocks(svc: BaselineService, project_id: str, baseline_id: str) -> 
                        ("Crystal", f"{hw.get('crystalHz') / 1e6:g} MHz ({hw.get('crystalSource') or 'source not given'})" if hw.get("crystalHz") else "not stated"),
                        ("Peripherals", ", ".join(f"{_dict(x).get('name') or _dict(x).get('id')} x{_dict(x).get('count', 1)}" for x in _list(hw.get("peripherals"))) or "-")])]
 
+    # the reprogramming procedure (K-Flash's sequence)
+    from app.services.reprogramming import procedure_blocks
+    blocks += procedure_blocks(_dict(_read(snap / "reprogramming.json")), proj.get("name") or project_id)
+
     # frozen files
     frozen = svc.frozen_files(project_id, baseline_id)
     blocks += [("h", f"Frozen files ({len(frozen)})"),

@@ -42,6 +42,16 @@ export interface Baseline {
   createdBy: string; createdAt: string; approvedBy: string; approvedAt: string; comment: string;
   waiver: string; gates: Gate[]; files: Record<string, string>;
   latest: boolean; superseded: boolean; usedBy: StageId[]; itemCount: number;
+  /** the reprogramming procedure it froze (baselines taken before 2026-12-08 have none) */
+  reprogramming?: ReprogrammingSummary;
+}
+
+/** The reprogramming procedure as a baseline froze it, or as the live draft has it (app/services/reprogramming.py). */
+export interface ReprogrammingSummary {
+  status: "none" | "not_required" | "draft" | "sent" | "approved" | "change_requested"; statusLabel: string; label: string;
+  approved: boolean; steps: number; text: string;
+  /** set when it is not customer-approved (or not defined): the baseline can still be taken, with this warning */
+  warning: string;
 }
 
 export interface StageState {
@@ -67,6 +77,8 @@ export interface BaselineState {
   latestMilestoneId: string | null;
   /** separation of duties: the approver must not be the baseline's creator */
   settings?: { approverDiffers: boolean };
+  /** the live draft's reprogramming procedure */
+  reprogramming?: ReprogrammingSummary;
 }
 
 export interface DiffRow {
