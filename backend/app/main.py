@@ -34,6 +34,7 @@ from app.api import (
     kstack_sync,
     project_info,
     hw_design,
+    baselines,
     projects,
     questionnaire,
     requirements,
@@ -104,6 +105,7 @@ app.include_router(ide.router)
 app.include_router(test_env.router)
 app.include_router(project_info.router)
 app.include_router(hw_design.router)
+app.include_router(baselines.router)
 
 
 def _provider_selfcheck() -> None:

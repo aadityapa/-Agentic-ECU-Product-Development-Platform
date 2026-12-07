@@ -113,4 +113,90 @@ def gather(project_dir: Path) -> dict:
         "testenv": {"created": bool(_dict(env.get("createdAt")))},
         # Hardware Design: each sub-stage's state (draft | approved); empty while no design was generated
         "hwdesign": {k: str(_dict(v).get("status") or "draft") for k, v in _dict(hwd.get("stages")).items()},
+        # System Engineering baselines: how many, the latest's state, whether the draft changed since
+        "baseline": _baseline(d),
     }
+
+
+def _baseline(d: Path) -> dict:
+    if not (d / "baselines.json").is_file():
+        return {"count": 0}
+    from app.services.baseline_service import BaselineService
+    try:
+        return BaselineService(d.parent).progress(d.name)
+    except Exception:  # noqa: BLE001 - progress never fails a page
+        return {"count": 0}
+
+
+# ----------------------------------------------------------------------------- System Engineering gates
+# The same measures as the page's (frontend/src/components/Tabs/areaMeasures.ts) for the System Engineering areas
+# before Baseline: a baseline is taken only when each is at 100 % (or with a waiver). Keep the two in step.
+GATE_AREAS = (("board", "Hardware board & HSIS"), ("specs", "Collect system specifications"), ("analysis", "Analysis"),
+              ("sysconfig", "System-level configuration"), ("sysarch", "System architecture"))
+
+
+def _plural(n: int, one: str) -> str:
+    return f"{n} {one}{'' if n == 1 else 's'}"
+
+
+def measures(data: dict, workflow: list | None = None) -> dict[str, tuple[int, int, str]]:
+    """(done, total, text) of the System Engineering areas, from ``gather``'s counts and the project's workflow."""
+    s = _dict(data.get("setup"))
+    mode = s.get("mode") or "none"
+    steps = _list(s.get("steps"))
+    ecu = True if mode == "edit" else bool(s.get("ecu"))
+    out: dict[str, tuple[int, int, str]] = {}
+
+    ok = bool(s.get("board")) if mode == "edit" else "board" in steps
+    out["board"] = (int(ok), 1, "Board confirmed for this project" if ok else "No board confirmed for this project yet")
+
+    docs = _dict(data.get("documents"))
+    synced = int(s.get("syncedDocs") or 0)
+    if int(docs.get("total") or 0) > 0:
+        n, t = int(docs.get("analysed") or 0), int(docs.get("total") or 0)
+        out["specs"] = (n, t, f"{n} of {_plural(t, 'specification file')} analysed")
+    elif (mode == "edit" or "reqs" in steps) and synced > 0:
+        out["specs"] = (synced, synced, f"{_plural(synced, 'specification file')} analysed in the set-up")
+    else:
+        out["specs"] = (0, 1, "No specification imported yet")
+
+    a, iss = _dict(data.get("analysis")), _dict(data.get("issues"))
+    analysed = int(a.get("statements") or 0) > 0 or ((mode == "edit" or "reqs" in steps) and synced > 0)
+    it = int(iss.get("total") or 0)
+    op_t, op_d = (it, it - int(iss.get("open") or 0)) if it > 0 else (int(a.get("flagged") or 0), 0)
+    fns = int(s.get("functions") or 0) > 0 if mode == "edit" else "fns" in steps
+    io = True if mode == "edit" else "io" in steps
+    eq = int(a.get("ecuQuestions") or 0)
+    total = 1 + int(a.get("clarifications") or 0) + op_t + eq + int(s.get("issues") or 0) + 2
+    done = int(analysed) + int(a.get("answered") or 0) + op_d + (eq if ecu else 0) + int(s.get("answered") or 0) + int(fns) + int(io)
+    out["analysis"] = (done, total, "Not analysed yet" if not analysed and done == 0 else
+                       "No open points" if done >= total else f"{done} of {total} points closed")
+
+    if mode == "edit":
+        sig, placed = int(s.get("signals") or 0), int(s.get("signalsPlaced") or 0)
+        out["sysconfig"] = (1 + (placed if sig else 1), 1 + (sig or 1),
+                            f"{placed} of {_plural(sig, 'signal')} on pins · networks confirmed" if sig else "Networks and pins confirmed")
+    else:
+        n = sum(1 for x in ("net", "pins") if x in steps)
+        out["sysconfig"] = (n, 2, "Networks and pins confirmed" if n == 2 else "Networks and pins not confirmed yet" if not n
+                            else f"{'Networks' if 'net' in steps else 'Pins'} confirmed")
+
+    made = bool(data.get("architecture"))
+    accepted = any(isinstance(w, dict) and w.get("id") == "architecture" and w.get("state") == "done" for w in workflow or [])
+    out["sysarch"] = (int(made) + int(accepted), 2, "Architecture produced and accepted" if accepted else
+                      "Architecture produced, not accepted yet" if made else "No architecture yet")
+    return out
+
+
+def syseng_gates(project_dir: Path) -> list[dict]:
+    """The gate for a System Engineering baseline: each area before Baseline at 100 %."""
+    d = Path(project_dir)
+    project = _dict(_read(d / "project.json"))
+    data = gather(d)
+    m = measures(data, _list(project.get("workflow")))
+    rows = []
+    for key, label in GATE_AREAS:
+        done, total, text = m[key]
+        pct = 0 if total <= 0 else round(min(1.0, done / total) * 100)
+        rows.append({"area": key, "label": label, "percent": pct, "ok": pct >= 100, "text": text})
+    return rows

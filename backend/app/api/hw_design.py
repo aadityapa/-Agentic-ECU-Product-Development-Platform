@@ -26,6 +26,21 @@ def _svc() -> HwDesignService:
     return HwDesignService()
 
 
+def _system(project_id: str):
+    """What the Hardware Design works on: the stage's System Engineering baseline when it has one, else the live
+    draft (a project without baselines works as before). -> (selection, (asil, stated) or None, baseline id, label)."""
+    from app.services.baseline_service import BaselineService
+    bs = BaselineService()
+    got = bs.stage_selection(project_id, "hwdesign")
+    if got and got[0] is not None:
+        sel, _, bid = got
+        from app.services.hw_design import _asil_of
+        # the ASIL as the baseline froze it: its project information, else its features (never the live draft)
+        asil = _asil_of(bid, bs.snapshot_dir(project_id, bid).parent)
+        return sel, asil, bid, bs.label(project_id, bid)
+    return EcuSelectService().get(project_id), None, "", ""
+
+
 class HwDesignState(BaseModel):
     design: HwDesign | None = None
     ready: bool = False            # System Engineering has finalized signals to design from
@@ -46,7 +61,7 @@ class ApproveBody(BaseModel):
 @router.get("/{project_id}/hw-design", response_model=HwDesignState)
 def get_design(project_id: str) -> HwDesignState:
     _exists(project_id)
-    sel = EcuSelectService().get(project_id)
+    sel = _system(project_id)[0]
     ready = bool(sel and sel.hardware.signals)
     return HwDesignState(
         design=_svc().get(project_id), ready=ready,
@@ -58,7 +73,8 @@ def get_design(project_id: str) -> HwDesignState:
 def generate(project_id: str, body: GenerateBody | None = None) -> HwDesign:
     _exists(project_id)
     try:
-        return _svc().generate(project_id, EcuSelectService().get(project_id), (body or GenerateBody()).mode)
+        sel, asil, bid, label = _system(project_id)
+        return _svc().generate(project_id, sel, (body or GenerateBody()).mode, asil, bid, label)
     except NoSystemData as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
 

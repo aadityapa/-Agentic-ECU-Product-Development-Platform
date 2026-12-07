@@ -69,9 +69,19 @@ def _project_request(project_id: str) -> tuple[TestSpecRequest, str]:
         project = ProjectService().get(project_id)
     except ProjectNotFound:
         raise HTTPException(404, "Unknown project.")
-    sel = EcuSelectService().get(project_id)
-    hw = sel.hardware if sel else None
-    apps = app_blocks.view(project_id, hw, ecu_name=sel.ecuName if sel else "").applications
+    # V&V works on its System Engineering baseline when it has one (frozen signals, pins and features), else the draft
+    from app.services.baseline_service import BaselineService
+    bs = BaselineService()
+    got = bs.stage_selection(project_id, "vv")
+    if got and got[0] is not None:
+        sel, _, bid = got
+        hw = sel.hardware
+        frozen = bs.applications_for(project_id, bid, hw)
+        apps = frozen.applications if frozen is not None else []
+    else:
+        sel = EcuSelectService().get(project_id)
+        hw = sel.hardware if sel else None
+        apps = app_blocks.view(project_id, hw, ecu_name=sel.ecuName if sel else "").applications
     return TestSpecRequest(features=[a.model_dump() for a in apps],
                            signals=[s.model_dump() for s in (hw.signals if hw else [])],
                            pins=[p.model_dump() for p in (hw.pins if hw else [])]), getattr(project, "name", "") or project_id

@@ -296,7 +296,11 @@ class WorkspaceService:
         self.projects = project_service or ProjectService()
         self.data_dir = Path(data_dir or getattr(
             getattr(self.projects, "store", None), "data_dir", None) or settings.data_dir)
-        self.selections = EcuSelectService(self.projects, self.data_dir)
+        # Software Design reads System Engineering from its baseline when it has one (a project without baselines:
+        # the live draft, as before); writes (crystal, MCU) still go to the live draft
+        from app.services.baseline_service import BaselineService, StageSelections
+        self.selections = StageSelections(EcuSelectService(self.projects, self.data_dir), "swdesign",
+                                          BaselineService(self.data_dir))
 
     # ------------------------------ options ------------------------------
     def options(self, refresh: bool = False) -> WorkspaceOptions:
@@ -962,8 +966,13 @@ class WorkspaceService:
         try:                                     # the features become the application SWCs
             from app.services import app_blocks
 
-            apps = [a for a in app_blocks.view(project_id, sel.hardware, self.data_dir,
-                                               getattr(sel, "ecuName", "")).applications]
+            bid = self.selections.baseline(project_id)
+            frozen = self.selections._baselines.applications_for(project_id, bid, sel.hardware) if bid else None
+            apps = [a for a in (frozen or app_blocks.view(project_id, sel.hardware, self.data_dir,
+                                                          getattr(sel, "ecuName", ""))).applications]
+            if bid:
+                notes.append(f"Made from System Engineering baseline {self.selections._baselines.label(project_id, bid)} "
+                             "(Software Design's selected baseline), not the live draft.")
         except Exception as e:  # noqa: BLE001 - the features must not stop the project
             notes.append(f"The features were not read, so no application SWCs were added: {e}")
         try:

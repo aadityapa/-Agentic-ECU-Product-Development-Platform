@@ -113,8 +113,15 @@ describe("the measures", () => {
   it("areas with nothing honest to count have no measure", () => {
     for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "board", "specs", "analysis", "sysconfig", "sysarch", "kstack", "ide", "build",
+    expect(MEASURED_AREAS).toEqual(["setup", "board", "specs", "analysis", "sysconfig", "sysarch", "baseline", "kstack", "ide", "build",
       "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "testspec", "delivery"]);
+  });
+
+  it("Baseline: none 0, draft changed 50, in review 90, approved and unchanged 100", () => {
+    expect(pctOf("baseline", setUp())).toBe(0);
+    expect(pctOf("baseline", { data: { baseline: { count: 1, latest: "SYS-BL v1.0", status: "approved", draftChanged: true } } })).toBe(50);
+    expect(pctOf("baseline", { data: { baseline: { count: 1, latest: "SYS-BL v1.0", status: "review", draftChanged: false } } })).toBe(90);
+    expect(pctOf("baseline", { data: { baseline: { count: 2, latest: "SYS-BL v1.1", status: "approved", draftChanged: false } } })).toBe(100);
   });
 
   it("Hardware Design: not designed, designed, approved", () => {
@@ -127,8 +134,8 @@ describe("the measures", () => {
 describe("phases", () => {
   it("average of the measured areas, each equal, closed areas counting 0", () => {
     const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
-    // System Engineering: board 100, specs 100, analysis 100, sysconfig 100, sysarch 0 -> 80
-    expect(phaseMeasure(phase("syseng"), inp)).toBe(80);
+    // System Engineering: board 100, specs 100, analysis 100, sysconfig 100, sysarch 0, baseline 0 -> 67
+    expect(phaseMeasure(phase("syseng"), inp)).toBe(67);
     // Software Design: K-Stack 100, IDE 0, build 0 -> 33
     expect(phaseMeasure(phase("swdesign"), inp)).toBe(33);
   });

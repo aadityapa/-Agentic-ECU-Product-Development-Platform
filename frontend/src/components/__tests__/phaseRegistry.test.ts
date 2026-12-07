@@ -15,7 +15,7 @@ describe("phaseRegistry", () => {
     expect(ids("config")).toEqual(["Project setup", "AI agent & access"]);
     expect(ids("syseng")).toEqual([
       "Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
-      "System-level configuration", "System architecture",
+      "System-level configuration", "System architecture", "Baseline",
     ]);
     expect(ids("swdesign")).toEqual(["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     expect(ids("hwdesign")).toEqual(["Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);

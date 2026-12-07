@@ -90,7 +90,7 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     expect(screen.queryByRole("tab", { name: "Status summary" })).not.toBeInTheDocument();
     await userEvent.click(phaseTab(/System Engineering/));
     expect(cardNames()).toEqual(["Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
-      "System-level configuration", "System architecture"]);
+      "System-level configuration", "System architecture", "Baseline"]);
     await userEvent.click(phaseTab(/Software Design/));
     expect(cardNames()).toEqual(["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     await userEvent.click(phaseTab(/Validation & Verification/));
@@ -158,5 +158,25 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     await userEvent.click(phaseTab(/System Engineering/));
     expect(cards()[0]).toHaveTextContent("Hardware board & HSIS");
     expect(cards()[0]).toHaveTextContent("Global");
+  });
+
+  it("shows the stage's baseline bar on downstream areas and the Baseline area last in System Engineering", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/baselines")) return new Response(JSON.stringify({
+        milestones: [], baselines: [], crs: [], gates: [], gatesOk: false, inReview: null, draftChangedSinceLatest: null,
+        nextVersion: { minor: "1.0", major: "2.0" }, latestMilestoneId: null,
+        stages: { hwdesign: {}, swdesign: {}, vv: {} },
+      }), { status: 200 });
+      return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+    });
+    renderWith({ dashboard: true, settings: true });
+    await userEvent.click(phaseTab(/System Engineering/));
+    expect(cardNames()[cardNames().length - 1]).toBe("Baseline");
+    await openCard("Baseline");
+    expect(await screen.findByTestId("baseline-panel")).toBeInTheDocument();
+    await userEvent.click(phaseTab(/Hardware Design/));
+    await openCard("Hardware architecture");
+    expect(await screen.findByTestId("stage-baseline")).toHaveTextContent("No approved baseline yet");
   });
 });

@@ -1,0 +1,235 @@
+"""Milestones and System Engineering baselines (KARNEX, 2026-12-08)."""
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.services import progress
+from app.services.baseline_service import BaselineConflict, BaselineError, BaselineService, StageSelections
+
+
+def _w(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _sel(signals=("HW_KL15_In", "HW_Horn"), pin_of_horn="X1.5"):
+    sigs = [{"id": f"s{i}", "name": n, "kind": "di" if i == 0 else "hsOut", "spec": {"type": "Digital"}}
+            for i, n in enumerate(signals)]
+    pins = [{"connector": "X1", "pin": str(i + 1), "kind": s["kind"], "label": s["name"]} for i, s in enumerate(sigs)]
+    if pin_of_horn and len(pins) > 1:
+        pins[1]["pin"] = pin_of_horn.split(".")[1]
+    return {"projectId": "p1", "ecuNo": 1, "ecuName": "VCU – Vehicle Control Unit", "category": "Powertrain",
+            "requirement": {"di": 1}, "variantId": "high", "variantName": "Karnex Open ECU — High variant",
+            "mcu": "Infineon AURIX TC4D7XP",
+            "hardware": {"signals": sigs, "pins": pins, "functions": ["Horn control"],
+                         "canChannels": [{"name": "Body CAN"}], "linChannels": []}}
+
+
+def _complete(d):
+    """A project whose System Engineering areas are all at 100 %."""
+    _w(d / "project.json", {"id": d.name, "name": "VCU", "workflow": [{"id": "architecture", "state": "done"}]})
+    _w(d / "ecu_selection.json", _sel())
+    _w(d / "documents.json", [{"id": "d1", "filename": "VCU_FS.docx", "sha256": "aa", "version": 1}])
+    _w(d / "analysis.json", {"statements": [{"docId": "d1", "text": "x"}]})
+    _w(d / "requirements.json", [{"id": "SYS-001", "title": "Horn", "statement": "The horn shall sound."}])
+    _w(d / "architecture.json", {"layers": []})
+    _w(d / "info.json", {"compliance": {"asil": "B"}})
+
+
+@pytest.fixture()
+def svc(tmp_path):
+    _complete(tmp_path / "p1")
+    s = BaselineService(tmp_path)
+    for n in ("A-sample", "B-sample", "C-sample", "SOP"):
+        s.add_milestone("p1", n)
+    return s
+
+
+def _ms(svc, name):
+    return next(m["id"] for m in svc.load("p1")["milestones"] if m["name"] == name)
+
+
+def _approved(svc, ms, reason="r"):
+    b = svc.create("p1", _ms(svc, ms), reason, reviewer="Lead")
+    return svc.approve("p1", b["id"])
+
+
+def test_gates_pass_for_a_complete_project(svc, tmp_path):
+    gates = progress.syseng_gates(tmp_path / "p1")
+    assert [g["area"] for g in gates] == ["board", "specs", "analysis", "sysconfig", "sysarch"]
+    assert all(g["ok"] for g in gates), gates
+
+
+def test_gate_refused_without_waiver_and_recorded_with_one(tmp_path):
+    d = tmp_path / "p2"
+    _w(d / "project.json", {"id": "p2", "name": "x", "workflow": []})
+    s = BaselineService(tmp_path)
+    s.add_milestone("p2", "A-sample")
+    ms = s.load("p2")["milestones"][0]["id"]
+    with pytest.raises(BaselineConflict, match="not complete"):
+        s.create("p2", ms, "first")
+    b = s.create("p2", ms, "first", waiver="Customer asked for an early A-sample freeze")
+    assert b["waiver"].startswith("Customer") and b["status"] == "review"
+    assert any(not g["ok"] for g in b["gates"])
+
+
+def test_versions_increase_and_one_in_review_at_a_time(svc):
+    b1 = svc.create("p1", _ms(svc, "A-sample"), "first")
+    assert b1["version"] == "1.0" and b1["label"] == "SYS-BL v1.0"
+    with pytest.raises(BaselineConflict, match="in review"):
+        svc.create("p1", _ms(svc, "A-sample"), "second")
+    svc.approve("p1", b1["id"])
+    b2 = svc.create("p1", _ms(svc, "A-sample"), "second")
+    assert b2["version"] == "1.1"
+    svc.approve("p1", b2["id"])
+    b3 = svc.create("p1", _ms(svc, "B-sample"), "third", kind="major")
+    assert b3["version"] == "2.0"
+    svc.approve("p1", b3["id"])
+    with pytest.raises(BaselineConflict, match="higher"):
+        svc.create("p1", _ms(svc, "B-sample"), "x", version="1.9")
+    with pytest.raises(BaselineConflict, match="never changes"):
+        svc.approve("p1", b1["id"])
+
+
+def test_milestones_only_move_forward(svc):
+    _approved(svc, "B-sample")
+    with pytest.raises(BaselineConflict, match="closed"):
+        svc.create("p1", _ms(svc, "A-sample"), "back to A")
+    view = {m["name"]: m for m in svc.view("p1")["milestones"]}
+    assert view["A-sample"]["status"] == "closed" and not view["A-sample"]["open"]
+    assert view["B-sample"]["status"] == "active" and view["B-sample"]["open"]
+    assert view["SOP"]["open"]
+    b = svc.create("p1", _ms(svc, "SOP"), "jump to SOP")
+    assert b["milestoneId"] == _ms(svc, "SOP")
+    # a milestone with baselines cannot be deleted or moved; nothing goes before it
+    with pytest.raises(BaselineConflict):
+        svc.delete_milestone("p1", _ms(svc, "B-sample"))
+    with pytest.raises(BaselineConflict):
+        svc.update_milestone("p1", _ms(svc, "C-sample"), order=0)
+    with pytest.raises(BaselineConflict):
+        svc.add_milestone("p1", "Pre-A", after="")
+    svc.update_milestone("p1", _ms(svc, "C-sample"), name="C-sample (DV)", date="2027-03-01")
+    with pytest.raises(BaselineError):
+        svc.update_milestone("p1", _ms(svc, "SOP"), date="01/03/2027")
+
+
+def test_stage_selection_only_approved_never_back_and_cr_recorded(svc):
+    b1 = _approved(svc, "A-sample")
+    b2 = svc.create("p1", _ms(svc, "A-sample"), "second")
+    with pytest.raises(BaselineConflict, match="not approved"):
+        svc.select_stage("p1", "hwdesign", b2["id"], "x")
+    svc.approve("p1", b2["id"])
+    cr1 = svc.select_stage("p1", "hwdesign", b1["id"], "")
+    assert cr1["id"] == "CR-001" and cr1["from"] == ""
+    assert svc.stage_baseline("p1", "hwdesign") == b1["id"]
+    assert svc.view("p1")["stages"]["hwdesign"]["newer"] == b2["id"]
+    with pytest.raises(BaselineError, match="Say why"):
+        svc.select_stage("p1", "hwdesign", b2["id"], "")
+    cr2 = svc.select_stage("p1", "hwdesign", b2["id"], "Horn pin moved")
+    assert (cr2["id"], cr2["from"], cr2["to"], cr2["reason"]) == ("CR-002", b1["id"], b2["id"], "Horn pin moved")
+    with pytest.raises(BaselineConflict, match="cannot go back"):
+        svc.select_stage("p1", "hwdesign", b1["id"], "undo")
+    assert svc.stage_baseline("p1", "swdesign") is None
+    assert [c["id"] for c in svc.view("p1")["crs"]] == ["CR-002", "CR-001"]
+
+
+def test_selection_for_is_frozen_after_the_live_draft_changes(svc, tmp_path):
+    b = _approved(svc, "A-sample")
+    _w(tmp_path / "p1" / "ecu_selection.json", _sel(signals=("HW_KL15_In", "HW_Horn", "HW_Wiper"), pin_of_horn="X1.9"))
+    _w(tmp_path / "p1" / "info.json", {"compliance": {"asil": "D"}})
+    sel, asil = svc.selection_for("p1", b["id"])
+    assert [s.name for s in sel.hardware.signals] == ["HW_KL15_In", "HW_Horn"] and asil == "B"
+    # the stage reader gives the frozen one once the stage selected the baseline; the live one before
+    from app.services.ecu_select_service import EcuSelectService
+    live = EcuSelectService(data_dir=tmp_path)
+    reader = StageSelections(live, "swdesign", svc)
+    assert len(reader.get("p1").hardware.signals) == 3
+    svc.select_stage("p1", "swdesign", b["id"], "")
+    assert len(reader.get("p1").hardware.signals) == 2
+
+
+def test_compare_and_draft_changes_with_impact(svc, tmp_path):
+    b1 = _approved(svc, "A-sample")
+    assert svc.view("p1")["draftChangedSinceLatest"]["any"] is False
+    assert svc.progress("p1") == {"count": 1, "latest": "SYS-BL v1.0", "status": "approved", "draftChanged": False}
+    _w(tmp_path / "p1" / "ecu_selection.json", _sel(signals=("HW_KL15_In", "HW_Horn", "HW_Wiper"), pin_of_horn="X1.9"))
+    _w(tmp_path / "p1" / "requirements.json", [{"id": "SYS-002", "title": "Wiper", "statement": "Wipe."}])
+    ch = svc.view("p1")["draftChangedSinceLatest"]
+    assert ch["any"] and ch["added"] >= 2 and ch["changed"] >= 1 and ch["removed"] == 1
+    d = svc.compare("p1", b1["id"], "draft")
+    rows = {(r["key"], r["change"]) for r in d["items"]}
+    assert ("sig:HW_Wiper", "added") in rows and ("sig:HW_Horn", "changed") in rows
+    assert ("req:SYS-001", "removed") in rows and ("req:SYS-002", "added") in rows
+    assert d["impact"]["hwdesign"]["count"] >= 4 and d["impact"]["vv"]["count"] >= 4
+    horn = next(r for r in d["items"] if r["key"] == "sig:HW_Horn")
+    assert "X1.5" in horn["before"] and "X1.9" in horn["after"]
+    b2 = svc.create("p1", _ms(svc, "B-sample"), "wiper added")
+    assert svc.progress("p1")["status"] == "review"
+    assert svc.compare("p1", b1["id"], b2["id"])["added"] >= 2
+
+
+def test_baseline_progress_counts(tmp_path, svc):
+    assert progress.gather(tmp_path / "p1")["baseline"] == {"count": 0}
+    _approved(svc, "A-sample")
+    assert progress.gather(tmp_path / "p1")["baseline"]["status"] == "approved"
+
+
+def test_hw_design_reads_the_stage_baseline(svc, tmp_path, monkeypatch):
+    from app.api import hw_design as api
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    b = _approved(svc, "A-sample")
+    svc.select_stage("p1", "hwdesign", b["id"], "")
+    _w(tmp_path / "p1" / "ecu_selection.json", _sel(signals=("HW_KL15_In", "HW_Horn", "HW_Wiper")))
+    sel, asil, bid, label = api._system("p1")
+    assert bid == b["id"] and label == "SYS-BL v1.0" and asil == ("B", True)
+    assert [s.name for s in sel.hardware.signals] == ["HW_KL15_In", "HW_Horn"]
+    from app.services.hw_design import HwDesignService
+    d = HwDesignService(tmp_path).generate("p1", sel, "", asil, bid, label)
+    assert d.baselineId == b["id"] and d.basedOn.startswith("SYS-BL v1.0") and d.asilTarget == "B"
+
+
+# ----------------------------------------------------------------------------- API
+@pytest.fixture()
+def site(tmp_path, monkeypatch):
+    from app.core.config import settings
+    from app.store import file_store
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(file_store.store, "data_dir", tmp_path / "data")
+    (tmp_path / "data").mkdir()
+    monkeypatch.setenv("ECU_AUTH", "0")
+    return tmp_path / "data"
+
+
+def test_api_round_trip(site):
+    from app.main import app
+    c = TestClient(app)
+    pid = c.post("/api/projects", json={"name": "VCU"}).json()["id"]
+    st = c.get(f"/api/projects/{pid}/baselines").json()
+    assert st["milestones"] == [] and st["baselines"] == [] and st["draftChangedSinceLatest"] is None
+    assert st["gatesOk"] is False and st["nextVersion"]["minor"] == "1.0"
+    st = c.post(f"/api/projects/{pid}/baselines/milestones/defaults").json()
+    assert [m["name"] for m in st["milestones"]] == ["A-sample", "B-sample", "C-sample", "SOP"]
+    a, b_ = st["milestones"][0]["id"], st["milestones"][1]["id"]
+    r = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": b_, "reason": "first"})
+    assert r.status_code == 409 and "not complete" in r.json()["detail"]
+    r = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": b_, "reason": "first", "waiver": "early freeze"})
+    assert r.status_code == 200, r.text
+    bid = r.json()["baseline"]["id"]
+    assert c.post(f"/api/projects/{pid}/baselines/{bid}/approve", json={}).status_code == 200
+    r = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": a, "reason": "back"})
+    assert r.status_code == 409 and "forward" in r.json()["detail"]
+    r = c.put(f"/api/projects/{pid}/baselines/stages/vv", json={"baselineId": bid, "reason": ""})
+    assert r.status_code == 200 and r.json()["cr"]["id"] == "CR-001"
+    assert r.json()["state"]["stages"]["vv"]["baselineLabel"] == "SYS-BL v1.0"
+    assert c.put(f"/api/projects/{pid}/baselines/stages/other", json={"baselineId": bid}).status_code == 400
+    cmp_ = c.get(f"/api/projects/{pid}/baselines/compare", params={"from": bid, "to": "draft"})
+    assert cmp_.status_code == 200 and cmp_.json()["toLabel"] == "Live draft"
+    assert c.get(f"/api/projects/{pid}/baselines/compare").status_code == 400
+    assert c.delete(f"/api/projects/{pid}/baselines/milestones/{b_}").status_code == 409
+    assert c.get("/api/projects/nope/baselines").status_code == 404
+    # the test specification works on V&V's baseline: no features or signals were frozen, so none come
+    assert c.get(f"/api/projects/{pid}/test-spec").status_code == 200

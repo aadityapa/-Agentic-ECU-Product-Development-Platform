@@ -50,6 +50,7 @@ export const AREAS: AreaDef[] = [
   { id: "sync", label: "Sync", desc: "Sync from K-Stack: edits made in the K-Stack workspace, conflicts and errors since the last push.", phase: "syseng", kind: "existing", icon: "share" },
   { id: "sysconfig", label: "System-level configuration", desc: "Pin mapping, MCU peripherals and buses of the applications.", phase: "syseng", kind: "existing", icon: "plug" },
   { id: "sysarch", label: "System architecture", desc: "The layered architecture of the ECU, its software components and ARXML.", phase: "syseng", kind: "existing", icon: "sitemap", tab: "architecture" },
+  { id: "baseline", label: "Baseline", desc: "Freeze System Engineering as an approved baseline (SYS-BL vX.Y) in a milestone; the later phases work on it.", phase: "syseng", kind: "existing", icon: "check" },
   // Software Design
   { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
   { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },

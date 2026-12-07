@@ -181,6 +181,9 @@ class HwDesign(BaseModel):
     docId: str
     generatedAt: str = Field(default_factory=utcnow_iso)
     basedOn: str = ""                  # what of System Engineering it was made from
+    # the System Engineering baseline it was made from (stage baseline), "" = the live draft
+    baselineId: str = ""
+    baselineLabel: str = ""
     ecu: str = ""
     # "board": the board was fixed in Project Configuration / System Engineering and is reused;
     # "new": no board was decided, so the AI picks the MCU and sizes a new board from the specification
@@ -290,12 +293,12 @@ def board_fixed(sel: EcuSelection) -> bool:
     return bool(sel.variantId and sel.variantId not in {"none", "new", "undecided"})
 
 
-def generate(project_id: str, sel: EcuSelection, data_dir: Path, mode: str = "") -> HwDesign:
+def generate(project_id: str, sel: EcuSelection, data_dir: Path, mode: str = "", asil_override: tuple[str, bool] | None = None) -> HwDesign:
     hw = sel.hardware
     req = sel.requirement
     mode = mode if mode in {"board", "new"} else ("board" if board_fixed(sel) else "new")
     variant = next((v for v in VARIANTS if v["id"] == sel.variantId), None) if mode == "board" else None
-    asil, stated = _asil_of(project_id, data_dir)
+    asil, stated = asil_override if asil_override and asil_override[0] in ASIL_RANK else _asil_of(project_id, data_dir)
     study = _study(sel, req, asil, mode)
     mcu = sel.mcu if mode == "board" else study.chosen
     fam = _family(mcu)
@@ -851,10 +854,16 @@ class HwDesignService:
         p.write_text(d.model_dump_json(indent=2), encoding="utf-8")
         return d
 
-    def generate(self, project_id: str, sel: EcuSelection | None, mode: str = "") -> HwDesign:
+    def generate(self, project_id: str, sel: EcuSelection | None, mode: str = "", asil: tuple[str, bool] | None = None,
+                 baseline_id: str = "", baseline_label: str = "") -> HwDesign:
+        """``sel`` / ``asil``: the stage's System Engineering baseline when it has one (``baseline_id``), else the live
+        draft; the design is stamped with the baseline it was made from."""
         if sel is None or not sel.hardware.signals:
             raise NoSystemData("Finalize the H/W signals in System Engineering first (Analysis → H/W Signals).")
-        new = generate(project_id, sel, self.data_dir, mode)
+        new = generate(project_id, sel, self.data_dir, mode, asil)
+        if baseline_id:
+            new.baselineId, new.baselineLabel = baseline_id, baseline_label or baseline_id
+            new.basedOn = f"{new.baselineLabel}: {new.basedOn}"
         old = self.get(project_id)
         if old:   # a regenerated design is a new draft; an approved stage moves to the next minor version
             for k, st in old.stages.items():

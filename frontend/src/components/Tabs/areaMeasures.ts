@@ -23,6 +23,8 @@ export interface ProgressData {
   testenv?: { created?: boolean };
   /** Hardware Design: each sub-stage's state; empty while no design was generated */
   hwdesign?: Partial<Record<"arch" | "circuit" | "schematic" | "pcb" | "layout" | "bom", "draft" | "approved">>;
+  /** System Engineering baselines: how many, the latest's label and state, whether the draft changed since */
+  baseline?: { count?: number; latest?: string; status?: "review" | "approved"; draftChanged?: boolean };
 }
 
 export interface MeasureInput {
@@ -113,6 +115,15 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
   sysarch: (inp) => {
     const made = !!inp.data?.architecture, ok = stageDone(inp, "architecture");
     return { done: (made ? 1 : 0) + (ok ? 1 : 0), total: 2, text: ok ? "Architecture produced and accepted" : made ? "Architecture produced, not accepted yet" : "No architecture yet" };
+  },
+  // Baseline: the latest baseline approved and the draft unchanged since = 100; in review 90; the draft changed
+  // since the latest 50; no baseline 0 (the gate itself is the other System Engineering areas at 100 %)
+  baseline: (inp) => {
+    const b = inp.data?.baseline ?? {};
+    if (!b.count) return { done: 0, total: 10, text: "No baseline yet" };
+    if (b.draftChanged) return { done: 5, total: 10, text: `Draft changed since ${b.latest}` };
+    if (b.status === "review") return { done: 9, total: 10, text: `${b.latest} in review` };
+    return { done: 10, total: 10, text: `${b.latest} approved · draft unchanged` };
   },
   // K-Stack: project created, configuration pushed, code generated
   kstack: (inp) => {

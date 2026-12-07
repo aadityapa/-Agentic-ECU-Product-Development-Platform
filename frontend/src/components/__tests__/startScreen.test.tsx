@@ -39,7 +39,7 @@ describe("Start screen", () => {
     expect(bcm).toHaveTextContent("TC4D7");
     expect(bcm).toHaveTextContent("Owner");
     expect(bcm).toHaveTextContent(/Next: Architecture · 2\/6/);
-    expect(within(bcm).getByLabelText("System Engineering: 67% done")).toBeInTheDocument();
+    expect(within(bcm).getByLabelText("System Engineering: 56% done")).toBeInTheDocument();
     expect(within(bcm).getByLabelText("Hardware Design: 0% done")).toBeInTheDocument();       // tracked: nothing designed yet
     expect(within(bcm).getByLabelText("Project Status Report: not tracked yet")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: /Working list/ }));

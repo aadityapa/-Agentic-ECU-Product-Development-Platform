@@ -15,7 +15,7 @@ import { board, ecu, matchResult, workspaceOptions } from "./wizardFixtures";
 // The New ECU project wizard is replaced (engineer, 2026-12-07): a short New project form, then the project opens
 // on its phase tabs and every set-up step is filled in inside its own area.
 
-const catalog = [ecu(21, "BCM – Body Control Module", "Body"), ecu(11, "ABS ECU", "Braking")];
+const catalog = [ecu(21, "BCM â€“ Body Control Module", "Body"), ecu(11, "ABS ECU", "Braking")];
 const snapshot: ProjectSnapshot = {
   importedFiles: 0, analysisStatus: "not_started", identifiedEcu: null, requirementCount: 0, openQuestions: 0,
   validationStatus: "not_run", architectureStatus: "not_started", generationStatus: "not_started",
@@ -172,10 +172,12 @@ describe("set-up steps inside their areas", () => {
     const info = await screen.findByRole("region", { name: "Project summary" });
     expect(info).toHaveTextContent("Truck BCM");
     expect(info).toHaveTextContent("Body");
-    expect(await within(info).findByText("BCM – Body Control Module")).toBeInTheDocument();
+    expect(await within(info).findByText("BCM â€“ Body Control Module")).toBeInTheDocument();
     // no project-information cards (the engineer decided against them, 2026-12-07)
     const panel = screen.getByTestId("tabpanel");
-    for (const gone of ["Customer", "Contacts", "Commercial", "Milestones", "Compliance", "Documents", "Studio settings", "Project status", "Project code"])
+    // (the Milestones section is the baselines' milestone list, 2026-12-08, not the old dates card)
+    expect(within(panel).getByTestId("milestones")).toBeInTheDocument();
+    for (const gone of ["Customer", "Contacts", "Commercial", "Compliance", "Documents", "Studio settings", "Project status", "Project code"])
       expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
     expect(within(panel).queryByText(/fields filled/)).not.toBeInTheDocument();
     expect(within(panel).queryByText("Save setup")).not.toBeInTheDocument();

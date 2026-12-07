@@ -30,6 +30,9 @@ import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
 import { TestSpecView } from "../Wizard/TestSpecView";
 import { HwDesignArea } from "../HwDesign/HwDesignArea";
+import { BaselinePanel } from "./BaselinePanel";
+import { MilestonesSection } from "./MilestonesSection";
+import { StageBaselineBar } from "./StageBaselineBar";
 import "./phases.css";
 
 // The project view: a row of six phase tabs (a phase opens its overview: one card per area), a small "‹ Phase
@@ -112,6 +115,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
       </>
     );
     case "sysarch": return <ArchitecturePage project={project} />;
+    case "baseline": return <BaselinePanel key={project.id} projectId={project.id} />;
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /></>);
     case "ide": return <IdeWorkspacePage key={project.id} project={project} onOpenTab={open} />;
     case "build": return <BuildPage project={project} />;
@@ -337,6 +341,10 @@ export function TabHost() {
         {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} measureOf={measureOf} />}
         {wizard}
         {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => setEcuEdit(true)} />}
+        {project && infoShown && <MilestonesSection key={project.id} projectId={project.id} />}
+        {project && areaUsable && (curPhase === "hwdesign" || curPhase === "swdesign" || curPhase === "vv") && (
+          <StageBaselineBar key={`${project.id}:${curPhase}`} projectId={project.id} stage={curPhase} onOpenBaseline={() => setActiveTab("baseline")} />
+        )}
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
