@@ -1,8 +1,8 @@
 /* Flashing tab (K-Flash): the same dark studio style as testEnv.css. */
 .kfl {
-  --kf-bg: #ebedf7; --kf-panel: #d7dcf0; --kf-deep: #e3e6f4; --kf-line: #1e3044; --kf-line-hi: #244882;
-  --kf-text: #192141; --kf-soft: #2a376e; --kf-dim: #4359b1; --kf-blue: #0040b8; --kf-link: #0046b8;
-  --kf-ok: #16a155; --kf-ok-line: #17603a; --kf-warn: #b86e00; --kf-warn-line: #725018; --kf-err: #b80013; --kf-err-line: #60202c;
+  --kf-bg: #0a0d12; --kf-panel: #131a24; --kf-deep: #0d121a; --kf-line: #23303f; --kf-line-hi: #2c4a7a;
+  --kf-text: #eaf1f8; --kf-soft: #c6d2de; --kf-dim: #93a3b4; --kf-blue: #4f8cff; --kf-link: #7fb0ff;
+  --kf-ok: #2fd47a; --kf-ok-line: #1d5a3a; --kf-warn: #ffb547; --kf-warn-line: #6b4e1f; --kf-err: #ff8a96; --kf-err-line: #5a2630;
   background: var(--kf-bg); color: var(--kf-text); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   font-size: 14px; min-height: 100%; padding: 16px 0 24px;
 }
@@ -22,7 +22,7 @@
 .kfl__btn { font-size: 13px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--kf-line); background: var(--kf-panel);
   color: var(--kf-text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 .kfl__btn:disabled { opacity: .5; cursor: not-allowed; }
-.kfl__btn--go { font-weight: 600; border: none; background: var(--kf-blue); color: #11162c; }
+.kfl__btn--go { font-weight: 600; border: none; background: var(--kf-blue); color: #fff; }
 .kfl__btn--danger { border-color: var(--kf-err-line); color: var(--kf-err); }
 .kfl__btn--sm { font-size: 12px; padding: 5px 10px; }
 .kfl__file { position: relative; overflow: hidden; }
@@ -39,8 +39,8 @@
 .kfl__step--done .kfl__stepno { background: var(--kf-ok-line); color: var(--kf-ok); border-color: var(--kf-ok-line); }
 .kfl__step--locked { opacity: .45; }
 
-.kfl__error { background: #f4f6fa; border: 1px solid var(--kf-err-line); border-radius: 8px; padding: 10px 14px; color: var(--kf-err); font-size: 13px; }
-.kfl__banner { background: #f6f7fb; border: 1px solid var(--kf-warn-line); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #b87100; }
+.kfl__error { background: #24141a; border: 1px solid var(--kf-err-line); border-radius: 8px; padding: 10px 14px; color: var(--kf-err); font-size: 13px; }
+.kfl__banner { background: #1d1a12; border: 1px solid var(--kf-warn-line); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #ffd28a; }
 .kfl__error ul, .kfl__banner ul { margin: 4px 0 0; padding-left: 18px; }
 
 .kfl__card { background: var(--kf-panel); border: 1px solid var(--kf-line); border-radius: 10px; }
