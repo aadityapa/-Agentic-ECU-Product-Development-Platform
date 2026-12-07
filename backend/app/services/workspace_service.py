@@ -321,11 +321,11 @@ class WorkspaceService:
         return tool_scan.load(self.data_dir)
 
     def scan_tools(self) -> WorkspaceOptions:
-        """Check this computer: every drive is searched for K-Stack, the IDEs and the compilers."""
+        """Check this computer for K-Stack, the IDEs and the compilers (registry, install folders, PATH)."""
         from app.services import tool_scan
 
         if hosted():
-            raise WorkspaceError("The server cannot see your PC. Use the checker for your PC instead.")
+            raise WorkspaceError("The server cannot see your PC: Check this PC asks the KStack Local Agent on your PC instead.")
         tool_scan.save(self.data_dir, tool_scan.scan())
         return self.options(refresh=True)
 

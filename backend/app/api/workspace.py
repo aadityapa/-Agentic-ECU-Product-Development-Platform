@@ -51,23 +51,14 @@ def scan_tools(svc: WorkspaceService = Depends(get_service)):
     return _run(svc.scan_tools)
 
 
-@router.get("/workspace/tool-names")
-def tool_names():
-    """The program names "Check this PC" looks for (the browser searches a folder the engineer allows)."""
-    from app.services import tool_scan
-
-    return {"names": {exe: list(v) for exe, v in tool_scan.names().items()}, "hints": tool_scan.HINTS,
-            "skip": sorted(tool_scan.SKIP_DIRS), "depth": tool_scan.DEPTH}
-
-
-@router.get("/workspace/find-tools.bat")
-def find_tools_script():
-    """The checker the engineer runs on their own PC when the app runs on a server."""
+@router.get("/workspace/scan-tools.ps1")
+def scan_tools_script():
+    """The PowerShell scan "Check this PC" runs (the K-Stack agent runs the copy installed beside it)."""
     from fastapi.responses import Response
     from app.services import tool_scan
 
-    return Response(tool_scan.script(), media_type="application/octet-stream",
-                    headers={"Content-Disposition": 'attachment; filename="Find-ECU-Tools.bat"'})
+    return Response(tool_scan.ps_script(), media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="Scan-ECU-Tools.ps1"'})
 
 
 @router.post("/workspace/browse", response_model=BrowseResult)

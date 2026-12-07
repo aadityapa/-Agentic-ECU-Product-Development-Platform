@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { AgentRun } from "../../api/kstackAgent";
 import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
 import { ConfigCheck } from "./ConfigCheck";
 import { KStackAgentPanel } from "./KStackAgentPanel";
 import { canSaveToFolder, saveProjectToPc, zipUrl } from "../../api/saveToPc";
 
 // What was created for the project, with the buttons that hand it over to
-// K-Stack and the IDE. Shown at the end of the wizard and on the Dashboard.
+// K-Stack and the IDE. Shown at the end of the wizard and on the Dashboard. In the wizard the
+// summary (project folder, K-Stack project, pin mapping, workspace, AI data) is the result of
+// generating the code from K-Stack: it is shown once that has run.
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -15,11 +18,15 @@ const when = (iso: string | undefined) => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 };
 
-export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
+export function CreatedSummary({ workspace, compact = false, onWorkspace, summaryOnGenerate = false, onReady }: {
   workspace: ProjectWorkspace;
   compact?: boolean;
   /** Called with the updated project after a sync or a code generation. */
   onWorkspace?: (w: ProjectWorkspace) => void;
+  /** The wizard: the summary is shown when the code was generated from K-Stack (or had been before). */
+  summaryOnGenerate?: boolean;
+  /** Called when the summary is shown after a code generation. */
+  onReady?: () => void;
 }) {
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState("");
@@ -27,6 +34,22 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
   const [local, setLocal] = useState<ProjectWorkspace | null>(null);
   const ws = onWorkspace ? workspace : (local ?? workspace);
   const update = (w: ProjectWorkspace) => (onWorkspace ? onWorkspace(w) : setLocal(w));
+  // the summary as the result of "generate the code from K-Stack"
+  const [generated, setGenerated] = useState(false);
+  const showSummary = !summaryOnGenerate || generated || !!ws.lastGenerate?.ok;
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const ready = () => {
+    setGenerated(true);
+    onReady?.();
+    setTimeout(() => summaryRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 0);
+  };
+  /** K-Stack on this PC (the agent) generated the code: the project's record is read again for the summary. */
+  const agentRan = async (run: AgentRun | null) => {
+    if (!run?.generated) return;
+    const w = await workspaceClient.get(ws.projectId).catch(() => null);
+    if (w) update(w);
+    ready();
+  };
 
   const open = async (target: "kstack" | "ide" | "folder") => {
     setBusy(target);
@@ -76,6 +99,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
       update(w);
       const g = w.lastGenerate;
       setStatus({ ok: !!g?.ok, text: g?.message ?? "Done." });
+      if (g?.ok) ready();
     } catch (e) {
       setStatus({ ok: false, text: errText(e) });
     } finally {
@@ -85,6 +109,14 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
 
   return (
     <div className={`made ${compact ? "made--compact" : ""}`}>
+      {!showSummary && (
+        <p className="wiz__hint made__wait" role="note">
+          Generate the code from K-Stack{ws.hosted ? " (K-Stack on this PC, below)" : ""}: the summary of the project (project folder, K-Stack project,
+          pin mapping, workspace project and AI data) is shown here when it is done.
+        </p>
+      )}
+      {showSummary && (
+      <div className="made__summary" ref={summaryRef} aria-label="Project summary" role="region">
       <ul className="made__list">
         {ws.items.map((it) => (
           <li key={it.key} className={`made__item ${it.ok ? "" : "is-bad"}`}>
@@ -128,6 +160,8 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
           )}
         </dd>
       </dl>
+      </div>
+      )}
       {ws.hosted && (
         <div className="wiz__note" role="group" aria-label="Save the project on this PC">
           <strong>Save the project on this PC</strong>
@@ -164,7 +198,7 @@ export function CreatedSummary({ workspace, compact = false, onWorkspace }: {
       )}
       {status && <p className={status.ok ? "made__ok" : "wiz__error"} role="status">{status.text}</p>}
       {!compact && <ConfigCheck projectId={ws.projectId} />}
-      <KStackAgentPanel workspace={ws} onWorkspace={update} />
+      <KStackAgentPanel workspace={ws} onWorkspace={update} onRun={(r) => void agentRan(r)} />
       {(ws.lastGenerate?.steps ?? []).length > 0 && (
         <ol className="made__steps" aria-label="What was done in K-Stack">
           {(ws.lastGenerate?.steps ?? []).map((s, i) => (

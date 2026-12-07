@@ -292,6 +292,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [customName, setCustomName] = useState(init("customName", ""));
   const [customFn, setCustomFn] = useState(init("customFn", ""));
   const [outcome, setOutcome] = useState<WizardOutcome | null>(null);
+  // the "is ready" summary follows generating the code from K-Stack
+  const [codeReady, setCodeReady] = useState(false);
   // the project exists already (kept while setting up, or created): creating again updates it
   const [createdId, setCreatedId] = useState<string | null>(resume?.projectId ?? init<string | null>("createdId", null));
   useEffect(() => {
@@ -1124,7 +1126,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         if (out.projectId) setCreatedId(out.projectId);
         setMade(true);
         clearDraft();
-        setOutcome(out); setSaving(false);
+        setOutcome(out); setCodeReady(false); setSaving(false);
       }
     } catch (e) {
       // the project itself may exist already: the next try updates it instead of making a second one
@@ -2191,14 +2193,14 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               </div>
             ) : outcome && stepId !== "ide" ? (
               <>
-                <h2 className="wiz__q">{name.trim()} is ready</h2>
+                <h2 className="wiz__q">{name.trim()} {outcome.workspace && !codeReady && !outcome.workspace.lastGenerate?.ok ? "was created" : "is ready"}</h2>
                 {outcome.warning && <p className="wiz__error" role="alert">{outcome.warning}</p>}
                 {outcome.workspace ? (
                   <>
                     <p className="wiz__help">{outcome.workspace.hosted
                       ? "The project, its K-Stack project and its workspace were prepared. Save them on this PC below."
                       : "The project, its K-Stack project and its workspace were created. Open K-Stack to carry on with the configuration."}</p>
-                    <CreatedSummary workspace={outcome.workspace} />
+                    <CreatedSummary workspace={outcome.workspace} summaryOnGenerate onReady={() => setCodeReady(true)} />
                   </>
                 ) : (
                   <p className="wiz__help">The project was created. Set up its folder and K-Stack project from the Dashboard.</p>

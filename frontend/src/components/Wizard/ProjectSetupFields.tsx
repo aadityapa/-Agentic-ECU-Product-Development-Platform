@@ -10,8 +10,7 @@ import { KStackAgent, devicesFor, type AgentDevice } from "../../api/kstackAgent
 import { KStackDevicePicker, pickPart, type DevicePick } from "./KStackDevicePicker";
 import { PICKED, canSaveToFolder, pickProjectFolder } from "../../api/saveToPc";
 import {
-  canScanFolder, checkThisComputer, checkerUrl, compilersFound, keepScan, mergeScans, parseScan, platformVersions, scanAllowedFolder, scanFor,
-  scanSummary, withScan,
+  PcScanError, checkThisComputer, compilersFound, keepScan, platformVersions, scanFor, scanSummary, scanWithAgent, withScan,
   type ToolScan,
 } from "../../api/pcTools";
 import { ALL_COMPILERS, COMPILERS, COMPILER_VERSIONS, WORKSPACE_VERSIONS, versionInPath } from "./toolVersions";
@@ -101,10 +100,13 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
   // what "Check this PC" found is part of the options: more K-Stack installations, IDEs marked installed
   const [checked, setChecked] = useState<ToolScan | null>(null);
   const scan = checked ?? scanFor(given);
+  // the KStack Local Agent on this PC: scans the PC (hosted site) and reads K-Stack's target devices
+  const agent = useRef<KStackAgent | null>(null);
   const options = given ? withScan(given, scan) : given;
   const [checking, setChecking] = useState(false);
   const [checkNote, setCheckNote] = useState("");
-  const [checkSteps, setCheckSteps] = useState(false);
+  // the K-Stack agent could not scan: not running, or too old for the scan
+  const [agentProblem, setAgentProblem] = useState<"" | "no-agent" | "old-agent">("");
   const found = (s: ToolScan, base: WorkspaceOptions) => {
     setChecked(s);
     const o = withScan(base, s);
@@ -116,52 +118,28 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
     if (v && !choice.workspaceVersion) patch.workspaceVersion = v;
     if (Object.keys(patch).length) onChoice({ ...choice, ...patch });
   };
+  /** One click: the PC app scans itself; on the hosted site the KStack Local Agent on this PC scans it. */
   const checkPc = async () => {
-    setCheckNote("");
-    if (given?.hosted) { setCheckSteps(true); return; }
-    setChecking(true);
-    try {
-      const o = await checkThisComputer();
-      found((o.scanned as ToolScan | null) ?? { tools: [] }, o);
-    } catch (e) {
-      setCheckNote(e instanceof Error ? e.message : String(e));
-    } finally {
-      setChecking(false);
-    }
-  };
-  const readList = async (file: File | undefined) => {
-    if (!file || !given) return;
-    setCheckNote("");
-    try {
-      const s = parseScan(await file.text());
-      keepScan(s);
-      found(s, given);
-      setCheckSteps(false);
-    } catch (e) {
-      setCheckNote(e instanceof Error ? e.message : String(e));
-    }
-  };
-  /** Hosted site: the browser asks for permission to read one folder, and that folder is searched. */
-  const scanFolder = async () => {
     if (!given) return;
-    setCheckNote(""); setChecking(true);
+    setCheckNote(""); setAgentProblem(""); setChecking(true);
     try {
-      const s = await scanAllowedFolder((folders, n) => setCheckNote(`${folders} folders searched, ${n} found…`));
-      setCheckNote("");
-      if (s) {
-        const all = mergeScans(scan, s);
-        keepScan(all);
-        found(all, given);
-        if (!s.tools.length) setCheckNote("Nothing was found in that folder. Allow another folder, or use the checker for the whole PC.");
+      if (given.hosted) {
+        const s = await scanWithAgent((agent.current ??= new KStackAgent()), (code) => setCheckNote(`Confirm the code ${code} in the K-Stack dialog on your PC.`));
+        setCheckNote("");
+        keepScan(s);
+        found(s, given);
+      } else {
+        const o = await checkThisComputer();
+        found((o.scanned as ToolScan | null) ?? { tools: [] }, o);
       }
     } catch (e) {
-      setCheckNote(e instanceof Error ? e.message : String(e));
+      if (e instanceof PcScanError && e.reason !== "failed") { setCheckNote(""); setAgentProblem(e.reason); }
+      else setCheckNote(e instanceof Error ? e.message : String(e));
     } finally {
       setChecking(false);
     }
   };
   // the target devices K-Stack on this PC has data for, read through its Local Agent
-  const agent = useRef<KStackAgent | null>(null);
   const [kdev, setKdev] = useState<AgentDevice[] | null>(null);
   const [kpick, setKpick] = useState<DevicePick>({ vendor: "", family: "", part: "", pkg: "" });
   const [kbusy, setKbusy] = useState("");
@@ -356,41 +334,26 @@ export function ProjectSetupFields({ name, choice, onChoice, options: given, ven
 
       {showTools && (
       <div className="pset__check" role="group" aria-label="Check this PC">
-        <button type="button" className="btn btn--sm" disabled={checking} onClick={() => void checkPc()}>
-          {checking ? (given?.hosted ? "Searching…" : "Checking every drive…") : "Check this PC"}
+        <button type="button" className="btn btn--sm" disabled={checking || !given} aria-busy={checking} onClick={() => void checkPc()}>
+          {checking ? <><span className="pset__spin" aria-hidden="true" />Scanning this PC…</> : "Check this PC"}
         </button>
-        <span className="wiz__hint">
-          {checking && !given?.hosted ? "Looking for K-Stack, IDEs and compilers. This can take a few minutes."
+        <span className="wiz__hint" role={checking ? "status" : undefined}>
+          {checking ? (checkNote || "Looking for K-Stack, the IDEs and the compilers on this PC (installed programs, install folders, PATH).")
             : scan ? scanSummary(scan)
-            : "Searches every drive of this PC for K-Stack, the IDEs, their versions and the compilers, and fills the lists below."}
+            : "Finds K-Stack, the IDEs, their versions and the compilers installed on this PC, and fills the lists below."}
         </span>
-        {checkSteps && (
-          <div className="pset__steps pset__steps--allow">
-            <p>The site runs on a server, so it needs your permission to look at this PC. There are two ways:</p>
-            {canScanFolder() && (
-              <p>
-                <button type="button" className="btn btn--sm" disabled={checking} onClick={() => void scanFolder()}>Allow a folder and search it</button>{" "}
-                The browser asks for your permission for one folder, for example <code>C:\Infineon</code>, <code>C:\NXP</code>, <code>C:\Renesas</code> or a
-                tools drive. It can be repeated for more folders. A browser cannot open <code>C:\Program Files</code> or a whole system drive: for those, use the checker.
-              </p>
-            )}
-            <p><strong>The whole PC, with the checker:</strong></p>
-          </div>
+        {agentProblem === "no-agent" && (
+          <p className="wiz__error" role="alert">
+            The KStack Local Agent is not running on this PC: <button type="button" className="wiz__linkbtn" onClick={() => (agent.current ??= new KStackAgent()).launch()}>start it</button>{" "}
+            (tray icon; install it once with <code>tools\setup-kstack-agent.bat</code>), then click Check this PC again.
+          </p>
         )}
-        {checkSteps && (
-          <ol className="pset__steps">
-            <li><a href={checkerUrl} download="Find-ECU-Tools.bat">Download the checker</a> (Find-ECU-Tools.bat).</li>
-            <li>Run it on this PC (double-click; Windows may ask you to confirm). It only reads the names of installed programs and
-              writes the list to <code>ecu-tools.json</code> next to itself. Nothing is sent anywhere.</li>
-            <li>
-              <label>Choose that <code>ecu-tools.json</code>:{" "}
-                <input type="file" accept=".json,application/json" aria-label="The list the checker wrote"
-                  onChange={(e) => { void readList(e.target.files?.[0]); e.target.value = ""; }} />
-              </label>
-            </li>
-          </ol>
+        {agentProblem === "old-agent" && (
+          <p className="wiz__error" role="alert">
+            The K-Stack agent on this PC cannot check the PC yet: update it with <code>tools\setup-kstack-agent.bat</code> (it needs the <code>tools-scan</code> feature), then click Check this PC again.
+          </p>
         )}
-        {checkNote && <p className={checking ? "wiz__hint" : "wiz__error"} role={checking ? "status" : "alert"}>{checkNote}</p>}
+        {checkNote && !checking && <p className="wiz__error" role="alert">{checkNote}</p>}
       </div>
       )}
       {showTools && (

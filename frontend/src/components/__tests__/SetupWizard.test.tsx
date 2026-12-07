@@ -123,9 +123,12 @@ describe("SetupWizard", () => {
   });
 
   it("walks name, domain, ECU, requirements, functions, board, I/O, networks, pins and creates the project", async () => {
-    const onFinish = vi.fn().mockResolvedValue({ projectId: "p1", workspace, warning: null });
+    const made = { ...workspace, generateConfigured: true };
+    const onFinish = vi.fn().mockResolvedValue({ projectId: "p1", workspace: made, warning: null });
     const onDone = vi.fn();
     const open = vi.spyOn(workspaceClient, "open").mockResolvedValue({ ok: true, message: "K-Stack is starting with this project.", command: [] });
+    const generateCode = vi.spyOn(workspaceClient, "generateCode").mockResolvedValue({ ...made, genFiles: 12, lastGenerate: {
+      ok: true, configured: true, command: [], returncode: 0, generated: 12, message: "K-Stack generated 12 files.", at: "2026-12-07T10:00:00" } as never });
     vi.spyOn(workspaceClient, "get").mockResolvedValue(workspace);
     render(<SetupWizard onFinish={onFinish} onCancel={vi.fn()} onDone={onDone} />);
 
@@ -283,10 +286,17 @@ describe("SetupWizard", () => {
       ["Body_CAN.dbc", "CAN0"], ["Comfort_CAN.kdbc", "CAN1"], ["Wiper.ldf", "LIN0"], ["BCM_Diag.cdd", "CAN0"], ["Brake_Diag.kdd", "CAN1"], ["System.arxml", ""],
     ]);
 
-    // what was created, and the hand-over to K-Stack
+    // created; the summary of what was made is the result of generating the code from K-Stack
+    expect(await screen.findByText("Truck BCM was created")).toBeInTheDocument();
+    expect(screen.queryByText("K-Stack project")).toBeNull();
+    expect(screen.getByRole("note")).toHaveTextContent(/Generate the code from K-Stack: the summary of the project/);
+    await userEvent.click(screen.getByRole("button", { name: "Generate code" }));
+    expect(generateCode).toHaveBeenCalledWith("p1");
     expect(await screen.findByText("Truck BCM is ready")).toBeInTheDocument();
-    expect(screen.getByText("K-Stack project")).toBeInTheDocument();
-    expect(screen.getByText("Pin mapping (Port module)")).toBeInTheDocument();
+    const summary = screen.getByRole("region", { name: "Project summary" });
+    expect(within(summary).getByText("K-Stack project")).toBeInTheDocument();
+    expect(within(summary).getByText("Pin mapping (Port module)")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Open in K-Stack" }));
     expect(open).toHaveBeenCalledWith("p1", "kstack");
     expect(await screen.findByText("K-Stack is starting with this project.")).toBeInTheDocument();
@@ -306,7 +316,8 @@ describe("SetupWizard", () => {
     expect(again.dbc.map((d: { file: File }) => d.file.name)).toContain("Chassis_CAN.dbc");
     expect(again.keepFiles).toEqual(["Body_CAN.dbc", "Chassis_CAN.dbc", "Wiper.ldf", "BCM_Diag.cdd", "Brake_Diag.kdd", "System.arxml"]);
     // step 13: the IDE Workspace & Build screen; the wizard never leaves for the Dashboard by itself
-    expect(await screen.findByText("Truck BCM is ready")).toBeInTheDocument();
+    // (an updated project is "created" again until its code is generated again)
+    expect(await screen.findByText("Truck BCM was created")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").filter((li) => li.closest(".wiz__steps"))).toHaveLength(13);
     expect(screen.queryByRole("button", { name: "Go to the project" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Continue to IDE Workspace & Build" }));
@@ -315,7 +326,7 @@ describe("SetupWizard", () => {
     expect(onDone).not.toHaveBeenCalled();
     // Back shows what was created again, and step 13 is one click away
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByText("Truck BCM is ready")).toBeInTheDocument();
+    expect(await screen.findByText("Truck BCM was created")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^13\s*IDE Workspace & Build$/ }));   // the step in the header
     await userEvent.click(await screen.findByRole("button", { name: "Go to Dashboard" }));
     expect(onDone).toHaveBeenCalledWith("dashboard");
