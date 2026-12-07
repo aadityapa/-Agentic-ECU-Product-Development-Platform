@@ -62,9 +62,11 @@ function renderWith(availability: Record<string, boolean>) {
 }
 
 const phaseTab = (name: RegExp) => within(screen.getByTestId("phasebar")).getByRole("tab", { name });
-const areaTabs = () => within(screen.getByTestId("tabstrip")).getAllByRole("tab").map((t) => t.textContent);
+const cards = () => within(screen.getByTestId("phase-overview")).getAllByRole("button");
+const cardNames = () => cards().map((c) => c.querySelector(".ph-card__name")?.textContent);
+const openCard = async (name: string) => userEvent.click(cards().find((c) => c.querySelector(".ph-card__name")?.textContent === name)!);
 
-describe("TabHost by phase (two rows of tabs)", () => {
+describe("TabHost by phase (phase tabs, overview cards)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(projectClient, "snapshot").mockResolvedValue(snapshot);
@@ -82,30 +84,34 @@ describe("TabHost by phase (two rows of tabs)", () => {
     expect(tabs[5]).toHaveAttribute("aria-selected", "true");     // opens on Status summary, as before
   });
 
-  it("shows the chosen phase's areas as tabs, Overview first", async () => {
+  it("has no area tab row: a phase tab opens the phase's overview cards in order", async () => {
     renderWith({ dashboard: true, settings: true });
+    expect(screen.queryByRole("tab", { name: "Overview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Status summary" })).not.toBeInTheDocument();
     await userEvent.click(phaseTab(/System Engineering/));
-    expect(areaTabs()).toEqual(["Overview", "Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
+    expect(cardNames()).toEqual(["Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
       "System-level configuration", "System architecture"]);
-    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await userEvent.click(phaseTab(/Software Design/));
-    expect(areaTabs()).toEqual(["Overview", "K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
-    expect(screen.getByRole("tab", { name: "Release software" })).toHaveClass("areatab--new");
+    expect(cardNames()).toEqual(["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     await userEvent.click(phaseTab(/Validation & Verification/));
-    expect(areaTabs()).toEqual(["Overview", "Test environment", "Test specification", "Flash", "Automation",
-      "Report analysis", "Delivery report"]);
+    expect(cardNames()).toEqual(["Test environment", "Test specification", "Flash", "Automation", "Report analysis", "Delivery report"]);
   });
 
-  it("opens on the status summary (the Dashboard), as before", async () => {
+  it("inside an area, a line leads back to the phase's overview", async () => {
     renderWith({ dashboard: true, requirements: true, settings: true });
-    expect(screen.getByRole("tab", { name: "Status summary" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByText("X")).toBeInTheDocument();
+    const where = screen.getByRole("navigation", { name: "Where you are" });
+    expect(where).toHaveTextContent("Project Status Report overview");
+    expect(where).toHaveTextContent("Status summary");
+    expect(await screen.findByText("X")).toBeInTheDocument();     // the Dashboard
+    await userEvent.click(within(where).getByRole("button", { name: /Project Status Report overview/ }));
+    expect(screen.getByTestId("phase-overview")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Where you are" })).not.toBeInTheDocument();
   });
 
   it("renders the setup form for Project setup", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/Project Configuration/));
-    await userEvent.click(screen.getByRole("tab", { name: "Project setup" }));
+    await openCard("Project setup");
     const panel = screen.getByTestId("tabpanel");
     expect(within(panel).getByText("Project setup")).toBeInTheDocument();
   });
@@ -113,39 +119,35 @@ describe("TabHost by phase (two rows of tabs)", () => {
   it("keeps an area locked while the workflow has not reached it", async () => {
     renderWith({ dashboard: true, settings: true, architecture: false });
     await userEvent.click(phaseTab(/System Engineering/));
-    await userEvent.click(screen.getByRole("tab", { name: "System architecture" }));
+    await openCard("System architecture");
     expect(screen.getByTestId("area-locked")).toHaveTextContent("opens when the project's workflow reaches it");
   });
 
   it("shows a new area as not available yet, without data", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/Hardware Design/));
-    await userEvent.click(screen.getByRole("tab", { name: "PCB layout" }));
+    await openCard("PCB layout");
     const area = screen.getByTestId("area-new");
     expect(area).toHaveTextContent("PCB layout");
     expect(area).toHaveTextContent("Not available yet");
   });
 
-  it("shows a phase overview with one card per area, tagged Existing or New", async () => {
+  it("tags each overview card Existing or New, with its status dot", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/Software Design/));
-    const ov = screen.getByTestId("phase-overview");
-    const cards = within(ov).getAllByRole("button");
-    expect(cards.map((c) => c.querySelector(".ph-card__name")?.textContent)).toEqual(
-      ["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
-    expect(cards[0]).toHaveTextContent("Existing");
-    expect(cards[3]).toHaveTextContent("New");
-    expect(cards[4]).toHaveTextContent("Existing");
-    await userEvent.click(cards[3]);
+    const c = cards();
+    expect(c[0]).toHaveTextContent("Existing");
+    expect(c[3]).toHaveTextContent("New");
+    expect(c[4]).toHaveTextContent("Existing");
+    expect(c[3].querySelector(".ph-dot--new")).not.toBeNull();
+    await userEvent.click(c[3]);
     expect(screen.getByTestId("area-new")).toHaveTextContent("Release software");
-    expect(screen.getByRole("tab", { name: "Release software" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("marks the hardware board as global", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/System Engineering/));
-    const board = within(screen.getByTestId("phase-overview")).getAllByRole("button")[0];
-    expect(board).toHaveTextContent("Hardware board & HSIS");
-    expect(board).toHaveTextContent("Global");
+    expect(cards()[0]).toHaveTextContent("Hardware board & HSIS");
+    expect(cards()[0]).toHaveTextContent("Global");
   });
 });

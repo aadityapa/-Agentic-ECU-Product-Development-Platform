@@ -11,11 +11,31 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
   error: "Error",
 };
 
-export function TitleBar({ project, onOpenTab }: { project: Project | null; onOpenTab?: (tab: string) => void }) {
+interface Props {
+  project: Project | null;
+  onOpenTab?: (tab: string) => void;
+  /** closes the project: back to Start here and My projects */
+  onBack?: () => void;
+  /** the studio is working on something (was in the old notification bar) */
+  busy?: boolean;
+  /** the last request that failed, until dismissed (was in the old notification bar) */
+  error?: string | null;
+  onDismissError?: () => void;
+}
+
+// The one bar above a project: back to My projects, the project's name, status and ECU, what is going on,
+// Sync from K-Stack, and the signed-in user. The File / Project menus, the Ready / Validation bar and the
+// workflow stage bar are gone (engineer, 2026-12-07): the phase tabs below carry the navigation and progress.
+export function TitleBar({ project, onOpenTab, onBack, busy, error, onDismissError }: Props) {
   // only when this project was pushed to K-Stack on this PC: there is something to read back
   const pushed = !!project && !!kstackProjectOf(project.id);
   return (
     <header className="titlebar">
+      {onBack && (
+        <button type="button" className="btn btn--sm titlebar__back" onClick={onBack} title="Close the project and go back to Start here">
+          ‹ My projects
+        </button>
+      )}
       <div className="titlebar__brand">
         <span className="titlebar__logo" aria-hidden>▚</span>
         <span className="titlebar__title">KARNEX AI Studio</span>
@@ -50,6 +70,17 @@ export function TitleBar({ project, onOpenTab }: { project: Project | null; onOp
           </span>
         </div>
       </div>
+      {(busy || error) && (
+        <div className="titlebar__state">
+          {busy && <span className="chip chip--busy">Working…</span>}
+          {error && (
+            <span className="chip chip--error" role="alert">
+              {error}
+              <button type="button" className="chip__close" onClick={onDismissError} aria-label="Dismiss">×</button>
+            </span>
+          )}
+        </div>
+      )}
       {project && pushed && (
         <button type="button" className="btn btn--sm titlebar__sync" title="Read the project back from K-Stack, show your edits there and refresh the error list"
           onClick={() => { onOpenTab?.("sync"); requestSync(project.id); }}>

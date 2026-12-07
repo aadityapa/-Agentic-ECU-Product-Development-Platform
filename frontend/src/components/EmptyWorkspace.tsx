@@ -10,6 +10,8 @@ interface Props {
   onCreateRequirementsManually: () => void;
   /** opens one of the projects listed on the Start screen */
   onOpenProject?: (id: string) => void;
+  /** back from a project: open on Start here (My projects), not on the introduction */
+  startHere?: boolean;
 }
 
 // Shown before a project is open. Two screens: the home page (what the studio is
@@ -30,8 +32,9 @@ export function EmptyWorkspace({
   onImportRequirements,
   onCreateRequirementsManually,
   onOpenProject,
+  startHere,
 }: Props) {
-  const [screen, setScreen] = useState<"home" | "signin" | "start">("home");
+  const [screen, setScreen] = useState<"home" | "signin" | "start">(startHere ? "start" : "home");
   // sign-in: null until the server has answered; a server without sign-in answers enabled=false
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   useEffect(() => {

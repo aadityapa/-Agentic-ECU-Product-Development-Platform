@@ -2,9 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { watchSession } from "./api/authClient";
 import { ProjectProvider, useProject } from "./state/projectStore";
 import { TitleBar } from "./components/TitleBar";
-import { WorkflowProgress } from "./components/WorkflowProgress";
-import { NotificationBar } from "./components/NotificationBar";
-import { MenuBar } from "./components/MenuBar/MenuBar";
 import { TabHost } from "./components/Tabs/TabHost";
 import { EmptyWorkspace } from "./components/EmptyWorkspace";
 import { NewProjectForm } from "./components/NewProjectForm";
@@ -16,9 +13,10 @@ import { setWizardOpen } from "./components/Wizard/wizardDraft";
 type Dialog = "create" | "open" | "manual" | null;
 
 function Workspace() {
-  const { project, restoring, openProject, importFiles, createManual, closeProject, setActiveTab } =
+  const { project, restoring, openProject, importFiles, createManual, closeProject, setActiveTab, busy, error, clearError } =
     useProject();
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [backHome, setBackHome] = useState(false);       // left a project with "My projects": Start here, not the introduction
   // the set-up wizard is gone (its steps are areas of the project): an old "reopen the wizard" mark is dropped
   useEffect(() => { setWizardOpen(false); }, []);
   const importRef = useRef<HTMLInputElement>(null);
@@ -43,13 +41,8 @@ function Workspace() {
       {/* the home page stands alone; the bars appear once a project is open */}
       {project && (
         <>
-          <TitleBar project={project} onOpenTab={setActiveTab} />
-          <MenuBar
-            onNewProject={() => setDialog("create")}
-            onOpenProject={() => setDialog("open")}
-          />
-          <NotificationBar />
-          <WorkflowProgress project={project} />
+          <TitleBar project={project} onOpenTab={setActiveTab} onBack={() => { setBackHome(true); void closeProject(); }}
+            busy={busy} error={error} onDismissError={clearError} />
         </>
       )}
 
@@ -63,6 +56,7 @@ function Workspace() {
             onImportRequirements={() => importRef.current?.click()}
             onCreateRequirementsManually={() => setDialog("manual")}
             onOpenProject={doOpen}
+            startHere={backHome}
           />
         )}
       </main>

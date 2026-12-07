@@ -39,17 +39,30 @@ beforeEach(() => {
 afterEach(() => { try { sessionStorage.clear(); } catch { /* none */ } });
 
 describe("phase tabs only inside a project", () => {
-  it("the home page and My projects show no phase or area tabs; opening a project shows both rows", async () => {
+  it("the home page shows no phase tabs and no old bars; a project shows the phase tabs only, with a way back", async () => {
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
     expect(await screen.findByRole("heading", { name: "My projects" })).toBeInTheDocument();
     expect(screen.queryByTestId("phasebar")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("tabstrip")).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Project Configuration/ })).not.toBeInTheDocument();
+    // the old bars are gone everywhere: File / Project menus, Ready / Validation, the workflow stage bar
+    expect(screen.queryByTestId("menubar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("notif-bar")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Workflow progress")).not.toBeInTheDocument();
 
     await userEvent.click(await screen.findByRole("button", { name: /Asha BCM/ }));
     expect(await screen.findByTestId("phasebar")).toBeInTheDocument();
-    expect(screen.getByTestId("tabstrip")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Project Configuration/ })).toBeInTheDocument();
+    // inside the project: the phase tabs only, no area tab row, and none of the old bars
+    expect(screen.queryByRole("tab", { name: "Overview" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("menubar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("notif-bar")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Validation: /)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Workflow progress")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "File" })).not.toBeInTheDocument();
+    // what the File menu did that still matters: back to My projects closes the project
+    await userEvent.click(screen.getByRole("button", { name: /My projects/ }));
+    expect(await screen.findByRole("heading", { name: "My projects" })).toBeInTheDocument();
+    expect(screen.queryByTestId("phasebar")).not.toBeInTheDocument();
   });
 });

@@ -27,7 +27,8 @@ import { FlashPage } from "../Flash/FlashPage";
 import { TestSpecView } from "../Wizard/TestSpecView";
 import "./phases.css";
 
-// The project view: a row of six phase tabs, a row of the chosen phase's area tabs ("Overview" first), and the
+// The project view: a row of six phase tabs (a phase opens its overview: one card per area), a small "‹ Phase
+// overview › Area" line inside an area (the area tab row was removed, engineer 2026-12-07), and the
 // active area (or a phase's overview) on the right. Existing areas show the studio's
 // screens as they were; new areas show what they will be, and that they are not built yet.
 
@@ -259,23 +260,18 @@ export function TabHost() {
           );
         })}
       </nav>
-      <nav className="areatabs" role="tablist" aria-label={`${place.phase.label} areas`} data-testid="tabstrip">
-        <button type="button" role="tab" aria-selected={place.kind === "phase"}
-          className={`areatab ${place.kind === "phase" ? "is-on" : ""}`} onClick={() => setActiveTab(`phase:${curPhase}`)}>
-          Overview
-        </button>
-        {areasOf(curPhase).map((a) => {
-          const st = statusOf(a);
-          return (
-            <button key={a.id} type="button" role="tab" aria-selected={curArea === a.id}
-              className={`areatab ${curArea === a.id ? "is-on" : ""} ${a.kind === "new" ? "areatab--new" : ""}`}
-              onClick={() => setActiveTab(a.id)}>
-              <span className={`ph-dot ph-dot--${st}`} title={STATUS_TEXT[st]} />
-              {a.label}
-            </button>
-          );
-        })}
-      </nav>
+      {place.kind === "area" && (
+        <nav className="ph-crumb" aria-label="Where you are">
+          <button type="button" className="ph-crumb__back" onClick={() => setActiveTab(`phase:${curPhase}`)}>
+            ‹ {place.phase.label} overview
+          </button>
+          <span className="ph-crumb__sep" aria-hidden>›</span>
+          <span className="ph-crumb__here" aria-current="page">
+            <span className={`ph-dot ph-dot--${statusOf(place.area)}`} title={STATUS_TEXT[statusOf(place.area)]} />
+            {place.area.label}
+          </span>
+        </nav>
+      )}
 
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
         {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} />}

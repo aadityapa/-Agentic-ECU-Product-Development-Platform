@@ -103,7 +103,7 @@ describe("set-up steps inside their areas", () => {
     expect(await screen.findByText(/This needs/)).toHaveTextContent("This needs Domain to be filled in first.");
     await userEvent.click(screen.getByRole("button", { name: "Go to Domain" }));
     expect(await screen.findByText("Which vehicle domain is this ECU in?")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Project setup" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("navigation", { name: "Where you are" })).toHaveTextContent("Project setup");
   });
 
   it("picking the domain fills the step: its dot turns done, and Continue opens the ECU step", async () => {

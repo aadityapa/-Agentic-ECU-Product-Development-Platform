@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { vi } from "vitest";
 import { TitleBar } from "../TitleBar";
 import type { Project } from "../../types/project";
 
@@ -45,5 +47,18 @@ describe("TitleBar", () => {
     expect(screen.getByTestId("project-ecu-type")).toHaveTextContent(
       "Not identified",
     );
+  });
+
+  it("goes back to My projects, and shows what the old notification bar showed: working and errors", async () => {
+    const back = vi.fn();
+    const dismiss = vi.fn();
+    render(<TitleBar project={project} onBack={back} busy error="Saving failed" onDismissError={dismiss} />);
+    expect(screen.getByText("Working…")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Saving failed");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(dismiss).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /My projects/ }));
+    expect(back).toHaveBeenCalled();
+    expect(screen.queryByText(/Validation/)).not.toBeInTheDocument();
   });
 });
