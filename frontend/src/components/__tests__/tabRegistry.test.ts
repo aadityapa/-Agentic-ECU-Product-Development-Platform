@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { TAB_DEFS, visibleTabs } from "../Tabs/tabRegistry";
 
 describe("tabRegistry", () => {
-  it("defines the 8 trimmed-flow tabs and the IDE Workspace & Build tab", () => {
-    expect(TAB_DEFS).toHaveLength(9);
+  it("defines the 8 trimmed-flow tabs, the IDE Workspace & Build tab and the Agent tab", () => {
+    expect(TAB_DEFS).toHaveLength(10);
     expect(TAB_DEFS.map((t) => t.id)).toEqual([
       "dashboard",
       "requirements",
@@ -13,13 +13,14 @@ describe("tabRegistry", () => {
       "ide",
       "simulation",
       "reports",
+      "agent",
       "settings",
     ]);
   });
 
-  it("with no availability, shows only dashboard + settings", () => {
+  it("with no availability, shows only dashboard, agent and settings", () => {
     const tabs = visibleTabs(undefined).map((t) => t.id);
-    expect(tabs).toEqual(["dashboard", "settings"]);
+    expect(tabs).toEqual(["dashboard", "agent", "settings"]);
   });
 
   it("hides tabs whose availability flag is false", () => {

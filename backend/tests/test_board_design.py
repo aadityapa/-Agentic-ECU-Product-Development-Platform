@@ -52,7 +52,7 @@ def test_proposed_board_takes_the_mcu_pins_of_its_base_board(tmp_path, monkeypat
     plan = kstack_port.plan_port(board["id"], None, req)
     used = Counter(r.kind for r in plan if r.used)
     assert used["di"] == 6 and used["pwmOut"] == 4 and used["lsOut"] == 1 and used["lin"] == 2 and used["hsOut"] >= 5
-    assert {r.muxSignal for r in plan if r.used and r.kind == "pwmOut"} == {"T2CCU0_1", "T2CCU0_2", "T2CCU0_3", "T2CCU0_4"}
+    assert {r.muxSignal for r in plan if r.used and r.kind == "pwmOut"} == {"EGTM_TOM1_13_TOUT146", "EGTM_TOM1_14_TOUT147", "EGTM_TOM1_15_TOUT148", "EGTM_TOM1_10_TOUT149"}
     assert any(r.muxSignal.startswith("AN") for r in plan if r.used and r.kind == "ai")
     # the same MCU offers the same peripherals
     assert [p["id"] for p in peripherals_for(board["id"])] == [p["id"] for p in peripherals_for("high")]

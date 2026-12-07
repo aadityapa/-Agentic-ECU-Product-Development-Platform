@@ -38,7 +38,7 @@ async function keepSetup(draft: WizardDraft, projectId: string | null, name: str
 type Dialog = "create" | "open" | "manual" | null;
 
 function Workspace() {
-  const { project, restoring, createConfigured, openProject, importFiles, createManual, closeProject } =
+  const { project, restoring, createConfigured, openProject, importFiles, createManual, closeProject, setActiveTab } =
     useProject();
   // a refresh keeps the page: the set-up wizard opens again where it was
   const [dialog, setDialogState] = useState<Dialog>(() => (wizardOpen() ? "create" : null));
@@ -84,7 +84,7 @@ function Workspace() {
       {/* the home page stands alone; the bars appear once a project is open */}
       {project && (
         <>
-          <TitleBar project={project} />
+          <TitleBar project={project} onOpenTab={setActiveTab} />
           <MenuBar
             onNewProject={() => setDialog("create")}
             onOpenProject={() => setDialog("open")}

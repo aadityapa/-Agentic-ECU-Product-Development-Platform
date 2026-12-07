@@ -8,6 +8,7 @@ import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import { BuildPage } from "../Tabs/BuildPage";
 import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
+import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 
 // Signature layout: a grouped engineering-pipeline navigation rail on the left
@@ -28,7 +29,7 @@ export function TabHost() {
 
   const CONTENT_IDS = [
     "dashboard", "settings", "requirements", "clarifications", "architecture",
-    "build", "ide", "simulation", "reports",
+    "build", "ide", "simulation", "reports", "agent",
   ];
 
   return (
@@ -68,6 +69,7 @@ export function TabHost() {
         {active && project && active.id === "ide" && <IdeWorkspacePage key={project.id} project={project} onOpenTab={setActiveTab} />}
         {active && project && active.id === "simulation" && <SimulationPanel project={project} />}
         {active && project && active.id === "reports" && <ReportsPanel project={project} />}
+        {active && project && active.id === "agent" && <AgentPanel key={project.id} project={project} />}
         {active && !CONTENT_IDS.includes(active.id) && (
           <div className="placeholder">
             <h2 className="placeholder__title">{active.label}</h2>

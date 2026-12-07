@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api import (
+    agent,
     ai,
     analysis,
     arch_gen,
@@ -30,6 +31,7 @@ from app.api import (
     ide,
     inputs,
     kstack,
+    kstack_sync,
     projects,
     questionnaire,
     requirements,
@@ -79,6 +81,7 @@ app.include_router(architecture.router)
 app.include_router(controller.router)
 app.include_router(artifacts.router)
 app.include_router(kstack.router)
+app.include_router(kstack_sync.router)
 app.include_router(codegen.router)
 app.include_router(toolchain.router)
 app.include_router(simulation.router)
@@ -93,6 +96,7 @@ app.include_router(delivery.router)
 app.include_router(export.router)
 app.include_router(suggestions.router)
 app.include_router(chat.router)
+app.include_router(agent.router)
 app.include_router(ide.router)
 
 

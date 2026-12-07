@@ -31,6 +31,7 @@ export type TabId =
   | "ide"
   | "simulation"
   | "reports"
+  | "agent"
   | "settings";
 
 export type DevelopmentStandard =

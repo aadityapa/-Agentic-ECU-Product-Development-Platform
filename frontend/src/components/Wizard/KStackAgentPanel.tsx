@@ -3,8 +3,10 @@ import { KStackVerifyReport } from "./KStackVerifyReport";
 import { createPortal } from "react-dom";
 import { KStackDevicePicker, OTHER_PACKAGE, pickPart, type DevicePick } from "./KStackDevicePicker";
 import {
-  type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, type KStackPlace, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor,
+  type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, type KStackPlace, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor, kstackProjectOf,
 } from "../../api/kstackAgent";
+import { SYNC_REQUEST, syncClient, syncFromKStack, takeSyncRequest, undecided, type Choice, type SyncResult, type SyncSettings, type SyncState, type Synced } from "../../api/kstackSync";
+import { KStackSyncPanel, PrePushDialog } from "./KStackSyncPanel";
 import { workspaceClient, type ProjectWorkspace } from "../../api/workspaceClient";
 import { canSaveToFolder, forgetProjectFolder, makeProjectFolder, projectFileFromServer, projectFolderOnPc, writeProjectFile } from "../../api/saveToPc";
 
@@ -115,18 +117,117 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace }: {
       },
     };
   };
-  const build = async (device?: DeviceChoice) => {
-    setError("");
-    let place: KStackPlace | undefined;
+  // ---- Sync from K-Stack: the engineer's edits in the K-Stack workspace since the last push ----
+  const [syncState, setSyncState] = useState<SyncState | null>(null);
+  const [synced, setSynced] = useState<Synced | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncNote, setSyncNote] = useState("");
+  const [syncError, setSyncError] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [prePush, setPrePush] = useState<{ result: SyncResult; device?: DeviceChoice; place?: KStackPlace } | null>(null);
+  const kstackId = run?.project?.id ?? kstackProjectOf(ws.projectId);
+  const doSync = async (): Promise<Synced | null> => {
+    if (!kstackId) return null;
+    setSyncBusy(true); setSyncError(""); setSyncNote("");
     try {
-      const p = await placeFor();
-      if (p === null) return;                                         // the folder window was closed: nothing started
-      place = p;
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); return; }
+      const out = await syncFromKStack(k, ws.projectId, kstackId, (note) => setSyncNote(note));
+      setSynced(out); setSyncState(out.result.state);
+      return out;
+    } catch (e) { setSyncError(e instanceof Error ? e.message : String(e)); return null; }
+    finally { setSyncBusy(false); }
+  };
+  const adopt = async (choices: Record<string, Choice>): Promise<boolean> => {
+    if (!synced || !kstackId) return false;
+    setSyncBusy(true); setSyncError("");
+    try {
+      const out = await syncClient.adopt(ws.projectId, synced.values, synced.findings, choices);
+      setSyncState(out.state);
+      // the decided edits are the baseline now: what is left shows again
+      const again = await syncClient.compare(ws.projectId, kstackId, synced.values, synced.findings);
+      setSynced({ ...synced, result: again }); setSyncState(again.state);
+      setReviewing(false);
+      return true;
+    } catch (e) { setSyncError(e instanceof Error ? e.message : String(e)); return false; }
+    finally { setSyncBusy(false); }
+  };
+  const changeSettings = async (x: Partial<SyncSettings>) => {
+    if (syncState) setSyncState({ ...syncState, settings: { ...syncState.settings, ...x } });
+    try { setSyncState(await syncClient.settings(ws.projectId, x)); } catch (e) { setSyncError(e instanceof Error ? e.message : String(e)); }
+  };
+  const syncReady = !!hello && hello.paired && hello.licensed && !!kstackId;
+  const [openedSync, setOpenedSync] = useState(false);
+  useEffect(() => {
+    if (!syncReady || openedSync) return;
+    setOpenedSync(true);
+    void (async () => {
+      try {
+        const st = await syncClient.state(ws.projectId);
+        setSyncState(st);
+        if (st.settings.onOpen && st.baseline && !asked) await doSync();   // a header request syncs on its own
+      } catch { /* AI Studio's server without sync: the panel offers the button only */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncReady]);
+
+  // "Sync from K-Stack" in the project header: connect first when needed, then sync, and show the panel
+  const panelRef = useRef<HTMLElement>(null);
+  const [asked, setAsked] = useState(false);
+  const handling = useRef(false);                                   // one sync per request, also across quick re-renders
+  useEffect(() => {
+    const take = () => { if (takeSyncRequest(ws.projectId)) { handling.current = false; setAsked(true); } };
+    take();
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === ws.projectId) take(); };
+    window.addEventListener(SYNC_REQUEST, on);
+    return () => window.removeEventListener(SYNC_REQUEST, on);
+  }, [ws.projectId]);
+  useEffect(() => {
+    if (!asked || handling.current) return;
+    panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    if (state === "idle") { void look(); return; }
+    if (state === "missing") { setAsked(false); return; }            // the panel says why K-Stack did not answer
+    if (!syncReady || syncBusy || state === "running") return;
+    handling.current = true;
+    setAsked(false);
+    void doSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, state, syncReady]);
+
+  /** Where K-Stack keeps the project; undefined: its own folder, null: the folder window was closed. First, while the click still counts. */
+  const prepare = async (): Promise<KStackPlace | null | undefined | false> => {
+    setError("");
+    try { return await placeFor(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
+  };
+  const runBuild = async (device: DeviceChoice | undefined, place: KStackPlace | undefined, keep?: Record<string, string>) => {
     setStarted(Date.now()); setElapsed(0);
     setState("running"); setRun(null);
-    try { setRun(await buildInKStack(k, ws, setRun, true, device, place)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { setRun(await buildInKStack(k, ws, setRun, true, device, place, { keep: keep ?? syncState?.keep ?? {} })); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setState("done");
+    setSynced(null);
+    try { setSyncState(await syncClient.state(ws.projectId)); } catch { /* keep what is shown */ }
+  };
+  const build = async (device?: DeviceChoice) => {
+    const place = await prepare();
+    if (place === null || place === false) return;                   // the folder window was closed, or the folder is wrong: nothing started
+    // sync before the push: K-Stack edits the studio has not seen are not sent over without asking
+    if (kstackId && syncState?.settings.beforePush && syncState.baseline) {
+      const sy = await doSync();
+      if (!sy) return;                                                // the sync failed: its error is shown, nothing pushed
+      const left = sy.result.adopted ? [] : undecided(sy.result);
+      if (left.length) { setPrePush({ result: sy.result, device, place }); return; }
+      return runBuild(device, place, sy.result.state.keep);
+    }
+    return runBuild(device, place);
+  };
+  const keepThenPush = async () => {
+    if (!prePush) return;
+    const { result, device, place } = prePush;
+    const conflicts = result.changes.filter((c) => c.conflict);
+    const choices: Record<string, Choice> = Object.fromEntries(result.changes.map((c) => [c.key, c.conflict ? "later" : "kstack"]));
+    setPrePush(null);
+    if (!(await adopt(choices))) return;
+    if (conflicts.length) { setReviewing(true); return; }               // the push waits for the conflicts
+    const st = await syncClient.state(ws.projectId).catch(() => null);
+    await runBuild(device, place, st?.keep);
   };
   const picked = devices?.find((d) => d.part === part) ?? null;
   const matches = devices ? devicesFor(devices, wanted) : [];
@@ -162,7 +263,7 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace }: {
   const ready = !!hello && hello.paired && hello.licensed;
   const errors = (run?.validation?.findings ?? []).filter((f) => f.severity.toLowerCase().startsWith("err"));
   return (
-    <section className="ksa" aria-label="K-Stack on this PC">
+    <section className="ksa" aria-label="K-Stack on this PC" ref={panelRef}>
       <h4>K-Stack on this PC</h4>
       <p className="wiz__hint">
         Uses the K-Stack installed on the PC you are sitting at, with its licence, through the KStack Local Agent. The project is created and
@@ -338,6 +439,16 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace }: {
       )}
       {state === "done" && run?.project && <p className="wiz__hint">The project is a normal K-Stack project: open {run.project.file} in the K-Stack app to check every setting. What K-Stack refused or still reports is listed above.</p>}
       {error && <p className="wiz__error" role="alert">{error}</p>}
+      {syncReady && state !== "running" && (
+        <KStackSyncPanel state={syncState} synced={synced} busy={syncBusy} note={syncNote} error={syncError} reviewing={reviewing}
+          onReview={setReviewing} onSync={() => void doSync()} onAdopt={(c) => void adopt(c)} onSettings={(x) => void changeSettings(x)} />
+      )}
+      {prePush && (
+        <PrePushDialog result={prePush.result} onCancel={() => setPrePush(null)}
+          onReview={() => { setPrePush(null); setReviewing(true); }}
+          onStudio={() => { const p = prePush; setPrePush(null); void runBuild(p.device, p.place); }}
+          onKeep={() => void keepThenPush()} />
+      )}
     </section>
   );
 }

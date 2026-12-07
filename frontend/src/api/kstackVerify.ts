@@ -45,6 +45,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 
 export async function verifyAgainstRequirements(
   k: KStackAgent, id: string, projectId: string, sent: SentValue[], say?: (note: string, fraction: number) => void,
+  keep: Record<string, string> = {},
 ): Promise<Verification> {
   const findings: Finding[] = [];
   let checked = 0;
@@ -86,6 +87,11 @@ export async function verifyAgainstRequirements(
     checked += 1;
     if (actual === undefined) { findings.push({ severity: "warning", module, item, parameter: name, expected, actual: "(no such parameter)", note: note || "K-Stack has no parameter of this name here: check it by hand." }); return; }
     if (equal(actual)) return;
+    if (`${path}#${name}` in keep) {                       // the engineer adopted K-Stack's value (Sync from K-Stack)
+      findings.push({ severity: "warning", module, item, parameter: name, expected, actual,
+        note: "Left as K-Stack has it: you adopted this value from your K-Stack edits. Choose Studio in Sync from K-Stack to have the requirement's value set again." });
+      return;
+    }
     try {
       const out = await k.put<{ ok?: boolean; message?: string }>(`/api/projects/${id}/parameter`, { path, name, value: expected });
       if (out && out.ok === false) throw new Error(out.message ?? "refused");
