@@ -171,6 +171,74 @@ def read(name: str, data: bytes) -> Application | None:
                        purpose=purpose[:600], states=states, transitions=transitions)
 
 
+_HEADING = re.compile(r"^\d+(\.\d+)*\s+[A-Z]")
+
+
+def requirement_rows(name: str, data: bytes, limit: int = 600) -> tuple[list[dict], str]:
+    """The numbered requirements a feature specification states, in the document's order, and the document's text:
+    ([{id, text, asil, type, verification, where}], text). A requirement table (Req ID | Requirement | ... | ASIL)
+    first; else paragraphs that start with or carry a requirement ID. Nothing is invented: only the document's rows."""
+    if Path(name).suffix.lower() != ".docx":
+        return [], ""
+    try:
+        blocks = list(_blocks(data))
+    except Exception:  # noqa: BLE001
+        return [], ""
+    rows_out: list[dict] = []
+    seen: set[str] = set()
+    h1 = h2 = ""
+    text_parts: list[str] = []
+    paras: list[tuple[str, str]] = []
+    for kind, style, body in blocks:
+        if kind == "p":
+            text_parts.append(body)
+            if style.lower().startswith("heading") or (len(body) < 90 and _HEADING.match(body) and not body.endswith(".")):
+                if re.match(r"^\d+\.\d+", body) or style.lower() in ("heading 2", "heading 3"):
+                    h2 = body
+                else:
+                    h1, h2 = body, ""
+            else:
+                paras.append((body, h2 or h1))
+            continue
+        rows = body
+        text_parts.extend(" | ".join(r) for r in rows)
+        head = [c.lower().strip() for c in rows[0]]
+        first = head[0] if head else ""
+        if not (re.search(r"req(uirement)?\.?\s*id|^id$", first) and any("requirement" in c or "description" in c for c in head[1:])):
+            continue
+        ti = next((i for i, c in enumerate(head) if i and "requirement" in c and "id" not in c.split()), None)
+        if ti is None:
+            ti = next((i for i, c in enumerate(head) if i and ("requirement" in c or "description" in c)), 1)
+        col = lambda *keys: next((i for i, c in enumerate(head) if i and i != ti and any(k in c for k in keys)), None)  # noqa: E731
+        ai, yi, vi = col("asil"), col("type", "category", "class"), col("verification", "method")
+        get = lambda r, i: (r[i] if i is not None and i < len(r) else "").strip()  # noqa: E731
+        for r in rows[1:]:
+            rid, txt = get(r, 0), get(r, ti)
+            if not rid or not txt or rid in seen or len(rid) > 40:
+                continue
+            seen.add(rid)
+            asil = get(r, ai).upper().replace("ASIL-", "ASIL ")
+            rows_out.append({"id": rid, "text": txt[:1500], "asil": asil if asil in _ASIL else "", "type": get(r, yi)[:40],
+                             "verification": get(r, vi)[:60], "where": h2 or h1})
+            if len(rows_out) >= limit:
+                break
+    if not rows_out:                 # requirements written in the text: "PWR-REQ-001: The VCU shall ..."
+        for body, where in paras:
+            m = _REQ_ID.search(body)
+            if not m or m.group(0) in seen or m.start() > 12:
+                continue
+            txt = body[m.end():].lstrip(" :.-–—\t")
+            if len(txt) < 8:
+                continue
+            seen.add(m.group(0))
+            a = re.search(r"ASIL\s*([A-D])\b", txt)
+            rows_out.append({"id": m.group(0), "text": txt[:1500], "asil": f"ASIL {a.group(1)}" if a else "", "type": "",
+                             "verification": "", "where": where})
+            if len(rows_out) >= limit:
+                break
+    return rows_out, "\n".join(text_parts)
+
+
 def read_all(files: list[tuple[str, bytes]]) -> list[Application]:
     out, revised = [], {}
     for name, data in files:

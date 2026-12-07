@@ -117,6 +117,9 @@ def gather(project_dir: Path) -> dict:
         "hwdesign": {k: str(_dict(v).get("status") or "draft") for k, v in _dict(hwd.get("stages")).items()},
         # System Engineering baselines: how many, the latest's state, whether the draft changed since
         "baseline": _baseline(d),
+        # System specification analysis per stage (swdesign, vv): requirements, reviewed, done, open questions
+        "specAnalysis": {k: v for k, v in _dict(_dict(_read(d / "spec_analysis.json")).get("summary")).items()
+                         if k in ("swdesign", "vv") and isinstance(v, dict)},
     }
 
 
@@ -209,4 +212,9 @@ def syseng_gates(project_dir: Path) -> list[dict]:
         done, total, text = m[key]
         pct = 0 if total <= 0 else round(min(1.0, done / total) * 100)
         rows.append({"area": key, "label": label, "percent": pct, "ok": pct >= 100, "text": text})
+    # questions Software Design and V&V raised on the requirements (System specification analysis) answered
+    from app.services.spec_analysis import open_questions
+    q = open_questions(d)
+    rows.append({"area": "questions", "label": "Questions from Software Design and V&V", "percent": 0 if q else 100,
+                 "ok": not q, "text": f"{_plural(q, 'question')} open" if q else "No open question"})
     return rows

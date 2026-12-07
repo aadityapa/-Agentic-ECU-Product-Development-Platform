@@ -30,6 +30,7 @@ import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
 import { TestSpecView } from "../Wizard/TestSpecView";
 import { HwDesignArea } from "../HwDesign/HwDesignArea";
+import { SpecAnalysisArea, SpecQuestionsPanel } from "../SpecAnalysis/SpecAnalysisArea";
 import { BaselinePanel } from "./BaselinePanel";
 import { MilestonesSection } from "./MilestonesSection";
 import { StageBaselineBar } from "./StageBaselineBar";
@@ -94,6 +95,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
         <AnalysisPanel project={project} />
         {av?.clarifications ? <Clarifications project={project} />
           : <p className="ph-note">Clarifications open once the requirement analysis is done.</p>}
+        <SpecQuestionsPanel key={project.id} projectId={project.id} />
       </>
     );
     case "sync": return (
@@ -117,6 +119,8 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "sysarch": return <ArchitecturePage project={project} />;
     case "baseline": return <BaselinePanel key={project.id} projectId={project.id} />;
     case "milestones": return <MilestonesOverview key={project.id} projectId={project.id} onOpen={open} />;
+    case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
+    case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /></>);
     case "ide": return <IdeWorkspacePage key={project.id} project={project} onOpenTab={open} />;
     case "build": return <BuildPage project={project} />;

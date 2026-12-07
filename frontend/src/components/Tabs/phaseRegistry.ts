@@ -51,6 +51,7 @@ export const AREAS: AreaDef[] = [
   { id: "sysarch", label: "System architecture", desc: "The layered architecture of the ECU, its software components and ARXML.", phase: "syseng", kind: "existing", icon: "sitemap", tab: "architecture" },
   { id: "baseline", label: "Baseline", desc: "Freeze System Engineering as an approved baseline (SYS-BL vX.Y) in a milestone; the later phases work on it.", phase: "syseng", kind: "existing", icon: "check" },
   // Software Design
+  { id: "swspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the software requirement, SWC and ports each one is allocated to.", phase: "swdesign", kind: "existing", icon: "doc" },
   { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
   { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
   { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
@@ -65,6 +66,7 @@ export const AREAS: AreaDef[] = [
   { id: "bom", label: "BOM", desc: "Bill of materials with parts, values and suppliers.", phase: "hwdesign", kind: "existing", icon: "box" },
   // Validation & Verification
   { id: "testenv", label: "Test environment", desc: "The test bench in VEH-SIM or CANoe: simulated ECUs, panels, channels and HIL wiring.", phase: "vv", kind: "existing", icon: "wave", tab: "testenv" },
+  { id: "vvspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the test cases that verify each one.", phase: "vv", kind: "existing", icon: "doc" },
   { id: "testspec", label: "Test specification", desc: "One test specification per feature: functional, network and hardware tests.", phase: "vv", kind: "existing", icon: "check" },
   { id: "flash", label: "Flash", desc: "Flash the build under test onto the bench or HIL ECU before a run, with K-Flash.", phase: "vv", kind: "existing", icon: "bolt", tab: "flash" },
   { id: "automation", label: "Automation", desc: "The test scripts: Python (pytest) and CAPL for CANoe.", phase: "vv", kind: "existing", icon: "code" },

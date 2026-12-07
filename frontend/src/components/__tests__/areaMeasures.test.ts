@@ -106,8 +106,17 @@ describe("the measures", () => {
   it("areas with nothing honest to count have no measure", () => {
     for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sysconfig", "sysarch", "baseline", "kstack", "ide", "build",
-      "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "testspec", "delivery"]);
+    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "ide", "build",
+      "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "delivery"]);
+  });
+
+  it("System specification analysis: requirements reviewed and linked, held below 100 % by an open question", () => {
+    expect(pctOf("vvspec", setUp())).toBe(0);
+    expect(pctOf("vvspec", { data: { specAnalysis: { vv: { total: 4, done: 2 } } } })).toBe(50);
+    expect(pctOf("vvspec", { data: { specAnalysis: { vv: { total: 4, done: 4 } } } })).toBe(100);
+    expect(pctOf("vvspec", { data: { specAnalysis: { vv: { total: 4, done: 4, questions: 1 } } } })).toBe(75);
+    expect(measureArea(area("swspec"), { data: { specAnalysis: { swdesign: { total: 2, done: 1, questions: 1 } } } })?.text)
+      .toBe("1 of 2 requirements reviewed and allocated to software · 1 question open");
   });
 
   it("Baseline: none 0, draft changed 50, in review 90, approved and unchanged 100", () => {
@@ -129,8 +138,8 @@ describe("phases", () => {
     const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
     // System Engineering: specs 100, analysis 100, sysconfig 100, sysarch 0, baseline 0 -> 60
     expect(phaseMeasure(phase("syseng"), inp)).toBe(60);
-    // Software Design: K-Stack 100, IDE 0, build 0 -> 33
-    expect(phaseMeasure(phase("swdesign"), inp)).toBe(33);
+    // Software Design: System specification analysis 0, K-Stack 100, IDE 0, build 0 -> 25
+    expect(phaseMeasure(phase("swdesign"), inp)).toBe(25);
   });
 
   it("a set-up project with requirements, architecture and build not started is not shown as finished", () => {

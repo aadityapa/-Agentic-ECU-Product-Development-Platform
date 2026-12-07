@@ -59,7 +59,7 @@ def _approved(svc, ms, reason="r"):
 
 def test_gates_pass_for_a_complete_project(svc, tmp_path):
     gates = progress.syseng_gates(tmp_path / "p1")
-    assert [g["area"] for g in gates] == ["board", "specs", "analysis", "sysconfig", "sysarch"]
+    assert [g["area"] for g in gates] == ["board", "specs", "analysis", "sysconfig", "sysarch", "questions"]
     assert all(g["ok"] for g in gates), gates
 
 

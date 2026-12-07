@@ -25,6 +25,9 @@ export interface ProgressData {
   hwdesign?: Partial<Record<"arch" | "circuit" | "schematic" | "pcb" | "layout" | "bom", "draft" | "approved">>;
   /** System Engineering baselines: how many, the latest's label and state, whether the draft changed since */
   baseline?: { count?: number; latest?: string; status?: "review" | "approved"; draftChanged?: boolean };
+  /** System specification analysis per stage: requirements, reviewed (accepted or set aside), done (accepted and
+   *  linked, or set aside), linked, open questions */
+  specAnalysis?: Partial<Record<"swdesign" | "vv", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number }>>;
 }
 
 export interface MeasureInput {
@@ -42,6 +45,15 @@ function hwMeasure(inp: MeasureInput, stage: keyof NonNullable<ProgressData["hwd
   const s = inp.data?.hwdesign?.[stage];
   return s === "approved" ? { done: 2, total: 2, text: "Designed and approved" }
     : s ? { done: 1, total: 2, text: "Designed · not approved yet" } : { done: 0, total: 2, text: "Not designed yet" };
+}
+
+function specMeasure(inp: MeasureInput, stage: "swdesign" | "vv"): Measure {
+  const s = inp.data?.specAnalysis?.[stage];
+  const total = s?.total ?? 0, done = s?.done ?? 0, q = s?.questions ?? 0;
+  if (!total) return { done: 0, total: 1, text: "No requirement read yet" };
+  const what = stage === "vv" ? "with test cases" : "allocated to software";
+  return { done: q ? Math.min(done, total - 1) : done, total,
+    text: `${done} of ${plural(total, "requirement")} reviewed and ${what}${q ? ` · ${plural(q, "question")} open` : ""}` };
 }
 
 const stageDone = (inp: MeasureInput, id: string) => (inp.workflow ?? []).some((s) => s.id === id && s.state === "done");
@@ -164,6 +176,10 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
   pcb: (inp) => hwMeasure(inp, "pcb"),
   pcblayout: (inp) => hwMeasure(inp, "layout"),
   bom: (inp) => hwMeasure(inp, "bom"),
+  // System specification analysis: every requirement accepted and linked (tests / software design) or set aside,
+  // and no question open
+  swspec: (inp) => specMeasure(inp, "swdesign"),
+  vvspec: (inp) => specMeasure(inp, "vv"),
   // no measure (nothing honest to count yet): agent, sync, flashing, flash, automation, summary and every new area
 };
 
