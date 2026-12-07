@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 from app.core.config import settings
-from app.generate.ide_workspace import ECLIPSE_BASED, create_ide_project
+from app.generate.ide_workspace import ECLIPSE_BASED
 from app.generate.kstack_hw_project import (
     build_kstack_project, parse_cdd, parse_dbc, parse_ldf, peripherals_without_module, pick_node, safe_name,
 )
@@ -1017,7 +1017,9 @@ class WorkspaceService:
             notes.append("Could not tell which DBC node is this ECU - choose the node for each DBC file.")
 
         try:
-            ide = create_ide_project(Path(ws.workspace), name, ws.platformId, ws.platformLabel, sel, plan,
+            from app.services.ide_workspace_service import create_project as create_ide_workspace  # the IDE tab's own path
+
+            ide = create_ide_workspace(Path(ws.workspace), name, ws.platformId, ws.platformLabel, sel, plan,
                                      ws.platformExe)
             ws.ideProjectPath = str(ide["path"])
             detail = ws.platformLabel or "No platform chosen"

@@ -1,0 +1,123 @@
+/* IDE Workspace & Build tab — the approved mock-up's dark studio style. */
+.ideb {
+  --ib-bg: #0a0d12; --ib-panel: #131a24; --ib-deep: #0d121a; --ib-line: #23303f; --ib-line-hi: #2c4a7a;
+  --ib-text: #eaf1f8; --ib-soft: #c6d2de; --ib-dim: #93a3b4; --ib-blue: #4f8cff; --ib-link: #7fb0ff;
+  --ib-ok: #2fd47a; --ib-ok-line: #1d5a3a; --ib-warn: #ffb547; --ib-warn-line: #6b4e1f; --ib-err: #ff8a96; --ib-err-line: #5a2630;
+  --ib-swc: #c4a3ff; --ib-swc-line: #4a3a6b;
+  background: var(--ib-bg); color: var(--ib-text); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px; display: flex; flex-direction: column; gap: 14px; padding: 0 0 24px; min-height: 100%;
+}
+.ideb button { font: inherit; }
+.ideb a, .ideb .ideb__link { color: var(--ib-link); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; font-size: inherit; }
+.ideb__mono { font-family: "IBM Plex Mono", Consolas, monospace; }
+.ideb__dim { color: var(--ib-dim); }
+.ideb__ok { color: var(--ib-ok); } .ideb__warn { color: var(--ib-warn); } .ideb__err { color: var(--ib-err); }
+
+.ideb__status { display: flex; align-items: center; gap: 24px; padding: 10px 20px; border-bottom: 1px solid var(--ib-line); background: var(--ib-deep); flex-wrap: wrap; }
+.ideb__kv { display: flex; gap: 6px; align-items: baseline; }
+.ideb__k { font-size: 11px; color: var(--ib-dim); text-transform: uppercase; letter-spacing: .06em; }
+.ideb__v { font-size: 13px; }
+
+.ideb__main { display: flex; flex-direction: column; gap: 14px; padding: 0 20px; }
+.ideb__head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.ideb__title { margin: 0; font-size: 20px; font-weight: 600; }
+.ideb__sub { margin: 2px 0 0; font-size: 12px; color: var(--ib-dim); }
+.ideb__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ideb__btn { font-size: 13px; padding: 9px 14px; border-radius: 6px; border: 1px solid var(--ib-line); background: var(--ib-panel); color: var(--ib-text); cursor: pointer; }
+.ideb__btn:disabled { opacity: .5; cursor: not-allowed; }
+.ideb__btn--hi { border-color: var(--ib-line-hi); }
+.ideb__btn--go { font-weight: 600; padding: 9px 18px; border: none; background: var(--ib-blue); color: #fff; display: inline-flex; gap: 6px; align-items: center; }
+.ideb__btn--sm { font-size: 11px; padding: 5px 10px; }
+.ideb__btn--xs { font-size: 11px; padding: 3px 8px; }
+
+.ideb__bar { background: var(--ib-panel); border: 1px solid var(--ib-line); border-radius: 8px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+.ideb__fs { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ideb__legend, .ideb__lbl { font-size: 11px; color: var(--ib-dim); text-transform: uppercase; letter-spacing: .06em; padding: 0; }
+.ideb__lbl { display: flex; flex-direction: column; gap: 6px; }
+.ideb__seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.ideb__segbtn { font-size: 12px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ib-line); background: transparent; color: var(--ib-dim); cursor: pointer; }
+.ideb__segbtn[aria-pressed="true"] { border-color: var(--ib-blue); background: #182230; color: var(--ib-text); }
+.ideb__input { font-size: 13px; text-transform: none; letter-spacing: 0; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--ib-line); background: var(--ib-deep); color: var(--ib-text); }
+.ideb__input--path { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; width: 260px; max-width: 100%; }
+
+.ideb__tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 900px) { .ideb__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ideb__tile { background: var(--ib-panel); border: 1px solid var(--ib-line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.ideb__tilev { font-size: 16px; font-weight: 600; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ideb__tiles .ideb__tilen { font-size: 11px; color: var(--ib-dim); margin-top: 2px; }
+
+.ideb__banner { background: #1d1a12; border: 1px solid var(--ib-warn-line); border-radius: 8px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.ideb__banner strong { color: var(--ib-warn); }
+.ideb__bannerbtn { font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ib-warn-line); background: #2a2414; color: #ffd28a; cursor: pointer; }
+.ideb__error { background: #24141a; border: 1px solid var(--ib-err-line); border-radius: 8px; padding: 10px 14px; color: var(--ib-err); font-size: 13px; }
+.ideb__notice { background: var(--ib-panel); border: 1px solid var(--ib-line-hi); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--ib-soft); }
+.ideb__notice ul { margin: 4px 0 0; padding-left: 18px; }
+
+.ideb__card { background: var(--ib-panel); border: 1px solid var(--ib-line); border-radius: 8px; overflow: hidden; }
+.ideb__cardhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--ib-line); flex-wrap: wrap; }
+.ideb__h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.ideb__h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.ideb__cardsub { margin: 2px 0 0; font-size: 12px; color: var(--ib-dim); }
+.ideb__cardfoot { padding: 10px 12px; border-top: 1px solid var(--ib-line); font-size: 12px; color: var(--ib-dim); }
+.ideb__pad { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.ideb__scroll { overflow-x: auto; }
+.ideb__table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ideb__table th { padding: 8px 12px; font-weight: 500; color: var(--ib-dim); text-align: left; }
+.ideb__table td { padding: 8px 12px; border-top: 1px solid var(--ib-line); vertical-align: top; }
+.ideb__table--tight th, .ideb__table--tight td { padding: 5px 6px; }
+.ideb__tr--off { color: var(--ib-dim); }
+.ideb__small { font-size: 11px; color: var(--ib-dim); }
+.ideb__chk { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ib-soft); }
+.ideb__chk input { accent-color: var(--ib-blue); }
+
+.ideb__pill { font-size: 11px; border: 1px solid var(--ib-line); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+.ideb__pill--ok { color: var(--ib-ok); border-color: var(--ib-ok-line); }
+.ideb__pill--warn { color: var(--ib-warn); border-color: var(--ib-warn-line); }
+.ideb__pill--err { color: var(--ib-err); border-color: var(--ib-err-line); }
+.ideb__pill--kstack { color: var(--ib-link); border-color: var(--ib-line-hi); }
+.ideb__pill--swc { color: var(--ib-swc); border-color: var(--ib-swc-line); }
+.ideb__pill--app { color: var(--ib-soft); }
+
+.ideb__cols { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.ideb__left { flex: 1 1 340px; min-width: 0; max-width: 460px; display: flex; flex-direction: column; gap: 12px; }
+.ideb__right { flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.ideb__row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+.ideb__tree { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; background: var(--ib-deep); border: 1px solid var(--ib-line); border-radius: 6px; padding: 6px 4px; max-height: 360px; overflow: auto; line-height: 1.45; }
+.ideb__node { display: flex; justify-content: space-between; gap: 8px; align-items: center; width: 100%; padding: 1px 6px; border: none; border-radius: 4px; background: transparent; color: var(--ib-text); text-align: left; font: inherit; cursor: pointer; }
+.ideb__node:hover { background: #182230; }
+.ideb__node[aria-selected="true"] { background: #182230; outline: 1px solid var(--ib-line-hi); }
+.ideb__node--ex .ideb__nodename { text-decoration: line-through; color: var(--ib-dim); }
+.ideb__node--drop { outline: 1px dashed var(--ib-blue); }
+.ideb__tag { font-size: 10px; text-transform: uppercase; color: var(--ib-dim); white-space: nowrap; }
+.ideb__tag--kstack, .ideb__tag--pinplan { color: var(--ib-link); }
+.ideb__tag--swc, .ideb__tag--rte { color: var(--ib-swc); }
+.ideb__tag--static { color: var(--ib-ok); }
+.ideb__tag--added { color: var(--ib-ok); }
+.ideb__tag--custom { color: var(--ib-warn); }
+.ideb__drop { border: 1px dashed var(--ib-line-hi); border-radius: 6px; padding: 8px; text-align: center; font-size: 11px; color: var(--ib-dim); }
+.ideb__drop--on { background: #182230; color: var(--ib-text); }
+.ideb__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.ideb__list li { display: flex; justify-content: space-between; gap: 8px; }
+.ideb__list--mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11px; }
+.ideb__x { border: none; background: none; color: var(--ib-dim); cursor: pointer; padding: 0 4px; }
+
+.ideb__log { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; line-height: 1.6; background: var(--ib-deep); padding: 10px 12px; height: 260px; overflow-y: auto; color: var(--ib-soft); white-space: pre-wrap; word-break: break-all; }
+.ideb__log .is-cmd { color: var(--ib-dim); }
+.ideb__progress { height: 6px; background: var(--ib-deep); }
+.ideb__progress > div { height: 6px; background: var(--ib-ok); transition: width .3s; }
+.ideb__progress--run > div { background: var(--ib-blue); }
+.ideb__progress--fail > div { background: var(--ib-err); }
+.ideb__filter { font-size: 12px; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--ib-line); background: transparent; color: var(--ib-dim); cursor: pointer; }
+.ideb__filter[aria-pressed="true"] { border-color: var(--ib-line-hi); background: #182230; color: var(--ib-text); }
+.ideb__meter { height: 8px; border-radius: 4px; background: var(--ib-deep); }
+.ideb__meter > div { height: 8px; border-radius: 4px; background: var(--ib-blue); }
+.ideb__dialog { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 80; }
+.ideb__dialogbox { background: var(--ib-panel); border: 1px solid var(--ib-line); border-radius: 10px; padding: 16px; width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+
+/* Required modules (also in the wizard's inputs-and-outputs step) */
+.reqmods { display: flex; flex-direction: column; gap: 8px; }
+.reqmods__why { color: var(--ib-soft, var(--text-dim)); font-size: 11px; }
+.reqmods__sel { font-size: 12px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--ib-line, var(--border)); background: var(--ib-deep, var(--bg)); color: var(--ib-text, var(--text)); }
+.reqmods--wizard { margin-top: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); }
+.reqmods--wizard .ideb__table td, .reqmods--wizard .ideb__table th { border-color: var(--border); padding: 6px 8px; }

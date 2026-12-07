@@ -9,6 +9,7 @@ import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import { BuildPage } from "../Tabs/BuildPage";
 import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
+import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 
 // Signature layout: a grouped engineering-pipeline navigation rail on the left
 // (with icons + live stage status) and the active panel on the right.
@@ -28,7 +29,7 @@ export function TabHost() {
 
   const CONTENT_IDS = [
     "dashboard", "settings", "requirements", "clarifications", "architecture",
-    "build", "simulation", "reports", "agent",
+    "build", "ide", "simulation", "reports", "agent",
   ];
 
   return (
@@ -65,6 +66,7 @@ export function TabHost() {
         {active && project && active.id === "clarifications" && <Clarifications project={project} />}
         {active && project && active.id === "architecture" && <ArchitecturePage project={project} />}
         {active && project && active.id === "build" && <BuildPage project={project} />}
+        {active && project && active.id === "ide" && <IdeWorkspacePage key={project.id} project={project} onOpenTab={setActiveTab} />}
         {active && project && active.id === "simulation" && <SimulationPanel project={project} />}
         {active && project && active.id === "reports" && <ReportsPanel project={project} />}
         {active && project && active.id === "agent" && <AgentPanel key={project.id} project={project} />}
