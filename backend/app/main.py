@@ -39,6 +39,7 @@ from app.api import (
     suggestions,
     chat,
     testing,
+    test_env,
     test_spec,
     toolchain,
     traceability,
@@ -98,6 +99,7 @@ app.include_router(suggestions.router)
 app.include_router(chat.router)
 app.include_router(agent.router)
 app.include_router(ide.router)
+app.include_router(test_env.router)
 
 
 def _provider_selfcheck() -> None:

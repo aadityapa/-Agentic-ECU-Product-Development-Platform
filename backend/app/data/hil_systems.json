@@ -1,0 +1,73 @@
+{
+  "_todo": "TODO(KARNEX): confirm every module's channel count and ranges against the vendor's datasheet and the bench's real fit-out. dSPACE and NI entries are generic typed channels until the bench's cards are known. A copy in <data>/_tools/hil_systems.json wins.",
+  "_types": {
+    "analog_stim": "Analog output of the HIL into an ECU analog input (sensor voltage)",
+    "resistance_stim": "Resistor decade / sensor simulation into an ECU input",
+    "digital_stim": "Digital output of the HIL into an ECU digital input (switch)",
+    "frequency_stim": "Frequency / PWM output of the HIL into an ECU frequency input (wheel speed)",
+    "digital_meas": "Digital / voltage measurement of an ECU output, with a load",
+    "pwm_meas": "PWM / duty measurement of an ECU output, with a load",
+    "analog_meas": "Analog measurement of an ECU signal",
+    "power": "Programmable supply for the ECU (KL30, KL15)"
+  },
+  "systems": [
+    {
+      "id": "vt", "label": "Vector VT System",
+      "modules": [
+        {"id": "VT2004", "label": "VT2004 analog / frequency (4 ch)", "channels": 4,
+         "types": [{"type": "analog_stim", "min": 0, "max": 30, "unit": "V"},
+                   {"type": "resistance_stim", "min": 0, "max": 100000, "unit": "Ohm"},
+                   {"type": "frequency_stim", "min": 0, "max": 100000, "unit": "Hz"},
+                   {"type": "analog_meas", "min": -60, "max": 60, "unit": "V"}]},
+        {"id": "VT2516", "label": "VT2516 digital I/O (16 ch)", "channels": 16,
+         "types": [{"type": "digital_stim", "min": 0, "max": 60, "unit": "V"},
+                   {"type": "digital_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 0.1},
+                   {"type": "pwm_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 0.1}]},
+        {"id": "VT1004", "label": "VT1004 load and measurement (4 ch)", "channels": 4,
+         "types": [{"type": "digital_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 16},
+                   {"type": "pwm_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 16},
+                   {"type": "analog_meas", "min": 0, "max": 60, "unit": "V"}]},
+        {"id": "VT7001", "label": "VT7001 power supply (2 outputs)", "channels": 2,
+         "types": [{"type": "power", "min": 0, "max": 32, "unit": "V", "maxCurrent": 70}]}
+      ]
+    },
+    {
+      "id": "scalexio", "label": "dSPACE SCALEXIO",
+      "modules": [
+        {"id": "SCX_AOUT", "label": "SCALEXIO analog out (generic, 8 ch)", "channels": 8,
+         "types": [{"type": "analog_stim", "min": 0, "max": 20, "unit": "V"}, {"type": "resistance_stim", "min": 0, "max": 50000, "unit": "Ohm"}]},
+        {"id": "SCX_DIO", "label": "SCALEXIO digital I/O (generic, 16 ch)", "channels": 16,
+         "types": [{"type": "digital_stim", "min": 0, "max": 60, "unit": "V"}, {"type": "frequency_stim", "min": 0, "max": 150000, "unit": "Hz"},
+                   {"type": "digital_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 0.1}, {"type": "pwm_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 0.1}]},
+        {"id": "SCX_LOAD", "label": "SCALEXIO load card (generic, 8 ch)", "channels": 8,
+         "types": [{"type": "digital_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 10}, {"type": "pwm_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 10}]},
+        {"id": "SCX_PSU", "label": "SCALEXIO power supply (generic, 1 ch)", "channels": 1,
+         "types": [{"type": "power", "min": 0, "max": 60, "unit": "V", "maxCurrent": 50}]}
+      ]
+    },
+    {
+      "id": "ni", "label": "NI PXI / VeriStand",
+      "modules": [
+        {"id": "PXI_AO", "label": "PXI analog output (generic, 8 ch)", "channels": 8,
+         "types": [{"type": "analog_stim", "min": -10, "max": 10, "unit": "V"}]},
+        {"id": "PXI_DIO", "label": "PXI digital I/O (generic, 32 ch)", "channels": 32,
+         "types": [{"type": "digital_stim", "min": 0, "max": 24, "unit": "V"}, {"type": "frequency_stim", "min": 0, "max": 100000, "unit": "Hz"},
+                   {"type": "digital_meas", "min": 0, "max": 24, "unit": "V", "maxCurrent": 0.05}, {"type": "pwm_meas", "min": 0, "max": 24, "unit": "V", "maxCurrent": 0.05}]},
+        {"id": "PXI_AI", "label": "PXI analog input (generic, 16 ch)", "channels": 16,
+         "types": [{"type": "analog_meas", "min": -10, "max": 10, "unit": "V"}]},
+        {"id": "PXI_PSU", "label": "Programmable supply (generic, 1 ch)", "channels": 1,
+         "types": [{"type": "power", "min": 0, "max": 30, "unit": "V", "maxCurrent": 20}]}
+      ]
+    },
+    {
+      "id": "other", "label": "Other",
+      "modules": [
+        {"id": "GEN_AO", "label": "Analog out (generic, 8 ch)", "channels": 8, "types": [{"type": "analog_stim", "min": 0, "max": 30, "unit": "V"}]},
+        {"id": "GEN_DIO", "label": "Digital I/O (generic, 16 ch)", "channels": 16,
+         "types": [{"type": "digital_stim", "min": 0, "max": 60, "unit": "V"}, {"type": "frequency_stim", "min": 0, "max": 100000, "unit": "Hz"},
+                   {"type": "digital_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 1}, {"type": "pwm_meas", "min": 0, "max": 60, "unit": "V", "maxCurrent": 1}]},
+        {"id": "GEN_PSU", "label": "Power supply (generic, 1 ch)", "channels": 1, "types": [{"type": "power", "min": 0, "max": 32, "unit": "V", "maxCurrent": 30}]}
+      ]
+    }
+  ]
+}

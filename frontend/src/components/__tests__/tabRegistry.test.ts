@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { TAB_DEFS, visibleTabs } from "../Tabs/tabRegistry";
 
 describe("tabRegistry", () => {
-  it("defines the 8 trimmed-flow tabs, the IDE Workspace & Build tab and the Agent tab", () => {
-    expect(TAB_DEFS).toHaveLength(10);
+  it("defines the 8 trimmed-flow tabs, the IDE Workspace & Build, Test Environment & HIL and Agent tabs", () => {
+    expect(TAB_DEFS).toHaveLength(11);
     expect(TAB_DEFS.map((t) => t.id)).toEqual([
       "dashboard",
       "requirements",
@@ -11,6 +11,7 @@ describe("tabRegistry", () => {
       "architecture",
       "build",
       "ide",
+      "testenv",
       "simulation",
       "reports",
       "agent",
@@ -35,6 +36,12 @@ describe("tabRegistry", () => {
     expect(ids).toContain("requirements");
     expect(ids).not.toContain("architecture");
     expect(ids).not.toContain("code");
+  });
+
+  it("shows Test Environment & HIL in every project, in Verification after the IDE tab", () => {
+    const tab = TAB_DEFS.find((t) => t.id === "testenv");
+    expect(tab).toMatchObject({ label: "Test Environment & HIL", group: "verification", phase: 6 });
+    expect(visibleTabs({ dashboard: true }).map((t) => t.id)).toContain("testenv");
   });
 
   it("preserves spec ordering", () => {

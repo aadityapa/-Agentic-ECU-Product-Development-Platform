@@ -1,0 +1,74 @@
+/* Test Environment & HIL tab: the same dark studio style as ideBuild.css. */
+.tenv {
+  --te-bg: #0a0d12; --te-panel: #131a24; --te-deep: #0d121a; --te-line: #23303f; --te-line-hi: #2c4a7a;
+  --te-text: #eaf1f8; --te-soft: #c6d2de; --te-dim: #93a3b4; --te-blue: #4f8cff; --te-link: #7fb0ff;
+  --te-ok: #2fd47a; --te-ok-line: #1d5a3a; --te-warn: #ffb547; --te-warn-line: #6b4e1f; --te-err: #ff8a96; --te-err-line: #5a2630;
+  background: var(--te-bg); color: var(--te-text); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px; min-height: 100%; padding: 16px 0 24px;
+}
+.tenv button, .tenv select { font: inherit; }
+.tenv__main { display: flex; flex-direction: column; gap: 14px; padding: 0 20px; }
+.tenv__head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.tenv__title { margin: 0; font-size: 20px; font-weight: 600; }
+.tenv__sub { margin: 2px 0 0; font-size: 12px; color: var(--te-dim); }
+.tenv__actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tenv__dim { color: var(--te-dim); }
+.tenv__warn { color: var(--te-warn); font-size: 12px; margin: 0; }
+.tenv__mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; }
+.tenv__small { font-size: 12px; color: var(--te-soft); margin: 0; }
+
+.tenv__btn { font-size: 13px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--te-line); background: var(--te-panel);
+  color: var(--te-text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.tenv__btn:disabled, .tenv__btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.tenv__btn--go { font-weight: 600; border: none; background: var(--te-blue); color: #fff; }
+.tenv__btn--sm { font-size: 12px; padding: 5px 10px; }
+
+.tenv__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 900px) { .tenv__steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tenv__step { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--te-line);
+  background: var(--te-panel); font-size: 13px; color: var(--te-soft); }
+.tenv__stepno { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; background: var(--te-deep); border: 1px solid var(--te-line); }
+.tenv__step--done { border-color: var(--te-ok-line); }
+.tenv__step--done .tenv__stepno { background: var(--te-ok-line); color: var(--te-ok); border-color: var(--te-ok-line); }
+.tenv__step--locked { opacity: .45; }
+
+.tenv__error { background: #24141a; border: 1px solid var(--te-err-line); border-radius: 8px; padding: 10px 14px; color: var(--te-err); font-size: 13px; }
+.tenv__banner { background: #1d1a12; border: 1px solid var(--te-warn-line); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #ffd28a; }
+.tenv__notice { background: var(--te-panel); border: 1px solid var(--te-line-hi); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--te-soft); }
+.tenv__notice ul { margin: 0; padding-left: 18px; }
+.tenv__locked { margin: 0; font-size: 12px; color: var(--te-warn); }
+
+.tenv__card { background: var(--te-panel); border: 1px solid var(--te-line); border-radius: 8px; overflow: hidden; }
+.tenv__card--locked { opacity: .55; }
+.tenv__cardhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px;
+  border-bottom: 1px solid var(--te-line); flex-wrap: wrap; }
+.tenv__cardhead--sub { border-top: 1px solid var(--te-line); }
+.tenv__h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.tenv__h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.tenv__pad { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.tenv__lbl { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--te-dim); text-transform: uppercase; letter-spacing: .06em; max-width: 320px; }
+.tenv__lbl--row { flex-direction: row; align-items: center; max-width: none; }
+.tenv__input { font-size: 13px; text-transform: none; letter-spacing: 0; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--te-line);
+  background: var(--te-deep); color: var(--te-text); }
+.tenv__input--sm { font-size: 12px; padding: 4px 8px; }
+
+.tenv__scroll { overflow-x: auto; }
+.tenv__table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tenv__table th { padding: 8px 12px; font-weight: 500; color: var(--te-dim); text-align: left; }
+.tenv__table td { padding: 8px 12px; border-top: 1px solid var(--te-line); vertical-align: top; }
+.tenv__table--kv th { width: 140px; border-top: 1px solid var(--te-line); }
+
+.tenv__seg { display: inline-flex; gap: 4px; }
+.tenv__segbtn { font-size: 12px; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--te-line); background: transparent; color: var(--te-dim); cursor: pointer; }
+.tenv__segbtn[aria-pressed="true"] { border-color: var(--te-blue); background: #182230; color: var(--te-text); }
+.tenv__segbtn:disabled { cursor: not-allowed; }
+
+.tenv__pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--te-line); color: var(--te-soft); }
+.tenv__pill--ok { color: var(--te-ok); border-color: var(--te-ok-line); }
+.tenv__pill--warn { color: var(--te-warn); border-color: var(--te-warn-line); }
+.tenv__pill--err { color: var(--te-err); border-color: var(--te-err-line); }
+.tenv__pill--info { color: var(--te-link); border-color: var(--te-line-hi); }
+
+.tenv__plan { border-top: 1px solid var(--te-line); padding-top: 8px; }
+.tenv__files { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
