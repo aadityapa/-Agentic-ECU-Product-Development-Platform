@@ -1,0 +1,208 @@
+/* UI polish. Loaded after every other stylesheet.
+   One set of rules for the things every screen shares: type scale, buttons,
+   inputs, checkboxes, file pickers, menus, notes, tables. It also brings the
+   IDE Workspace & Build and Test Environment & HIL tabs, which had their own
+   flat dark skin, onto the studio's glass look by re-pointing their colour
+   variables. Layout and behaviour are unchanged: nothing here hides, adds or
+   moves a control. */
+
+:root {
+  /* one type scale */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  /* one disabled look for every button */
+  --disabled-fill: rgba(255, 255, 255, .06);
+  --disabled-text: rgba(226, 234, 250, .38);
+  /* menus and pop-ups: dense enough that the page behind never reads through */
+  --pop-bg: rgba(22, 31, 52, .96);
+  --accent-ring: rgba(123, 166, 255, .55);
+}
+
+body { line-height: 1.45; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+h1, h2, h3, h4 { letter-spacing: -.01em; }
+::selection { background: rgba(123, 166, 255, .35); color: #fff; }
+
+/* ---------- Stacking: the title bar's menus open above the bars below them ---------- */
+.app > .titlebar { position: relative; z-index: 30; }
+.app > .menubar { position: relative; z-index: 25; }
+.app > .notifbar, .app > .workflow { position: relative; z-index: 1; }
+
+/* ---------- Menus and pop-ups: solid, so nothing shows through ---------- */
+.menu__dropdown, .umenu__pop {
+  background: var(--pop-bg);
+  border: 1px solid var(--edge);
+  box-shadow: var(--lit), var(--float-3);
+}
+.umenu__pop { border-radius: var(--r-panel); }
+.menu__item { font-size: var(--fs-md); padding-top: 7px; padding-bottom: 7px; }
+.menu__sep, .menu__divider { background: var(--edge-soft); }
+
+/* ---------- Buttons: one shape, one disabled look ---------- */
+.btn { font-weight: 500; line-height: 1.2; }
+.btn:disabled, .btn--primary:disabled, button.action:disabled {
+  background: var(--disabled-fill) !important;
+  color: var(--disabled-text) !important;
+  border-color: var(--edge-soft) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  cursor: not-allowed;
+}
+.btn--primary:disabled { opacity: 1; }
+
+/* ---------- Inputs ---------- */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea,
+.field__input, .modal__input, .wiz__input, .asst__input {
+  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):hover:not(:disabled),
+select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--edge); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--accent-ring); background-color: rgba(3, 8, 18, .45);
+}
+input:disabled, select:disabled, textarea:disabled { opacity: .6; cursor: not-allowed; }
+textarea { line-height: 1.5; }
+select { cursor: pointer; }
+
+/* checkboxes, radios and sliders take the studio's accent instead of the browser blue */
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: #7ba6ff; }
+input[type="checkbox"], input[type="radio"] { cursor: pointer; }
+
+/* the browser's "Choose File" button looks like the studio's own buttons */
+input[type="file"] { font: inherit; font-size: var(--fs-sm); color: var(--text-dim); max-width: 100%; }
+input[type="file"]::file-selector-button {
+  font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--text);
+  margin-right: 10px; padding: 5px 12px; border-radius: 999px;
+  background: var(--glass-control); border: 1px solid var(--edge-soft); box-shadow: var(--lit); cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+input[type="file"]::file-selector-button:hover { background: var(--glass-hover); border-color: var(--edge); }
+
+/* field labels: one size and colour everywhere */
+.field__label { font-size: var(--fs-sm); color: var(--text-dim); font-weight: 500; }
+
+/* fieldsets used as sections (the wizard's AI agent box, Settings) */
+fieldset.card, fieldset.setup__section { margin: 0; min-width: 0; }
+fieldset.card > legend, fieldset.setup__section > legend {
+  padding: 0 8px; font-size: var(--fs-sm); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim);
+}
+fieldset.card:hover { transform: none; }
+
+/* the small "AI" suggestion chip sits inside a label without making it taller */
+.ai-suggest { padding: 1px 8px !important; font-size: var(--fs-xs) !important; line-height: 1.5; vertical-align: middle; margin-left: 6px; }
+
+/* ---------- Notes, warnings and errors ---------- */
+.wiz__warn, .wiz__note { border-radius: var(--r-control); line-height: 1.5; overflow-wrap: anywhere; }
+.agent__banner { border-radius: var(--r-control); border-color: rgba(255, 197, 107, .45); background: rgba(255, 197, 107, .08); }
+
+/* ---------- Tables ---------- */
+table { font-variant-numeric: tabular-nums; }
+th { font-weight: 600; }
+
+/* ---------- Wizard ---------- */
+/* the board viewer's tabs stay on one line and scroll instead of wrapping in two */
+.stage__bar { flex-wrap: nowrap; }
+.stage__tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; border-radius: 999px; border-color: var(--edge-soft); }
+.stage__tabs::-webkit-scrollbar { display: none; }
+.stage__tab { white-space: nowrap; padding: 5px 11px; border-radius: 999px; }
+.stage__tab.is-on { background: rgba(255, 255, 255, .90); color: #0d1626; box-shadow: none; font-weight: 600; }
+.stage__tab:not(.is-on):not(:disabled):hover { color: var(--text); background: var(--glass-control); }
+.stage__board { flex: 0 0 auto; max-width: 42%; min-width: 0; justify-content: flex-end; }
+.stage__board > * { min-width: 0; }
+.stage__prov { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); flex: 0 1 auto; }
+.stage__boardname { flex: 0 1 auto; }
+.stage__fit { flex: none; }
+/* the footers keep clear of the assistant button in the corner */
+.stage__info { padding-right: 76px; }
+.wiz__nav { align-items: center; }
+.wiz__main > .wiz__form:last-child .wiz__nav { padding-right: 84px; }
+.wiz__step { transition: background .15s ease, color .15s ease; }
+
+/* ---------- Assistant button: a round button in the corner; its name opens on hover ---------- */
+.asst__open {
+  right: 18px; bottom: 18px; height: 46px; min-width: 46px; padding: 0 13px !important; gap: 0 !important;
+  justify-content: center; overflow: hidden; white-space: nowrap;
+  transition: background .2s ease, color .2s ease, gap .2s ease, transform .2s ease;
+}
+.asst__open > span:not(.asst__icon) {
+  display: inline-block; max-width: 0; opacity: 0; overflow: hidden; vertical-align: middle;
+  transition: max-width .25s ease, opacity .2s ease, margin .2s ease;
+}
+.asst__open:hover, .asst__open:focus-visible { gap: 9px !important; }
+.asst__open:hover > span:not(.asst__icon), .asst__open:focus-visible > span:not(.asst__icon) { max-width: 180px; opacity: 1; }
+
+/* ---------- IDE Workspace & Build, and Test Environment & HIL: the studio's glass ---------- */
+.ideb {
+  --ib-bg: transparent; --ib-panel: var(--glass-panel); --ib-deep: var(--glass-well);
+  --ib-line: var(--edge-soft); --ib-line-hi: rgba(123, 166, 255, .45);
+  --ib-text: var(--text); --ib-soft: rgba(226, 234, 250, .82); --ib-dim: var(--text-dim);
+  --ib-blue: #7ba6ff; --ib-link: #9cbcff;
+  --ib-ok: var(--ok); --ib-warn: var(--warn); --ib-err: var(--err);
+  font-family: var(--font);
+}
+.tenv {
+  --te-bg: transparent; --te-panel: var(--glass-panel); --te-deep: var(--glass-well);
+  --te-line: var(--edge-soft); --te-line-hi: rgba(123, 166, 255, .45);
+  --te-text: var(--text); --te-soft: rgba(226, 234, 250, .82); --te-dim: var(--text-dim);
+  --te-blue: #7ba6ff; --te-link: #9cbcff;
+  --te-ok: var(--ok); --te-warn: var(--warn); --te-err: var(--err);
+  font-family: var(--font);
+}
+.ideb__status { background: rgba(255, 255, 255, .03); border-radius: var(--r-panel) var(--r-panel) 0 0; }
+.ideb__title, .tenv__title { font-size: var(--fs-xl); letter-spacing: -.01em; }
+
+/* their panels and boxes get the studio's rounded corners and lit edge */
+.ideb__bar, .ideb__card, .ideb__tile,
+.tenv__card, .tenv__step, .tenv__notice {
+  border-radius: var(--r-panel); box-shadow: var(--lit);
+}
+.tenv__error, .tenv__banner, .ideb__banner, .ideb__notice, .ideb__error { border-radius: var(--r-control); }
+/* their dialog stays solid above the page */
+.ideb__dialog { background: rgba(4, 8, 18, .45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.ideb__dialogbox { background: var(--pop-bg); border-color: var(--edge); border-radius: var(--r-window); padding: 20px; box-shadow: var(--lit), var(--float-3); }
+
+/* their buttons are the studio's pill buttons */
+.ideb__btn, .tenv__btn, .ideb__segbtn, .tenv__segbtn {
+  border-radius: 999px; background: var(--glass-control); border: 1px solid var(--edge-soft); color: var(--text);
+  box-shadow: var(--lit); font-weight: 500; transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.ideb__btn:hover:not(:disabled), .tenv__btn:hover:not(:disabled):not([aria-disabled="true"]), .ideb__segbtn:hover, .tenv__segbtn:hover {
+  background: var(--glass-hover); border-color: var(--edge);
+}
+.ideb__segbtn, .tenv__segbtn { color: var(--text-dim); background: transparent; box-shadow: none; }
+.ideb__segbtn[aria-pressed="true"], .tenv__segbtn[aria-pressed="true"] { background: rgba(255, 255, 255, .90); color: #0d1626; border-color: transparent; font-weight: 600; }
+.ideb__btn--go, .tenv__btn--go {
+  background: rgba(255, 255, 255, .92); color: #0d1626; border: 1px solid transparent; font-weight: 600;
+  box-shadow: 0 8px 22px rgba(0, 4, 14, .32);
+}
+.ideb__btn--go:hover:not(:disabled), .tenv__btn--go:hover:not(:disabled):not([aria-disabled="true"]) { background: #fff; }
+.ideb__btn:disabled, .tenv__btn:disabled, .tenv__btn[aria-disabled="true"] {
+  opacity: 1; background: var(--disabled-fill); color: var(--disabled-text); border-color: var(--edge-soft); box-shadow: none;
+}
+.ideb__input, .ideb select, .tenv select, .tenv input:not([type="checkbox"]):not([type="radio"]) {
+  border-radius: var(--r-control);
+}
+
+/* ---------- Administrator's AI page and the agent ---------- */
+.aadm button:not(.btn), .agent button.agent__link { font: inherit; }
+.agent__chat { border-radius: var(--r-panel); }
+.agent__msg--user { border-radius: 16px 16px 6px 16px; }
+.agent__prop, .agent__steps { border-radius: var(--r-control); }
+.agent__badge { border-radius: 999px; padding: 2px 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .asst__open > span:not(.asst__icon) { transition: none; }
+}
+
+/* ---------- Dashboard: the board viewer fits its column ---------- */
+.hw__grid { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); }
+@media (max-width: 1000px) { .hw__grid { grid-template-columns: minmax(0, 1fr); } }
+.hw__stage { min-width: 0; }
+
+/* ---------- Project created: the summary sits on the page, not in a box with no padding ---------- */
+.made { background: none; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+.made__list { border-color: var(--edge-soft); border-radius: var(--r-panel); }
+.made__item { background: var(--glass-panel); }
