@@ -1,6 +1,7 @@
 import type { Project, ProjectStatus } from "../types/project";
 import { kstackProjectOf } from "../api/kstackAgent";
 import { requestSync } from "../api/kstackSync";
+import { SignedInUser } from "./UserMenu";
 
 const STATUS_LABEL: Record<ProjectStatus, string> = {
   draft: "Draft",
@@ -58,6 +59,7 @@ export function TitleBar({ project, onOpenTab }: { project: Project | null; onOp
           Sync from K-Stack
         </button>
       )}
+      <div className="titlebar__user"><SignedInUser /></div>
     </header>
   );
 }

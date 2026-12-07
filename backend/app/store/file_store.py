@@ -60,6 +60,9 @@ class FileStore:
         for path in self.data_dir.glob("*/project.json"):
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
+                stages = [w for w in data.get("workflow") or [] if isinstance(w, dict)]
+                done = sum(1 for w in stages if w.get("state") == "done")
+                current = next((w.get("label", "") for w in stages if w.get("state") != "done"), "")
                 summaries.append(
                     ProjectSummary(
                         id=data["id"],
@@ -67,6 +70,9 @@ class FileStore:
                         status=data["status"],
                         ecuType=data.get("ecuType"),
                         updatedAt=data["updatedAt"],
+                        stage=current,
+                        stagesDone=done,
+                        stagesTotal=len(stages),
                     )
                 )
             except (json.JSONDecodeError, KeyError):

@@ -32,10 +32,16 @@ class ProjectService:
     def list_projects(self) -> list[ProjectSummary]:
         items = self.store.list_summaries()
         user = auth_service.current_user.get()
-        if user is None or user.get("role") == "admin":      # no sign-in, or the administrator: all
+        if user is None:                                      # no sign-in: everything, as before
             return items
-        mine = auth_service.owners()
-        return [p for p in items if mine.get(p.id) == user["username"]]
+        owners = auth_service.owners()
+        if user.get("role") == "admin":                       # the administrator: everyone's, with whose it is
+            names = {u["username"]: u.get("name") or u["username"] for u in auth_service.users()}
+            for p in items:
+                p.owner = owners.get(p.id)
+                p.ownerName = names.get(p.owner) if p.owner else None
+            return items
+        return [p for p in items if owners.get(p.id) == user["username"]]
 
     def get(self, project_id: str) -> Project:
         return self.store.load(project_id)
