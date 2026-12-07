@@ -8,11 +8,11 @@
 .agent__sub { margin: 2px 0 0; font-size: 12px; color: var(--text-dim); max-width: 640px; }
 .agent__headctl { display: flex; gap: 8px; align-items: center; }
 .agent__model select { font-family: var(--mono); font-size: 12px; padding: 5px 8px; }
-.agent__banner { margin: 0; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 6px; background: rgba(245,158,11,.1); font-size: 12px; }
+.agent__banner { margin: 0; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 6px; background: rgba(245, 158, 11, 0.09); font-size: 12px; }
 .agent__chat { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 260px; }
 .agent__empty { margin: 0; color: var(--text-dim); font-size: 13px; }
 .agent__msg { max-width: 92%; }
-.agent__msg--user { align-self: flex-end; max-width: 80%; background: rgba(79,140,255,.12); border: 1px solid rgba(79,140,255,.4); border-radius: 8px; padding: 9px 12px; }
+.agent__msg--user { align-self: flex-end; max-width: 80%; background: rgba(39, 60, 143, 0.066); border: 1px solid rgba(39, 60, 143, 0.48); border-radius: 8px; padding: 9px 12px; }
 .agent__who { font-size: 11px; color: var(--text-dim); margin-bottom: 3px; }
 .agent__text { white-space: pre-wrap; font-size: 13px; line-height: 1.5; }
 .agent__steps { list-style: none; margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
@@ -20,7 +20,7 @@
 .agent__steps .is-ok span:first-child { color: var(--ok); }
 .agent__steps .is-err span:first-child, .agent__steperr { color: var(--err); }
 .agent__steps .is-run span, .agent__steps .is-wait span { color: var(--warn); }
-.agent__prop { border: 1px solid rgba(79,140,255,.45); background: var(--bg); border-radius: 8px; overflow: hidden; }
+.agent__prop { border: 1px solid rgba(39, 60, 143, 0.535); background: var(--bg); border-radius: 8px; overflow: hidden; }
 .agent__prophead { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; font-size: 13px; }
 .agent__badge { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; color: var(--text-dim); }
 .agent__badge--awaiting_approval { color: var(--warn); border-color: var(--warn); }
@@ -31,7 +31,7 @@
 .agent__table th { text-align: left; font-weight: 500; color: var(--text-dim); padding: 7px 10px; }
 .agent__table td { padding: 7px 10px; border-top: 1px solid var(--border); vertical-align: top; }
 .agent__table pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 11px; }
-.agent__before pre { color: #ff8a96; }
+.agent__before pre { color: #b80013; }
 .agent__after pre { color: var(--ok); }
 .agent__propmem { margin: 0; padding: 8px 12px 0 28px; font-size: 12px; }
 .agent__note { padding: 8px 12px 0; margin: 0; }
@@ -39,7 +39,7 @@
   font-family: var(--mono); font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .agent__actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .agent__prop .agent__actions { padding: 10px 12px 12px; }
-.agent__reject { color: var(--err); border-color: rgba(239,68,68,.5); background: transparent; }
+.agent__reject { color: var(--err); border-color: rgba(39, 60, 143, 0.59); background: transparent; }
 .agent__composer { display: flex; flex-direction: column; gap: 8px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
 .agent__label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .06em; }
 .agent__composer textarea, .agent__card textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; }
@@ -81,13 +81,13 @@
 /* administrator's page */
 /* A full-screen page of its own: solid, above everything (the start page's glass panels must not show through). */
 .aadm { position: fixed; inset: 0; z-index: 1000; isolation: isolate; overflow: auto; overscroll-behavior: contain;
-  background: radial-gradient(1200px 600px at 20% -10%, #14254a 0%, transparent 60%), #070c17;
+  background: radial-gradient(1200px 600px at 20% -10%, #e0e8fb 0%, transparent 60%), #f9fafc;
   padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-.aadm .agent__card { background: #0f1828; border-color: rgba(255, 255, 255, .10); min-width: 0; }
+.aadm .agent__card { background: #f5f6fa; border-color: rgba(39, 60, 143, 0.15); min-width: 0; }
 .aadm__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 @media (max-width: 1100px) { .aadm__grid { grid-template-columns: 1fr; } }
 .aadm .agent__table td.mono, .aadm .agent__table th { white-space: nowrap; }
-.aadm__head { position: sticky; top: -20px; z-index: 1; margin: -20px -24px 0; padding: 20px 24px 12px; background: #070c17; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.aadm__head { position: sticky; top: -20px; z-index: 1; margin: -20px -24px 0; padding: 20px 24px 12px; background: #f9fafc; border-bottom: 1px solid rgba(39, 60, 143, 0.128); }
 .aadm__key { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
 .aadm__keyform { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .aadm__keyform .field { flex: 1; min-width: 200px; margin: 0; }
@@ -98,7 +98,7 @@
 .aadm__lim { width: 90px; }
 .aadm__new { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text-dim); }
 .amf { display: flex; flex-direction: column; gap: 4px; }
-.wiz__agent { margin-top: 14px; border: 1px solid rgba(79,140,255,.45); border-radius: 8px; padding: 10px 12px; }
+.wiz__agent { margin-top: 14px; border: 1px solid rgba(39, 60, 143, 0.535); border-radius: 8px; padding: 10px 12px; }
 .wiz__agent legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
 .aadm__keybox { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .aadm__keybox:first-of-type { border-top: 0; }

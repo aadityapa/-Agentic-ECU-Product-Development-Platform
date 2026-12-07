@@ -25,11 +25,18 @@ const project: Project = {
 };
 
 describe("TitleBar", () => {
-  it("always shows the app title", () => {
+  it("always shows the KARNEX logo in place of the studio's name", () => {
     render(<TitleBar project={null} />);
-    expect(
-      screen.getByText("KARNEX AI Studio"),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "KARNEX AI Studio" })).toBeInTheDocument();
+  });
+
+  it("goes Home (Start here) from the Home button beside the user and from the logo", async () => {
+    const back = vi.fn();
+    render(<TitleBar project={project} onBack={back} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Home$/ }));
+    expect(back).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("img", { name: "KARNEX AI Studio" }));
+    expect(back).toHaveBeenCalledTimes(2);
   });
 
   it("shows placeholder meta when no project", () => {

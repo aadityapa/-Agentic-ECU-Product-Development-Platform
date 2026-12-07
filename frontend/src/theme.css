@@ -1,0 +1,158 @@
+/* KARNEX theme: the colours of the KARNEX logo. Loaded last.
+   Royal blue (the wordmark) carries actions and selection; orange (the arrow in
+   the E) marks what is active or needs a look; the page is white and light grey
+   as behind the logo. Every colour on screen comes from these variables. */
+:root {
+  --brand-blue: #273c8f;       /* the wordmark */
+  --brand-blue-600: #1e2f73;   /* hover / pressed */
+  --brand-blue-400: #4a63c4;
+  --brand-blue-100: #dfe5f6;
+  --brand-blue-50: #f1f4fb;
+  --brand-orange: #f9a81b;     /* the arrow */
+  --brand-orange-600: #b86e00; /* orange as text: readable on white */
+  --brand-orange-100: #fff1d6;
+  --brand-ink: #14204a;        /* body text */
+  --brand-ink-dim: #5a6688;    /* secondary text */
+
+  /* the page: white, lit faintly in blue and orange */
+  --env-0: #f3f5fa;
+  --env-1: #ffffff;
+  --light-blue: 39, 60, 143;
+  --light-teal: 74, 99, 196;
+  --light-warm: 249, 168, 27;
+
+  --glass-window: rgba(255, 255, 255, .86);
+  --glass-panel: rgba(39, 60, 143, .028);
+  --glass-control: #ffffff;
+  --glass-hover: #eef2fb;
+  --glass-well: #ffffff;
+  --edge: rgba(39, 60, 143, .18);
+  --edge-soft: rgba(39, 60, 143, .11);
+  --lit: inset 0 1px 0 rgba(255, 255, 255, .9);
+  --float-1: 0 2px 8px rgba(20, 32, 74, .06), 0 1px 2px rgba(20, 32, 74, .05);
+  --float-2: 0 10px 28px rgba(20, 32, 74, .09), 0 2px 6px rgba(20, 32, 74, .05);
+  --float-3: 0 24px 60px rgba(20, 32, 74, .16);
+  --blur: blur(18px) saturate(140%);
+  --pop-bg: #ffffff;
+
+  --text: var(--brand-ink);
+  --text-dim: var(--brand-ink-dim);
+  --accent: var(--brand-blue);
+  --accent-2: var(--brand-orange-600);
+  --ok: #138a4b;
+  --warn: #b86e00;
+  --err: #c62f3e;
+  --grad-accent: linear-gradient(135deg, var(--brand-blue-400), var(--brand-blue));
+  --grad-accent-soft: linear-gradient(180deg, rgba(39, 60, 143, .10), rgba(39, 60, 143, .04));
+  --ring: 0 0 0 2px #ffffff, 0 0 0 4px rgba(39, 60, 143, .55);
+  --accent-ring: rgba(39, 60, 143, .55);
+  --disabled-fill: #eef0f5;
+  --disabled-text: #9aa3bb;
+}
+
+html { background: var(--env-0); color-scheme: light; }
+body {
+  color: var(--text);
+  background-image:
+    radial-gradient(1100px 620px at 8% -10%, rgba(var(--light-blue), .10), transparent 62%),
+    radial-gradient(900px 560px at 100% 0%, rgba(var(--light-warm), .10), transparent 60%),
+    linear-gradient(180deg, var(--env-1), var(--env-0) 70%);
+}
+.wiz {
+  background-image:
+    radial-gradient(1100px 620px at 8% -10%, rgba(var(--light-blue), .10), transparent 62%),
+    radial-gradient(900px 560px at 100% 0%, rgba(var(--light-warm), .10), transparent 60%),
+    linear-gradient(180deg, var(--env-1), var(--env-0) 70%);
+}
+::selection { background: rgba(39, 60, 143, .18); color: var(--brand-ink); }
+a { color: var(--brand-blue); }
+select option { background: #ffffff; color: var(--brand-ink); }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--brand-blue); }
+* { scrollbar-color: rgba(39, 60, 143, .25) transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(39, 60, 143, .22); background-clip: padding-box; }
+
+/* primary actions: the wordmark's blue */
+.btn--primary, .ideb__btn--go, .tenv__btn--go {
+  background: var(--brand-blue); color: #ffffff; border-color: transparent;
+  box-shadow: 0 6px 16px rgba(39, 60, 143, .25);
+}
+.btn--primary:hover:not(:disabled), .ideb__btn--go:hover:not(:disabled), .tenv__btn--go:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--brand-blue-600); color: #ffffff;
+}
+.btn:not(.btn--primary):not(.btn--danger) { color: var(--brand-ink); }
+.btn:not(.btn--primary):not(.btn--danger):hover:not(:disabled) { border-color: rgba(39, 60, 143, .35); color: var(--brand-blue); }
+
+/* where you are: blue with the logo's orange mark */
+.navitem.is-active { box-shadow: inset 3px 0 0 var(--brand-orange), 0 4px 12px rgba(39, 60, 143, .22); }
+.wiz__step.is-current .wiz__stepno { background: var(--brand-orange); border-color: var(--brand-orange); color: var(--brand-ink); }
+.wiz__step.is-done .wiz__stepno { background: rgba(19, 138, 75, .12); border-color: rgba(19, 138, 75, .45); color: var(--ok); }
+.workflow__fill, .an__fill { background: linear-gradient(90deg, var(--brand-blue), var(--brand-orange)); box-shadow: none; }
+
+/* the assistant button: blue, the page's one floating control */
+.asst__open { background: var(--brand-blue); color: #ffffff; border-color: transparent; box-shadow: 0 10px 26px rgba(39, 60, 143, .32); }
+.asst__open:hover { background: var(--brand-blue-600); color: #ffffff; }
+
+/* the hardware viewer keeps its dark stage (3D board, PCB, wiring), framed in white */
+
+.stage__bar, .stage__info { background: #ffffff; }
+.modal__backdrop { background: rgba(20, 32, 74, .28); }
+
+/* the logo */
+.brandlogo { display: block; height: auto; image-rendering: -webkit-optimize-contrast; }
+.titlebar__brand { padding: 0; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; border-radius: 10px; }
+.titlebar__brand:focus-visible { box-shadow: var(--ring); outline: none; }
+.titlebar__brand .brandlogo { width: 132px; }
+.titlebar__product { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--brand-ink-dim);
+  padding-left: 10px; border-left: 1px solid var(--edge); }
+.titlebar__home { display: inline-flex; align-items: center; gap: 6px; }
+.home__logo { width: min(340px, 80vw); margin: 0 0 18px; }
+.home__logo--sm { width: 170px; margin: 0; }
+.signin .home__logo--sm { margin: 4px 0 18px; }
+.home__startbar { align-items: center; }
+.home__startbrand { display: flex; align-items: center; gap: 16px; }
+/* the assistant's window is solid white: the page behind does not show through */
+.asst { background: #ffffff; }
+.asst__warn { background: var(--brand-orange-100); color: var(--brand-orange-600); }
+
+/* ---------- Phase overview: the phase's areas as a grid of cards ---------- */
+.ph-ov { display: flex; flex-direction: column; gap: 16px; margin-bottom: 22px; }
+.ph-area__head { display: flex; flex-direction: column; gap: 4px; }
+.ph-area__title { margin: 0; font-size: 20px; font-weight: 700; color: var(--brand-ink); letter-spacing: -.01em; }
+.ph-area__desc { margin: 0; font-size: 13px; color: var(--text-dim); max-width: 760px; line-height: 1.5; }
+.ph-ov__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.ph-ov__grid > li { display: flex; }
+.ph-card {
+  flex: 1; display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; color: var(--brand-ink);
+  padding: 14px 16px; border-radius: var(--r-panel); background: #ffffff; border: 1px solid var(--edge-soft);
+  box-shadow: var(--float-1); cursor: pointer; transition: border-color .15s ease, box-shadow .2s ease, transform .2s ease;
+}
+.ph-card:hover { border-color: rgba(39, 60, 143, .35); box-shadow: var(--float-2); transform: translateY(-1px); }
+.ph-card:focus-visible { outline: none; box-shadow: var(--ring); }
+.ph-card--new { border-style: dashed; background: var(--brand-blue-50); }
+.ph-card__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ph-card__name { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; }
+.ph-card__desc { font-size: 12.5px; color: var(--text-dim); line-height: 1.45; }
+.ph-tag { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
+  background: var(--brand-blue-50); color: var(--brand-blue); border: 1px solid var(--brand-blue-100); }
+.ph-tag--new { background: var(--brand-orange-100); color: var(--brand-orange-600); border-color: rgba(249, 168, 27, .45); }
+.ph-tag--global { background: #eef0f5; color: var(--text-dim); border-color: var(--edge-soft); }
+.ph-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #c5cbe0; }
+.ph-dot--done { background: var(--ok); }
+.ph-dot--active { background: var(--brand-orange); }
+.ph-dot--ready { background: var(--brand-blue-400); }
+.ph-dot--new, .ph-dot--locked { background: #dde1ec; }
+.ph-dot--blocked { background: var(--err); }
+
+/* inside the dark 3D / board stage the controls keep light text */
+.stage3d {
+  --text: #eef2fa; --text-dim: rgba(226, 234, 250, .72); --border: rgba(255, 255, 255, .16);
+  --bg-elev: rgba(255, 255, 255, .16); --bg-panel: rgba(255, 255, 255, .06);
+}
+
+/* the wiring drawing on the light page: dark labels with a white halo, a navy ECU block */
+.wire-title { fill: var(--brand-ink); stroke: #ffffff; }
+.wire-sub { fill: var(--brand-ink-dim); stroke: #ffffff; }
+.wire-port { fill: #c9d2ea; }
+.wire-node { fill: #eef1f8; stroke: #b7c0da; }
+.wire-node__text { fill: var(--brand-ink); }
+.wire-term { fill: #ffffff; }

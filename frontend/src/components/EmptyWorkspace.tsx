@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { authClient, type AuthStatus, type User } from "../api/authClient";
 import { AccountBar, SignIn } from "./SignIn";
 import { MyProjectsCard } from "./MyProjectsCard";
+import { KarnexLogo } from "./KarnexLogo";
 
 interface Props {
   onCreateNew: () => void;
@@ -59,7 +60,10 @@ export function EmptyWorkspace({
       <div className="home home--start" data-testid="empty-workspace">
         <section className="home__start" aria-labelledby="home-start">
           <div className="home__startbar">
-            <button type="button" className="home__back" onClick={() => setScreen("home")}>‹ Home</button>
+            <div className="home__startbrand">
+              <KarnexLogo className="home__logo--sm" />
+              <button type="button" className="home__back" onClick={() => setScreen("home")}>‹ Home</button>
+            </div>
             {user && <AccountBar user={user} onSignedOut={() => { setAuth({ enabled: true, setupNeeded: false, user: null }); setScreen("home"); }} />}
           </div>
           <h2 id="home-start" className="home__starth">Start here</h2>
@@ -112,7 +116,7 @@ export function EmptyWorkspace({
     <div className="home" data-testid="empty-workspace">
       <section className="home__hero">
         <div className="home__intro">
-          <h1 className="home__h1">KARNEX AI Studio</h1>
+          <h1 className="home__h1"><KarnexLogo className="home__logo" /></h1>
           <h2 className="home__h2">Agentic ECU Product Development Platform</h2>
           <p className="home__lead">
             Give it the requirement documents. It reads them, picks the ECU board, assigns the pins,

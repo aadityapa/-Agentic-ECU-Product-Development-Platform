@@ -1,8 +1,8 @@
 /* Test Environment & HIL tab: the same dark studio style as ideBuild.css. */
 .tenv {
-  --te-bg: #0a0d12; --te-panel: #131a24; --te-deep: #0d121a; --te-line: #23303f; --te-line-hi: #2c4a7a;
-  --te-text: #eaf1f8; --te-soft: #c6d2de; --te-dim: #93a3b4; --te-blue: #4f8cff; --te-link: #7fb0ff;
-  --te-ok: #2fd47a; --te-ok-line: #1d5a3a; --te-warn: #ffb547; --te-warn-line: #6b4e1f; --te-err: #ff8a96; --te-err-line: #5a2630;
+  --te-bg: #ebedf7; --te-panel: #d7dcf0; --te-deep: #e3e6f4; --te-line: #1e3044; --te-line-hi: #244882;
+  --te-text: #192141; --te-soft: #2a376e; --te-dim: #4359b1; --te-blue: #0040b8; --te-link: #0046b8;
+  --te-ok: #16a155; --te-ok-line: #17603a; --te-warn: #b86e00; --te-warn-line: #725018; --te-err: #b80013; --te-err-line: #60202c;
   background: var(--te-bg); color: var(--te-text); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   font-size: 14px; min-height: 100%; padding: 16px 0 24px;
 }
@@ -20,7 +20,7 @@
 .tenv__btn { font-size: 13px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--te-line); background: var(--te-panel);
   color: var(--te-text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 .tenv__btn:disabled, .tenv__btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-.tenv__btn--go { font-weight: 600; border: none; background: var(--te-blue); color: #fff; }
+.tenv__btn--go { font-weight: 600; border: none; background: var(--te-blue); color: #11162c; }
 .tenv__btn--sm { font-size: 12px; padding: 5px 10px; }
 
 .tenv__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
@@ -33,8 +33,8 @@
 .tenv__step--done .tenv__stepno { background: var(--te-ok-line); color: var(--te-ok); border-color: var(--te-ok-line); }
 .tenv__step--locked { opacity: .45; }
 
-.tenv__error { background: #24141a; border: 1px solid var(--te-err-line); border-radius: 8px; padding: 10px 14px; color: var(--te-err); font-size: 13px; }
-.tenv__banner { background: #1d1a12; border: 1px solid var(--te-warn-line); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #ffd28a; }
+.tenv__error { background: #f4f6fa; border: 1px solid var(--te-err-line); border-radius: 8px; padding: 10px 14px; color: var(--te-err); font-size: 13px; }
+.tenv__banner { background: #f6f7fb; border: 1px solid var(--te-warn-line); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #b87100; }
 .tenv__notice { background: var(--te-panel); border: 1px solid var(--te-line-hi); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--te-soft); }
 .tenv__notice ul { margin: 0; padding-left: 18px; }
 .tenv__locked { margin: 0; font-size: 12px; color: var(--te-warn); }
@@ -61,7 +61,7 @@
 
 .tenv__seg { display: inline-flex; gap: 4px; }
 .tenv__segbtn { font-size: 12px; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--te-line); background: transparent; color: var(--te-dim); cursor: pointer; }
-.tenv__segbtn[aria-pressed="true"] { border-color: var(--te-blue); background: #182230; color: var(--te-text); }
+.tenv__segbtn[aria-pressed="true"] { border-color: var(--te-blue); background: #e4ecf7; color: var(--te-text); }
 .tenv__segbtn:disabled { cursor: not-allowed; }
 
 .tenv__pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--te-line); color: var(--te-soft); }

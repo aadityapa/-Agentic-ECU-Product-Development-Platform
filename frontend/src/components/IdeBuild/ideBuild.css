@@ -1,9 +1,9 @@
 /* IDE Workspace & Build tab — the approved mock-up's dark studio style. */
 .ideb {
-  --ib-bg: #0a0d12; --ib-panel: #131a24; --ib-deep: #0d121a; --ib-line: #23303f; --ib-line-hi: #2c4a7a;
-  --ib-text: #eaf1f8; --ib-soft: #c6d2de; --ib-dim: #93a3b4; --ib-blue: #4f8cff; --ib-link: #7fb0ff;
-  --ib-ok: #2fd47a; --ib-ok-line: #1d5a3a; --ib-warn: #ffb547; --ib-warn-line: #6b4e1f; --ib-err: #ff8a96; --ib-err-line: #5a2630;
-  --ib-swc: #c4a3ff; --ib-swc-line: #4a3a6b;
+  --ib-bg: #ebedf7; --ib-panel: #d7dcf0; --ib-deep: #e3e6f4; --ib-line: #1e3044; --ib-line-hi: #244882;
+  --ib-text: #192141; --ib-soft: #2a376e; --ib-dim: #4359b1; --ib-blue: #0040b8; --ib-link: #0046b8;
+  --ib-ok: #16a155; --ib-ok-line: #17603a; --ib-warn: #b86e00; --ib-warn-line: #725018; --ib-err: #b80013; --ib-err-line: #60202c;
+  --ib-swc: #4200b8; --ib-swc-line: #473273;
   background: var(--ib-bg); color: var(--ib-text); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   font-size: 14px; display: flex; flex-direction: column; gap: 14px; padding: 0 0 24px; min-height: 100%;
 }
@@ -26,7 +26,7 @@
 .ideb__btn { font-size: 13px; padding: 9px 14px; border-radius: 6px; border: 1px solid var(--ib-line); background: var(--ib-panel); color: var(--ib-text); cursor: pointer; }
 .ideb__btn:disabled { opacity: .5; cursor: not-allowed; }
 .ideb__btn--hi { border-color: var(--ib-line-hi); }
-.ideb__btn--go { font-weight: 600; padding: 9px 18px; border: none; background: var(--ib-blue); color: #fff; display: inline-flex; gap: 6px; align-items: center; }
+.ideb__btn--go { font-weight: 600; padding: 9px 18px; border: none; background: var(--ib-blue); color: #11162c; display: inline-flex; gap: 6px; align-items: center; }
 .ideb__btn--sm { font-size: 11px; padding: 5px 10px; }
 .ideb__btn--xs { font-size: 11px; padding: 3px 8px; }
 
@@ -36,7 +36,7 @@
 .ideb__lbl { display: flex; flex-direction: column; gap: 6px; }
 .ideb__seg { display: flex; gap: 4px; flex-wrap: wrap; }
 .ideb__segbtn { font-size: 12px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ib-line); background: transparent; color: var(--ib-dim); cursor: pointer; }
-.ideb__segbtn[aria-pressed="true"] { border-color: var(--ib-blue); background: #182230; color: var(--ib-text); }
+.ideb__segbtn[aria-pressed="true"] { border-color: var(--ib-blue); background: #e4ecf7; color: var(--ib-text); }
 .ideb__input { font-size: 13px; text-transform: none; letter-spacing: 0; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--ib-line); background: var(--ib-deep); color: var(--ib-text); }
 .ideb__input--path { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; width: 260px; max-width: 100%; }
 
@@ -46,10 +46,10 @@
 .ideb__tilev { font-size: 16px; font-weight: 600; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ideb__tiles .ideb__tilen { font-size: 11px; color: var(--ib-dim); margin-top: 2px; }
 
-.ideb__banner { background: #1d1a12; border: 1px solid var(--ib-warn-line); border-radius: 8px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.ideb__banner { background: #f6f7fb; border: 1px solid var(--ib-warn-line); border-radius: 8px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
 .ideb__banner strong { color: var(--ib-warn); }
-.ideb__bannerbtn { font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ib-warn-line); background: #2a2414; color: #ffd28a; cursor: pointer; }
-.ideb__error { background: #24141a; border: 1px solid var(--ib-err-line); border-radius: 8px; padding: 10px 14px; color: var(--ib-err); font-size: 13px; }
+.ideb__bannerbtn { font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--ib-warn-line); background: #f3f4f9; color: #b87100; cursor: pointer; }
+.ideb__error { background: #f4f6fa; border: 1px solid var(--ib-err-line); border-radius: 8px; padding: 10px 14px; color: var(--ib-err); font-size: 13px; }
 .ideb__notice { background: var(--ib-panel); border: 1px solid var(--ib-line-hi); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--ib-soft); }
 .ideb__notice ul { margin: 4px 0 0; padding-left: 18px; }
 
@@ -85,8 +85,8 @@
 
 .ideb__tree { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; background: var(--ib-deep); border: 1px solid var(--ib-line); border-radius: 6px; padding: 6px 4px; max-height: 360px; overflow: auto; line-height: 1.45; }
 .ideb__node { display: flex; justify-content: space-between; gap: 8px; align-items: center; width: 100%; padding: 1px 6px; border: none; border-radius: 4px; background: transparent; color: var(--ib-text); text-align: left; font: inherit; cursor: pointer; }
-.ideb__node:hover { background: #182230; }
-.ideb__node[aria-selected="true"] { background: #182230; outline: 1px solid var(--ib-line-hi); }
+.ideb__node:hover { background: #e4ecf7; }
+.ideb__node[aria-selected="true"] { background: #e4ecf7; outline: 1px solid var(--ib-line-hi); }
 .ideb__node--ex .ideb__nodename { text-decoration: line-through; color: var(--ib-dim); }
 .ideb__node--drop { outline: 1px dashed var(--ib-blue); }
 .ideb__tag { font-size: 10px; text-transform: uppercase; color: var(--ib-dim); white-space: nowrap; }
@@ -96,7 +96,7 @@
 .ideb__tag--added { color: var(--ib-ok); }
 .ideb__tag--custom { color: var(--ib-warn); }
 .ideb__drop { border: 1px dashed var(--ib-line-hi); border-radius: 6px; padding: 8px; text-align: center; font-size: 11px; color: var(--ib-dim); }
-.ideb__drop--on { background: #182230; color: var(--ib-text); }
+.ideb__drop--on { background: #e4ecf7; color: var(--ib-text); }
 .ideb__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .ideb__list li { display: flex; justify-content: space-between; gap: 8px; }
 .ideb__list--mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11px; }
@@ -109,10 +109,10 @@
 .ideb__progress--run > div { background: var(--ib-blue); }
 .ideb__progress--fail > div { background: var(--ib-err); }
 .ideb__filter { font-size: 12px; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--ib-line); background: transparent; color: var(--ib-dim); cursor: pointer; }
-.ideb__filter[aria-pressed="true"] { border-color: var(--ib-line-hi); background: #182230; color: var(--ib-text); }
+.ideb__filter[aria-pressed="true"] { border-color: var(--ib-line-hi); background: #e4ecf7; color: var(--ib-text); }
 .ideb__meter { height: 8px; border-radius: 4px; background: var(--ib-deep); }
 .ideb__meter > div { height: 8px; border-radius: 4px; background: var(--ib-blue); }
-.ideb__dialog { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 80; }
+.ideb__dialog { position: fixed; inset: 0; background: rgba(20, 32, 74, 0.121); display: flex; align-items: center; justify-content: center; z-index: 80; }
 .ideb__dialogbox { background: var(--ib-panel); border: 1px solid var(--ib-line); border-radius: 10px; padding: 16px; width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
 
 /* Required modules (also in the wizard's inputs-and-outputs step) */

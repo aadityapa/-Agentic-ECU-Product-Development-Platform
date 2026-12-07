@@ -1,3 +1,4 @@
+import { KarnexLogo } from "./KarnexLogo";
 import { useState } from "react";
 import { UserMenu } from "./UserMenu";
 import { authClient, type User } from "../api/authClient";
@@ -44,6 +45,7 @@ export function SignIn({ setup: first, signup = false, onDone, onBack }: { setup
     <div className="home home--start" data-testid="sign-in">
       <form className="signin" onSubmit={(e) => void submit(e)} aria-labelledby="signin-h">
         <button type="button" className="home__back" onClick={onBack}>‹ Home</button>
+        <KarnexLogo className="home__logo--sm" alt="KARNEX" />
         <h2 id="signin-h" className="home__starth">{first ? "Create the administrator account" : joining ? "Create your account" : "Sign in"}</h2>
         <p className="home__lead">
           {first
