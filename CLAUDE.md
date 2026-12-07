@@ -6,7 +6,7 @@
 > *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · branch `feature/kflash` (from `main` `c5a614e`, not pushed, not deployed): Flashing tab with K-Flash (bootloader flashing over CAN / CAN FD / LIN through the K-Flash Local Agent) · `main` = GitHub `main` = `eb4fc6f` (only branch on GitHub) · live on AWS: `eb4fc6f` (deployed 2026-12-07 with `sudo karnex-pull`; K-Flash not deployed)
+**Last updated:** 2026-12-07 · branch `feature/kflash` = `f59f4d4` (from `main` `c5a614e`, not pushed, not deployed): Flashing tab with K-Flash (bootloader flashing over CAN / CAN FD / LIN through the K-Flash Local Agent) · `main` = GitHub `main` = `eb4fc6f` (only branch on GitHub) · live on AWS: `eb4fc6f` (deployed 2026-12-07 with `sudo karnex-pull`; K-Flash not deployed)
 
 ---
 
