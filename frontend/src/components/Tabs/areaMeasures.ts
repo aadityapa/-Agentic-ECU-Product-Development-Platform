@@ -67,12 +67,6 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
     const done = 3 - missing.length;
     return { done, total: 3, text: missing.length ? `${done} of 3 set · ${missing.join(" and ")} not set` : "Name, domain and ECU set" };
   },
-  // Hardware board & HSIS: a board confirmed for this project (the board catalogue itself is shared and counts for nothing)
-  board: (inp) => {
-    const s = setupOf(inp);
-    const ok = s.mode === "edit" ? s.board : s.steps.includes("board");
-    return { done: ok ? 1 : 0, total: 1, text: ok ? "Board confirmed for this project" : "No board confirmed for this project yet" };
-  },
   // Collect system specifications: imported specification files the analysis has read
   specs: (inp) => {
     const docs = inp.data?.documents ?? {};

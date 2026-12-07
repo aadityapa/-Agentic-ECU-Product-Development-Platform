@@ -12,10 +12,11 @@ import { projectClient } from "../../api/projectClient";
 export const AREA_STEPS: Record<string, StepId[]> = {
   // name, folder and model come from New project, the vehicle domain from its pop-up (DomainDialog); once the
   // ECU is set the area shows the project information instead (ProjectInfoPanel)
-  setup: ["ecu"],
-  specs: ["reqs"],
+  // "Is the hardware board already fixed?" (the board step) is asked in Project setup and in Collect system
+  // specifications (KARNEX, 2026-12-08); not fixed: Hardware Design picks or designs the board
+  setup: ["ecu", "board"],
+  specs: ["board", "reqs"],
   analysis: ["fns", "io"],
-  board: ["board"],
   sysconfig: ["net", "pins"],
   kstack: ["tools", "review"],
   testspec: ["tests"],
@@ -23,13 +24,13 @@ export const AREA_STEPS: Record<string, StepId[]> = {
 
 /** Step -> its area ("ide" is the IDE & Workspace area's own screen). */
 export const STEP_AREA: Record<StepId, string> = {
-  name: "setup", domain: "setup", ecu: "setup", reqs: "specs", fns: "analysis", io: "analysis", board: "board",
+  name: "setup", domain: "setup", ecu: "setup", reqs: "specs", fns: "analysis", io: "analysis", board: "specs",
   net: "sysconfig", pins: "sysconfig", tools: "kstack", review: "kstack", tests: "testspec", ide: "ide",
 };
 
 /** The steps of each mode, as the wizard has them (new: a project still being set up; edit: a set-up project). */
-export const NEW_STEPS: StepId[] = ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "tests", "review", "ide"];
-export const EDIT_STEPS: StepId[] = ["domain", "ecu", "fns", "io", "board", "net", "pins", "review"];
+export const NEW_STEPS: StepId[] = ["name", "domain", "ecu", "board", "reqs", "fns", "io", "net", "pins", "tools", "tests", "review", "ide"];
+export const EDIT_STEPS: StepId[] = ["domain", "ecu", "board", "fns", "io", "net", "pins", "review"];
 
 export type SetupMode =
   | { kind: "new"; draft: WizardDraft | null }

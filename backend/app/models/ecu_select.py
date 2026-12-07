@@ -1,7 +1,7 @@
 """ECU catalogue selection + Karnex Open ECU variant matching models."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -312,6 +312,9 @@ class HardwareSetup(BaseModel):
     # not state it. 0: not known (the clock plan then assumes one and says so)
     crystalHz: float = Field(default=0, ge=0, le=100e6)
     crystalSource: str = ""              # "hsis: <document>" | "engineer"
+    # "Is the hardware board already fixed?" (Project setup / Collect system specifications):
+    # "fixed" = the board was given; "decide" = Hardware Design picks or designs it; "" = not asked (older projects)
+    boardMode: Literal["", "fixed", "decide"] = ""
 
 
 class FunctionSuggestion(BaseModel):
@@ -345,6 +348,8 @@ class EcuSelection(BaseModel):
     overridden: bool = False             # engineer picked a non-recommended variant
     hardware: HardwareSetup = Field(default_factory=HardwareSetup)
     custom: Optional[CustomEcu] = None
+    # the engineer's answer to "Is the hardware board already fixed?" (copied from hardware.boardMode on save)
+    boardMode: Literal["", "fixed", "decide"] = ""
     confirmedAt: str = Field(default_factory=utcnow_iso)
 
 

@@ -44,9 +44,8 @@ export const AREAS: AreaDef[] = [
   { id: "setup", label: "Project setup", desc: "Project name, domain and ECU.", phase: "config", kind: "existing", icon: "gear", tab: "settings" },
   { id: "agent", label: "AI agent & access", desc: "Give the AI agent a task and approve its changes; models and access per engineer.", phase: "config", kind: "existing", icon: "chat", tab: "agent" },
   // System Engineering
-  { id: "board", label: "Hardware board & HSIS", desc: "The Open ECU board matched to the signals, its connectors and HSIS pin functions.", phase: "syseng", kind: "existing", icon: "chip", global: true },
-  { id: "specs", label: "Collect system specifications", desc: "Import or author requirements; upload DBC, LDF, DID and DTC files.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
-  { id: "analysis", label: "Analysis", desc: "Requirement analysis, clarifications and the finalized H/W signals.", phase: "syseng", kind: "existing", icon: "pulse" },
+  { id: "specs", label: "Collect system specifications", desc: "Whether the hardware board is fixed; import or author requirements; upload DBC, LDF, DID and DTC files.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
+  { id: "analysis", label: "Analysis", desc: "Requirement analysis, clarifications and the H/W signals, with their duplicates merged into one.", phase: "syseng", kind: "existing", icon: "pulse" },
   { id: "sync", label: "Sync", desc: "Sync from K-Stack: edits made in the K-Stack workspace, conflicts and errors since the last push.", phase: "syseng", kind: "existing", icon: "share" },
   { id: "sysconfig", label: "System-level configuration", desc: "Pin mapping, MCU peripherals and buses of the applications.", phase: "syseng", kind: "existing", icon: "plug" },
   { id: "sysarch", label: "System architecture", desc: "The layered architecture of the ECU, its software components and ARXML.", phase: "syseng", kind: "existing", icon: "sitemap", tab: "architecture" },
@@ -83,6 +82,8 @@ export const TAB_TO_AREA: Record<string, string> = {
   settings: "setup",
   agent: "agent",
   requirements: "specs",
+  // the Hardware board & HSIS area is gone (KARNEX, 2026-12-08): the board question sits in Project setup and here
+  board: "specs",
   clarifications: "analysis",
   architecture: "sysarch",
   build: "build",

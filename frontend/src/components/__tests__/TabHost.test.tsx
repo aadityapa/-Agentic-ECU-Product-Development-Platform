@@ -89,7 +89,7 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     expect(screen.queryByRole("tab", { name: "Overview" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Status summary" })).not.toBeInTheDocument();
     await userEvent.click(phaseTab(/System Engineering/));
-    expect(cardNames()).toEqual(["Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
+    expect(cardNames()).toEqual(["Collect system specifications", "Analysis", "Sync",
       "System-level configuration", "System architecture"]);
     await userEvent.click(phaseTab(/Software Design/));
     expect(cardNames()).toEqual(["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
@@ -153,10 +153,9 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     expect(screen.getByTestId("area-new")).toHaveTextContent("Release software");
   });
 
-  it("marks the hardware board as global", async () => {
+  it("has no Hardware board & HSIS card: the board is asked in Project setup and Collect system specifications", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/System Engineering/));
-    expect(cards()[0]).toHaveTextContent("Hardware board & HSIS");
-    expect(cards()[0]).toHaveTextContent("Global");
+    expect(cardNames()).not.toContain("Hardware board & HSIS");
   });
 });

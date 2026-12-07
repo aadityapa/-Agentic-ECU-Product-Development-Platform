@@ -230,6 +230,8 @@ export interface PinDeviation {
   signal: string; signalKind: string; channelKind: string; pins: string[]; mcu: string; level: "mismatch" | "caution"; note: string;
 }
 
+export type BoardMode = "" | "fixed" | "decide";
+
 export interface HardwareSetup {
   domain: string;
   functions: string[];
@@ -247,6 +249,8 @@ export interface HardwareSetup {
   /** The board's crystal (Hz): from the HSIS or entered by the engineer; 0 when not known. */
   crystalHz?: number;
   crystalSource?: string;
+  /** "Is the hardware board already fixed?": "fixed" = given; "decide" = Hardware Design picks or designs it */
+  boardMode?: BoardMode;
   /** Issues from the requirement analysis, with the engineer's responses. */
   issues?: RequirementIssue[];
   /** The node this ECU is in each network description, with its Tx and Rx signals. */
@@ -323,6 +327,7 @@ export interface EcuSelection {
   overridden: boolean;
   hardware: HardwareSetup;
   custom?: CustomEcu | null;
+  boardMode?: BoardMode;
   confirmedAt: string;
 }
 

@@ -18,6 +18,7 @@ import {
   type FunctionIo,
   type FunctionSignal,
   type KnownSignal,
+  type BoardMode,
 } from "../../api/ecuSelectClient";
 import {
   workspaceClient,
@@ -141,9 +142,11 @@ export interface SetupFacts { domain: string; ecu: string; ecuAbbr: string; mcu:
 export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
 // the board is matched against the finalized signals and counts, not the other way round.
-const EDIT_STEPS: StepId[] = ["domain", "ecu", "fns", "io", "board", "net", "pins", "review"];
+// "Is the hardware board already fixed?" comes right after the ECU (KARNEX, 2026-12-08): it is asked in Project setup
+// and Collect system specifications; when not fixed, Hardware Design picks or designs the board
+const EDIT_STEPS: StepId[] = ["domain", "ecu", "board", "fns", "io", "net", "pins", "review"];
 export const STEP_LABEL: Record<StepId, string> = {
-  name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "Inputs and outputs",
+  name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "H/W Signals",
   net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", tests: "Tests", review: "Review", ide: "IDE Workspace & Build",
 };
 const STEP_VIEW: Record<StepId, StageView> = {
@@ -204,8 +207,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const steps: StepId[] = editing
     ? EDIT_STEPS
     : options
-      ? ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "tests", "review", "ide"]
-      : ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tests", "review", "ide"];
+      ? ["name", "domain", "ecu", "board", "reqs", "fns", "io", "net", "pins", "tools", "tests", "review", "ide"]
+      : ["name", "domain", "ecu", "board", "reqs", "fns", "io", "net", "pins", "tests", "review", "ide"];
 
   const [catalog, setCatalog] = useState<CatalogEcu[]>([]);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
@@ -284,6 +287,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   // "Decide after inputs, outputs and networks": null follows the match (decide
   // later when no board fits outright), true/false is the engineer's own pick
   const [laterPick, setLaterPick] = useState<boolean | null>(init("laterPick", null));
+  // the answer to "Is the hardware board already fixed?" ("" = not answered yet; a created project: what it saved)
+  const [boardAnswer, setBoardAnswer] = useState<BoardMode>(init("boardAnswer", "" as BoardMode));
   const [confirmed, setConfirmed] = useState(init("confirmed", false));
   // the steps the engineer confirmed (Continue, Create project); kept with the draft so progress survives a reload.
   // A draft from before this records none: only name, domain and ECU, which New project and Project setup set.
@@ -344,7 +349,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   }, [editing, filesBack, outcome, reqDocs, dbc, ldf, cdd, otherFiles, createdId]);
   const draftNow = (): WizardDraft => ({
     step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
-    netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, confirmed, pendingBoard, doneSteps,
+    netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, boardAnswer, confirmed, pendingBoard, doneSteps,
     platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId, syncedDocs,
     merges, sigNames, ioTab, busPick, crystalMhz,
   });
@@ -382,7 +387,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
 
   const stepId = steps[Math.min(step, steps.length - 1)];
   // the H/W Signals tab of the Inputs and outputs step (only when the documents name signals)
-  const showHw = stepId === "io" && !editing && ioTab === "signals" && (scan?.signals ?? []).some(isHardware);
+  // shown after the project is created too (KARNEX, 2026-12-08): then the saved signals can be merged further
+  const showHw = stepId === "io" && ioTab === "signals" && (editing ? existing?.selection?.hardware.signals ?? [] : scan?.signals ?? []).some(isHardware);
   const ecu = useMemo<CatalogEcu | null>(() => {
     if (ecuNo === 0 && custom)
       return {
@@ -427,6 +433,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           setEdits(editsFromSetup(vars.find((v) => v.id === sel.variantId), sel.hardware.pins));
           setSavedPlaced(placementsFromSetup(vars.find((v) => v.id === sel.variantId), completeRequirement(sel.requirement), sel.hardware.pins));
           setPeriph(peripheralsFromSetup(sel.hardware.peripherals));
+          setBoardAnswer(sel.boardMode ?? "");
           if (!inline) setStep(EDIT_STEPS.indexOf("io")); // domain, ECU and functions are known: straight to inputs and outputs
         }
       })
@@ -587,11 +594,19 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const match = result?.matches.find((m) => m.variantId === variantId) ?? null;
   const sure = result?.matches.find((m) => m.recommended)?.status === "full";
   const later = !editing && choice === null && (laterPick ?? (result ? !sure : false));
+  /** "Is the hardware board already fixed?": the answer, else what the board choice says. */
+  const boardFixed = boardAnswer ? boardAnswer === "fixed" : !later;
+  const answerBoard = (v: BoardMode) => {
+    setBoardAnswer(v);
+    if (editing) return;                          // a created project keeps its board; Hardware Design reads the answer
+    if (v === "decide") { setLaterPick(true); setChoice(null); setConfirmed(false); } else setLaterPick(false);
+  };
   /** The board is still open: the networks step shows every board's fit, the pin step asks first. */
   const pending = later && !confirmed;
   /** On the inputs and outputs step the board is not chosen yet (it comes next), unless the
    *  engineer already chose one and came back: every board's fit is shown, no board's limits. */
-  const boardOpen = pending || (stepId === "io" && !editing && choice === null && !confirmed);
+  // the board question comes before the inputs and outputs: a fixed board is known there, an open one is not
+  const boardOpen = pending;
   // the H/W Signals tab and the pin mapping need the whole width: the 3D view steps aside
   const wide = showHw || (stepId === "pins" && !pending && !!variant) || stepId === "tests" || stepId === "ide";
   // ---- the crystal on the board: the HSIS states it, or the engineer is asked ----
@@ -634,7 +649,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const choices = sigChoices.board === (variant?.id ?? "") ? sigChoices.map : {};
   // the documents' signals as finalized: duplicates merged into one, names typed on the pin step
   const docSignals = useMemo(() => applyMerges(scan?.signals ?? [], merges, sigNames), [scan, merges, sigNames]);
-  const hwRaw = useMemo(() => (scan?.signals ?? []).filter(isHardware), [scan]);
+  const hwRaw = useMemo(() => (editing ? existing?.selection?.hardware.signals ?? [] : scan?.signals ?? []).filter(isHardware),
+    [editing, existing, scan]);
   const hwPending = pendingGroups(hwRaw, merges, hwLinks).length;
   const proposals = useMemo(
     () => (!editing && variant && reqDocs.length ? proposePins(variant, docSignals, choices) : []),
@@ -1131,10 +1147,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           // the board's crystal: the engineer's entry, else what the HSIS states (the clock plan starts from it)
           ...crystalOf(),
           // the finalized hardware signals with their requirement, for checking the configuration later
-          signals: editing ? (existing?.selection?.hardware.signals ?? [])
+          signals: editing ? applyMerges(existing?.selection?.hardware.signals ?? [], merges)
             : docSignals.filter((s) => isHardware(s) && !notConsidered.includes(s.name)),
           issues: editing ? (existing?.selection?.hardware.issues ?? []) : issues,
           networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
+          boardMode: boardAnswer || (laterPick ? "decide" : "fixed"),
         },
         custom: ecu.no === 0 ? custom : null,
         setup: editing ? null : setup,
@@ -1643,8 +1660,29 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               </>);
             })()}
             {stepId === "board" && ecu && (<>
-            <h2 className="wiz__q">Which hardware board?</h2>
+            <h2 className="wiz__q">Is the hardware board already fixed?</h2>
             <p className="wiz__help">For the {ecu.abbr ?? ecu.name}</p>
+            <div className="wiz__section">
+              <div className="wiz__boards" role="radiogroup" aria-label="Is the hardware board already fixed?">
+                <label className={`wiz__boardopt ${boardFixed ? "is-on" : ""}`}>
+                  <input type="radio" name="board-fixed" checked={boardFixed} onChange={() => answerBoard("fixed")} />
+                  <span className="wiz__boardopt-name">Yes, the board is fixed</span>
+                  <span className="wiz__boardopt-why">An existing board such as KARNEX Open ECU TC4D7-High, or a board from its HSIS document. Its pins and functions are checked against the H/W signals.</span>
+                </label>
+                <label className={`wiz__boardopt ${!boardFixed ? "is-on" : ""}`}>
+                  <input type="radio" name="board-fixed" checked={!boardFixed} onChange={() => answerBoard("decide")} />
+                  <span className="wiz__boardopt-name">No, decide from the system specification</span>
+                  <span className="wiz__boardopt-why">Hardware Design picks an existing board or designs a new one from the finalized H/W signals and networks.</span>
+                </label>
+              </div>
+              {!boardFixed && (
+                <p className="wiz__hint">
+                  No board now. After Analysis finalizes the H/W signals and the networks, Hardware Design → Hardware architecture picks
+                  an existing board or designs a new one.{" "}
+                  {editing ? "The project keeps its current board until then." : "Connector and pins open once a board is known; you can also confirm one there."}
+                </p>
+              )}
+            </div>
             {scan && scan.evidence.length > 0 && reqDocs.length > 0 && (
               <p className="wiz__hint reqdocs__used">
                 Using {scan.evidence.length} count{scan.evidence.length === 1 ? "" : "s"} from your requirement document{reqDocs.length === 1 ? "" : "s"} ({scan.evidence.map((e) => `${e.value} ${e.label}`).join(", ")}).{" "}
@@ -1653,7 +1691,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             )}
             {(result?.matches ?? []).length === 0 && <p className="wiz__empty wiz__empty--gap">The boards are being matched to this ECU…</p>}
             </>)}
-            {stepId === "board" && ecu && (result?.matches ?? []).length > 0 && (
+            {stepId === "board" && ecu && boardFixed && (result?.matches ?? []).length > 0 && (
             <div className="wiz__section">
               <h3 className="wiz__h3">Board</h3>
               <p className="wiz__hint">
@@ -1694,22 +1732,6 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                     </span>
                   </label>
                 ))}
-                {!editing && (
-                  <label className={`wiz__boardopt ${later ? "is-on" : ""}`}>
-                    <input
-                      type="radio"
-                      name="board"
-                      checked={later}
-                      onChange={() => { setLaterPick(true); setChoice(null); setConfirmed(false); }}
-                    />
-                    <span className="wiz__boardopt-name">Decide after the networks{!sure && laterPick === null ? " (suggested)" : ""}</span>
-                    <span className="wiz__boardopt-why">
-                      {sure
-                        ? "The next step shows which boards fit as you set the networks. You confirm the board before the pins."
-                        : "No board covers your inputs and outputs outright. Set the networks first, then confirm the board before the pins."}
-                    </span>
-                  </label>
-                )}
               </div>
               {!later && variant && crystalField()}
               {!later && variant && (
@@ -1722,6 +1744,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 </div>
               )}
               {!editing && <HsisBoard onAdded={(id) => boardAdded(id, true)} />}
+              {!editing && (
+                <p className="wiz__hint">
+                  A board known only by its schematic: reading a schematic (PDF or netlist) comes in a later step. Add the board from its HSIS for now.
+                </p>
+              )}
               {designCard(true)}
             </div>
             )}
@@ -1745,7 +1772,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         return req && (
           <>
             <h2 className="wiz__q">{showHw ? "Finalize the hardware signals" : "How many inputs and outputs?"}</h2>
-            {hwRaw.length > 0 && !editing && (
+            {hwRaw.length > 0 && (
               <div className="wiz__tabs" role="tablist" aria-label="Inputs and outputs">
                 <button type="button" role="tab" aria-selected={ioTab === "signals"} className={ioTab === "signals" ? "is-on" : ""} onClick={() => setIoTab("signals")}>
                   H/W Signals ({hwRaw.length})
@@ -1920,6 +1947,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 <>
                   <h2 className="wiz__q">Which board?</h2>
                   <p className="wiz__help">Checked against the inputs, outputs and networks you entered. Confirm the board, then name the pins.</p>
+                  <p className="wiz__hint">The board was not fixed: Hardware Design → Hardware architecture can pick an existing board or design a new one from these signals. Confirm the board here once it is known.</p>
                   <div className="wiz__boards" role="radiogroup" aria-label="Confirm the Karnex board">
                     {result.matches.map((m) => (
                       <label key={m.variantId} className={`wiz__boardopt ${picked === m.variantId ? "is-on" : ""} ${m.status === "not_applicable" ? "is-na" : ""}`}>

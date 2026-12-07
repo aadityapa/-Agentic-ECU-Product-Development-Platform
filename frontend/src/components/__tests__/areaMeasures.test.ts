@@ -31,7 +31,6 @@ describe("a brand-new project", () => {
     expect(st).not.toContain("active");
     expect(AREAS.filter((_a, i) => st[i] === "done").map((a) => a.id)).toEqual(["setup"]);
     expect(measureArea(area("specs"), fresh)?.text).toBe("No specification imported yet");
-    expect(measureArea(area("board"), fresh)?.text).toBe("No board confirmed for this project yet");
   });
 
   it("an older server without counts still shows 0 %, not a made-up number", () => {
@@ -45,12 +44,6 @@ describe("the measures", () => {
     expect(measureArea(area("setup"), { data: { setup: { mode: "new", domain: true } } })!.text).toBe("2 of 3 set · ECU not set");
     // the open set-up's live values win over what the server last kept
     expect(pctOf("setup", { data: { setup: { mode: "new" } }, live: { domain: true, ecu: true } })).toBe(100);
-  });
-
-  it("Hardware board: only a board confirmed for this project", () => {
-    expect(pctOf("board", { data: { setup: { mode: "new", steps: ["board"] } } })).toBe(100);
-    expect(pctOf("board", setUp())).toBe(100);
-    expect(pctOf("board", { data: { setup: { mode: "edit", board: false } } })).toBe(0);
   });
 
   it("Collect system specifications: files analysed out of files imported", () => {
@@ -113,7 +106,7 @@ describe("the measures", () => {
   it("areas with nothing honest to count have no measure", () => {
     for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "board", "specs", "analysis", "sysconfig", "sysarch", "kstack", "ide", "build",
+    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sysconfig", "sysarch", "kstack", "ide", "build",
       "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "testspec", "delivery"]);
   });
 
@@ -127,8 +120,8 @@ describe("the measures", () => {
 describe("phases", () => {
   it("average of the measured areas, each equal, closed areas counting 0", () => {
     const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
-    // System Engineering: board 100, specs 100, analysis 100, sysconfig 100, sysarch 0 -> 80
-    expect(phaseMeasure(phase("syseng"), inp)).toBe(80);
+    // System Engineering: specs 100, analysis 100, sysconfig 100, sysarch 0 -> 75
+    expect(phaseMeasure(phase("syseng"), inp)).toBe(75);
     // Software Design: K-Stack 100, IDE 0, build 0 -> 33
     expect(phaseMeasure(phase("swdesign"), inp)).toBe(33);
   });

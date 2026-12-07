@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SetupWizard } from "../Wizard/SetupWizard";
+import { ecuSelectClient, type EcuSelection, type RequirementSignal } from "../../api/ecuSelectClient";
+import { workspaceClient } from "../../api/workspaceClient";
+import { board, ecu, matchResult, req, workspaceOptions } from "./wizardFixtures";
+
+// KARNEX, 2026-12-08: "Is the hardware board already fixed?" is saved with the project (boardMode), and the
+// H/W Signals tab (duplicates merged into one) stays open after the project is created.
+
+const catalog = [ecu(21, "BCM – Body Control Module", "Body")];
+const sig = (id: string, name: string, kind: string): RequirementSignal => ({
+  id, name, kind, device: "", option: "", details: "", pin: "", mcuPin: "", direction: "", document: "Matrix.xlsx", quote: "", source: "table",
+} as RequirementSignal);
+
+const selection = (over: Partial<EcuSelection> = {}): EcuSelection => ({
+  projectId: "p1", ecuNo: 21, ecuName: "BCM – Body Control Module", category: "Body", requirement: req(),
+  matches: [], recommendedVariantId: "low", variantId: "low", variantName: board.name, mcu: board.mcu,
+  mcuOverride: false, mcuPackage: "", overridden: false, confirmedAt: "",
+  hardware: {
+    domain: "Body", functions: ["Central locking"], canChannels: [], linChannels: [], pins: [], peripherals: [], deviations: [],
+    notConsidered: [], issues: [], networkNodes: [], crystalHz: 0, crystalSource: "",
+    signals: [sig("s1", "HW_BrkSwF", "di"), sig("s2", "BRK_SW_F_IN", "di"), sig("s3", "HW_KillSw", "di")],
+  },
+  ...over,
+} as EcuSelection);
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(ecuSelectClient, "catalog").mockResolvedValue(catalog);
+  vi.spyOn(ecuSelectClient, "variants").mockResolvedValue([board]);
+  vi.spyOn(ecuSelectClient, "functionIo").mockImplementation(async (_no, fn) => ({ function: fn, inputs: [], outputs: [], provider: "built-in" }));
+  vi.spyOn(ecuSelectClient, "suggestFunctions").mockResolvedValue({ ecuNo: 21, functions: [], provider: "built-in", model: null });
+  vi.spyOn(ecuSelectClient, "match").mockImplementation(async (no, r) => matchResult(catalog.find((e) => e.no === no) ?? catalog[0], r!));
+  vi.spyOn(workspaceClient, "options").mockResolvedValue(workspaceOptions);
+});
+
+const save = async () => {
+  for (let i = 0; i < 6 && !screen.queryByRole("button", { name: "Save hardware" }); i += 1) {
+    const b = screen.getByRole("button", { name: "Continue" });
+    await waitFor(() => expect(b).toBeEnabled());
+    await userEvent.click(b);
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Save hardware" }));
+};
+
+describe("board question and H/W Signals after creation", () => {
+  it("lists the saved H/W signals, merges a duplicate and saves the merged list with the board answer", async () => {
+    const onFinish = vi.fn().mockResolvedValue(undefined);
+    render(<SetupWizard existing={{ name: "Truck BCM", selection: selection({ boardMode: "fixed" }) }} onFinish={onFinish} onCancel={vi.fn()} />);
+    // a created project opens on its inputs and outputs: the H/W Signals tab is there, with the saved signals
+    expect(await screen.findByRole("tab", { name: "H/W Signals (3)" })).toHaveAttribute("aria-selected", "true");
+    const table = screen.getByRole("table", { name: "Hardware signals" });
+    await userEvent.click(within(table).getByRole("button", { name: "Duplicates of HW_BrkSwF" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "BRK_SW_F_IN is the same wire as HW_BrkSwF" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Group of HW_BrkSwF" })).getByRole("button", { name: "Merge into HW_BrkSwF" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge and remove 1 duplicate" }));
+    expect(within(table).getByText("Merged: BRK_SW_F_IN removed")).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(onFinish).toHaveBeenCalled());
+    const out = onFinish.mock.calls[0][0];
+    expect(out.hardware.signals.map((s: RequirementSignal) => s.name)).toEqual(["HW_BrkSwF", "HW_KillSw"]);
+    expect(out.hardware.boardMode).toBe("fixed");
+  });
+
+  it("a created project can say its board is not fixed: it keeps its board, Hardware Design decides", async () => {
+    const onFinish = vi.fn().mockResolvedValue(undefined);
+    render(<SetupWizard existing={{ name: "Truck BCM", selection: selection() }} onFinish={onFinish} onCancel={vi.fn()} />);
+    await screen.findByRole("tab", { name: "H/W Signals (3)" });
+    await userEvent.click(screen.getByRole("button", { name: /Hardware board/ }));
+    expect(await screen.findByText("Is the hardware board already fixed?")).toBeInTheDocument();
+    // an older project without an answer: its board counts as fixed
+    expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: /No, decide from the system specification/ }));
+    expect(screen.getByText(/The project keeps its current board until then/)).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(onFinish).toHaveBeenCalled());
+    const out = onFinish.mock.calls[0][0];
+    expect(out.variantId).toBe("low");
+    expect(out.hardware.boardMode).toBe("decide");
+  });
+});

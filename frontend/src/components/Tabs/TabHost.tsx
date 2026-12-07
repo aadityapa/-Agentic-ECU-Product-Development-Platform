@@ -83,7 +83,6 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
         <AgentPanel key={project.id} project={project} />
       </>
     );
-    case "board": return null;
     case "specs": return <Requirements project={project} />;
     case "analysis": return (
       <>
@@ -103,8 +102,8 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
       <>
         <AreaHead area={area}>
           <p className="ph-note">
-            Pins and buses are set in the hardware set-up (Edit hardware).{" "}
-            <button type="button" className="ph-link" onClick={() => open("board")}>Open Hardware board &amp; HSIS</button>
+            Pins need a board: a fixed one from Project setup or Collect system specifications, or the one Hardware Design picks.{" "}
+            <button type="button" className="ph-link" onClick={() => open("specs")}>Open Collect system specifications</button>
           </p>
         </AreaHead>
         <PeripheralSettingsPanel project={project} />
@@ -218,7 +217,8 @@ export function TabHost() {
   const areaUsable = place.kind === "area" && place.area.kind !== "new" && !!project && areaOpen(place.area, project.tabAvailability);
   // Project setup with its ECU set shows the project summary, not the ECU step (unless asked to change it)
   const infoShown = curArea === "setup" && areaUsable && !!ready?.ecu && !ecuEdit;
-  const hosted = curArea && areaUsable && !infoShown ? stepsIn(curArea, mode) : [];
+  // with the project summary shown, Project setup still asks whether the board is fixed (its board step)
+  const hosted = curArea && areaUsable ? stepsIn(curArea, mode).filter((st) => !infoShown || st !== "ecu") : [];
   useEffect(() => { if (curArea !== "setup") setEcuEdit(false); }, [curArea]);
   // an area opened for the first time shows its first step not filled in yet; after that the step stays put
   useEffect(() => {
@@ -335,8 +335,8 @@ export function TabHost() {
 
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
         {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} measureOf={measureOf} />}
+        {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => { setEcuEdit(true); setPicks((p) => ({ ...p, setup: "ecu" })); }} />}
         {wizard}
-        {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => setEcuEdit(true)} />}
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
