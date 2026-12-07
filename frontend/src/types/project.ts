@@ -116,6 +116,11 @@ export interface ProjectSummary {
   stage?: string;
   stagesDone?: number;
   stagesTotal?: number;
+  /** every workflow stage with its state (progress per phase on the home page) */
+  workflow?: WorkflowStage[];
+  /** from the project's set-up, when known */
+  customer?: string | null;
+  mcu?: string | null;
   /** whose project it is: filled in for the administrator only */
   owner?: string | null;
   ownerName?: string | null;

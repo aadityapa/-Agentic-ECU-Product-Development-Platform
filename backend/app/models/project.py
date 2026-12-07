@@ -128,6 +128,11 @@ class ProjectSummary(BaseModel):
     stage: str = ""
     stagesDone: int = 0
     stagesTotal: int = 0
+    # every workflow stage with its state: the home page shows progress per phase from them
+    workflow: list[WorkflowStage] = Field(default_factory=list)
+    # from the project's set-up, when known
+    customer: Optional[str] = None
+    mcu: Optional[str] = None
     # the account that made the project; filled in for the administrator, who sees everyone's
     owner: Optional[str] = None
     ownerName: Optional[str] = None

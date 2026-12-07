@@ -1,0 +1,145 @@
+// The project's structure: six phases, each with its areas, in the order the work goes.
+// An area is either an existing screen of the studio (shown unchanged) or a new one
+// that is not built yet (a placeholder). The old tab ids stay valid: each opens its area,
+// so a saved tab, a wizard "open the IDE tab" or a link inside a screen still lands right.
+
+import type { Project, WorkflowStageState } from "../../types/project";
+
+export type PhaseId = "config" | "syseng" | "swdesign" | "hwdesign" | "vv" | "status";
+
+export interface AreaDef {
+  id: string;
+  label: string;
+  /** one line for the overview card and the placeholder */
+  desc: string;
+  phase: PhaseId;
+  /** an existing screen of the studio, or one still to be built */
+  kind: "existing" | "new";
+  icon: string;
+  /** the studio tab whose availability (and workflow stage) the area follows; none = always open */
+  tab?: string;
+  /** shared by every project, not this project's own */
+  global?: boolean;
+}
+
+export interface PhaseDef {
+  id: PhaseId;
+  label: string;
+  desc: string;
+  /** the workflow stages counted for this phase's progress */
+  stages: string[];
+}
+
+export const PHASES: PhaseDef[] = [
+  { id: "config", label: "Project Configuration", desc: "The project itself: name, customer, folders, toolchain, and the AI agent with who may use it.", stages: [] },
+  { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements", "clarifications", "architecture"] },
+  { id: "swdesign", label: "Software Design", desc: "K-Stack configuration, the IDE workspace, the build, and the software release.", stages: ["build"] },
+  { id: "hwdesign", label: "Hardware Design", desc: "The ECU hardware: architecture, circuits, schematic, PCB and bill of materials.", stages: [] },
+  { id: "vv", label: "Validation & Verification", desc: "The test bench, the test specification and its automation, runs and the delivery report.", stages: ["simulation", "reports"] },
+  { id: "status", label: "Project Status Report", desc: "Where the project stands: summary, milestones, risks and issues, and the report.", stages: [] },
+];
+
+export const AREAS: AreaDef[] = [
+  // Project Configuration
+  { id: "setup", label: "Project setup", desc: "Name, customer, ECU, folders, toolchain and integration settings of the project.", phase: "config", kind: "existing", icon: "gear", tab: "settings" },
+  { id: "agent", label: "AI agent & access", desc: "Give the AI agent a task and approve its changes; models and access per engineer.", phase: "config", kind: "existing", icon: "chat", tab: "agent" },
+  // System Engineering
+  { id: "board", label: "Hardware board & HSIS", desc: "The Open ECU board matched to the signals, its connectors and HSIS pin functions.", phase: "syseng", kind: "existing", icon: "chip", global: true },
+  { id: "specs", label: "Collect system specifications", desc: "Import or author requirements; upload DBC, LDF, DID and DTC files.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
+  { id: "analysis", label: "Analysis", desc: "Requirement analysis, clarifications and the finalized H/W signals.", phase: "syseng", kind: "existing", icon: "pulse" },
+  { id: "sync", label: "Sync", desc: "Sync from K-Stack: edits made in the K-Stack workspace, conflicts and errors since the last push.", phase: "syseng", kind: "existing", icon: "share" },
+  { id: "sysconfig", label: "System-level configuration", desc: "Pin mapping, MCU peripherals and buses of the applications.", phase: "syseng", kind: "existing", icon: "plug" },
+  { id: "sysarch", label: "System architecture", desc: "The layered architecture of the ECU, its software components and ARXML.", phase: "syseng", kind: "existing", icon: "sitemap", tab: "architecture" },
+  // Software Design
+  { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
+  { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
+  { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
+  { id: "release", label: "Release software", desc: "Version, sign and archive a build as a software release.", phase: "swdesign", kind: "new", icon: "box" },
+  { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU.", phase: "swdesign", kind: "new", icon: "link" },
+  // Hardware Design
+  { id: "hwarch", label: "Hardware architecture", desc: "Blocks of the ECU hardware: supply, MCU, inputs, outputs and transceivers.", phase: "hwdesign", kind: "new", icon: "cube" },
+  { id: "circuit", label: "Circuit design", desc: "Input conditioning, output drivers and protection circuits per signal.", phase: "hwdesign", kind: "new", icon: "pulse" },
+  { id: "schematic", label: "Schematic design", desc: "The ECU schematic from the circuit blocks.", phase: "hwdesign", kind: "new", icon: "file" },
+  { id: "pcb", label: "PCB design", desc: "Board outline, stack-up and design rules.", phase: "hwdesign", kind: "new", icon: "stack" },
+  { id: "pcblayout", label: "PCB layout", desc: "Placement and routing of the board.", phase: "hwdesign", kind: "new", icon: "grid" },
+  { id: "bom", label: "BOM", desc: "Bill of materials with parts, values and suppliers.", phase: "hwdesign", kind: "new", icon: "box" },
+  // Validation & Verification
+  { id: "testenv", label: "Test environment", desc: "The test bench in VEH-SIM or CANoe: simulated ECUs, panels, channels and HIL wiring.", phase: "vv", kind: "existing", icon: "wave", tab: "testenv" },
+  { id: "testspec", label: "Test specification", desc: "One test specification per feature: functional, network and hardware tests.", phase: "vv", kind: "existing", icon: "check" },
+  { id: "flash", label: "Flash", desc: "Flash the build under test onto the bench or HIL ECU before a run.", phase: "vv", kind: "new", icon: "link" },
+  { id: "automation", label: "Automation", desc: "The test scripts: Python (pytest) and CAPL for CANoe.", phase: "vv", kind: "existing", icon: "code" },
+  { id: "reportanalysis", label: "Report analysis", desc: "Results of the test runs: passed, failed, trends and the failing signals.", phase: "vv", kind: "new", icon: "pulse" },
+  { id: "delivery", label: "Delivery report", desc: "Project summary and the complete delivery package.", phase: "vv", kind: "existing", icon: "box", tab: "reports" },
+  // Project Status Report
+  { id: "summary", label: "Status summary", desc: "Project overview: documents, requirements, open questions and the state of each stage.", phase: "status", kind: "existing", icon: "grid", tab: "dashboard" },
+  { id: "milestones", label: "Milestones", desc: "Planned and reached milestones of the project.", phase: "status", kind: "new", icon: "check" },
+  { id: "risks", label: "Risks & issues", desc: "Open risks and issues with owner and due date.", phase: "status", kind: "new", icon: "shield" },
+  { id: "export", label: "Report export", desc: "Export the status report for the customer or management.", phase: "status", kind: "new", icon: "share" },
+];
+
+/** The studio's earlier tab ids, and the area each now opens. */
+export const TAB_TO_AREA: Record<string, string> = {
+  dashboard: "summary",
+  settings: "setup",
+  agent: "agent",
+  requirements: "specs",
+  clarifications: "analysis",
+  architecture: "sysarch",
+  build: "build",
+  ide: "ide",
+  testenv: "testenv",
+  simulation: "testenv",
+  testing: "testspec",
+  reports: "delivery",
+};
+
+export const DEFAULT_AREA = "summary";
+
+export function areasOf(phase: PhaseId): AreaDef[] {
+  return AREAS.filter((a) => a.phase === phase);
+}
+
+export type Place = { kind: "phase"; phase: PhaseDef } | { kind: "area"; area: AreaDef; phase: PhaseDef };
+
+/** What the active tab value opens: a phase overview ("phase:<id>"), an area, or an old tab's area. */
+export function resolvePlace(active: string | null | undefined): Place {
+  const v = active ?? "";
+  if (v.startsWith("phase:")) {
+    const phase = PHASES.find((p) => p.id === v.slice(6));
+    if (phase) return { kind: "phase", phase };
+  }
+  const id = AREAS.some((a) => a.id === v) ? v : TAB_TO_AREA[v] ?? DEFAULT_AREA;
+  const area = AREAS.find((a) => a.id === id)!;
+  return { kind: "area", area, phase: PHASES.find((p) => p.id === area.phase)! };
+}
+
+// Tabs the server's workflow does not list are open in every project.
+const ALWAYS_OPEN = new Set(["dashboard", "settings", "agent", "ide", "testenv"]);
+
+/** Whether the area's screen can be used yet (an area whose tab the workflow still holds is locked). */
+export function areaOpen(area: AreaDef, availability: Record<string, boolean> | undefined): boolean {
+  if (area.kind === "new") return false;
+  if (!area.tab || ALWAYS_OPEN.has(area.tab)) return true;
+  return !!availability?.[area.tab];
+}
+
+export type AreaStatus = WorkflowStageState | "ready" | "locked" | "new";
+
+export function areaStatus(area: AreaDef, project: Pick<Project, "workflow" | "tabAvailability"> | null): AreaStatus {
+  if (area.kind === "new") return "new";
+  if (!areaOpen(area, project?.tabAvailability)) return "locked";
+  const stage = project?.workflow.find((s) => s.id === area.tab);
+  return stage ? stage.state : "ready";
+}
+
+export const STATUS_TEXT: Record<AreaStatus, string> = {
+  pending: "Pending", active: "In progress", done: "Done", blocked: "Blocked",
+  ready: "Available", locked: "Opens later", new: "Not available yet",
+};
+
+/** Done / counted workflow stages of a phase; null when the phase has no stage the server tracks. */
+export function phaseProgress(phase: PhaseDef, workflow: { id: string; state: string }[] | undefined): { done: number; total: number } | null {
+  const stages = (workflow ?? []).filter((s) => phase.stages.includes(s.id));
+  if (stages.length === 0) return null;
+  return { done: stages.filter((s) => s.state === "done").length, total: stages.length };
+}

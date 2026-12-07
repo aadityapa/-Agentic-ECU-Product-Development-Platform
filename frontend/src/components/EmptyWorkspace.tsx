@@ -72,7 +72,9 @@ export function EmptyWorkspace({
           <h2 id="home-start" className="home__starth">Start here</h2>
           <p className="home__lead">{first ? `Welcome, ${first}. ` : ""}Create a project, continue one, or begin from your requirements.</p>
 
-          <div className="start__cols">
+          <MyProjectsCard user={user} onOpen={onOpenProject} onCreateNew={onCreateNew} onOpenExisting={onOpenExisting} />
+
+          <div className="start__cols start__cols--below">
             <div className="start__main">
               <section className="start__group" aria-labelledby="start-proj">
                 <h3 id="start-proj" className="start__h"><span className="start__no">1</span> Project</h3>
@@ -115,8 +117,6 @@ export function EmptyWorkspace({
                 </ol>
               </section>
             </div>
-
-            <MyProjectsCard user={user} onOpen={onOpenProject} />
           </div>
         </section>
       </div>

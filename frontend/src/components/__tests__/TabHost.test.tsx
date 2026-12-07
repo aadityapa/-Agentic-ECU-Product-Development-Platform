@@ -61,46 +61,77 @@ function renderWith(availability: Record<string, boolean>) {
   );
 }
 
-describe("TabHost gating", () => {
+describe("TabHost by phase", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(projectClient, "snapshot").mockResolvedValue(snapshot);
   });
 
-  it("renders only available tabs and hides gated ones", () => {
-    renderWith({
-      dashboard: true,
-      requirements: true,
-      settings: true,
-      architecture: false,
-      build: false,
-    });
+  it("shows the phase bar and the side menu grouped by phase, in order", () => {
+    renderWith({ dashboard: true, settings: true });
+    const bar = screen.getByTestId("phasebar");
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.replace(/^\d+/, ""))).toEqual([
+      "Project Configuration", "System Engineering", "Software Design", "Hardware Design",
+      "Validation & Verification", "Project Status Report",
+    ]);
     const strip = screen.getByTestId("tabstrip");
-    expect(within(strip).getByText("Requirements")).toBeInTheDocument();
-    expect(within(strip).getByText("Dashboard")).toBeInTheDocument();
-    expect(within(strip).queryByText("Architecture")).toBeNull();
-    expect(within(strip).queryByText("Build")).toBeNull();
+    const groups = within(strip).getAllByRole("tablist");
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Project Configuration", "System Engineering", "Software Design", "Hardware Design",
+      "Validation & Verification", "Project Status Report",
+    ]);
+    expect(within(groups[1]).getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
+      "System-level configuration", "System architecture",
+    ]);
+    expect(within(groups[3]).getAllByRole("tab")).toHaveLength(6);
   });
 
-  it("renders the Dashboard for the dashboard tab", async () => {
+  it("opens on the status summary (the Dashboard), as before", async () => {
     renderWith({ dashboard: true, requirements: true, settings: true });
-    // Dashboard shows the project name as its heading
+    expect(screen.getByRole("tab", { name: "Status summary" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByText("X")).toBeInTheDocument();
   });
 
-  it("does not surface legacy folded-in tabs (P5 collapse)", () => {
-    // Communication/SWC/BSW/MCAL etc. are folded into Classification/Architecture
-    // and are no longer standalone tabs even if availability flags them.
-    renderWith({ dashboard: true, communication: true, settings: true });
-    const strip = screen.getByTestId("tabstrip");
-    expect(within(strip).queryByText("Communication")).toBeNull();
-    expect(within(strip).getByText("Dashboard")).toBeInTheDocument();
-  });
-
-  it("renders the setup form for the settings tab", async () => {
+  it("renders the setup form for Project setup", async () => {
     renderWith({ dashboard: true, settings: true });
-    await userEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Project setup" }));
     const panel = screen.getByTestId("tabpanel");
     expect(within(panel).getByText("Project setup")).toBeInTheDocument();
+  });
+
+  it("keeps an area locked while the workflow has not reached it", async () => {
+    renderWith({ dashboard: true, settings: true, architecture: false });
+    await userEvent.click(screen.getByRole("tab", { name: "System architecture" }));
+    expect(screen.getByTestId("area-locked")).toHaveTextContent("opens when the project's workflow reaches it");
+  });
+
+  it("shows a new area as not available yet, without data", async () => {
+    renderWith({ dashboard: true, settings: true });
+    await userEvent.click(screen.getByRole("tab", { name: "PCB layout" }));
+    const area = screen.getByTestId("area-new");
+    expect(area).toHaveTextContent("PCB layout");
+    expect(area).toHaveTextContent("Not available yet");
+  });
+
+  it("shows a phase overview with one card per area, tagged Existing or New", async () => {
+    renderWith({ dashboard: true, settings: true });
+    await userEvent.click(within(screen.getByTestId("phasebar")).getByRole("button", { name: /Software Design/ }));
+    const ov = screen.getByTestId("phase-overview");
+    const cards = within(ov).getAllByRole("button");
+    expect(cards.map((c) => c.querySelector(".ph-card__name")?.textContent)).toEqual(
+      ["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
+    expect(cards[0]).toHaveTextContent("Existing");
+    expect(cards[3]).toHaveTextContent("New");
+    await userEvent.click(cards[3]);
+    expect(screen.getByTestId("area-new")).toHaveTextContent("Release software");
+  });
+
+  it("marks the hardware board as global", async () => {
+    renderWith({ dashboard: true, settings: true });
+    await userEvent.click(within(screen.getByTestId("phasebar")).getByRole("button", { name: /System Engineering/ }));
+    const board = within(screen.getByTestId("phase-overview")).getAllByRole("button")[0];
+    expect(board).toHaveTextContent("Hardware board & HSIS");
+    expect(board).toHaveTextContent("Global");
   });
 });

@@ -245,7 +245,7 @@ describe("Sync from K-Stack", () => {
     const tabs: string[] = [];
     render(<TitleBar project={project} onOpenTab={(t) => tabs.push(t)} />);
     await userEvent.click(screen.getByRole("button", { name: "Sync from K-Stack" }));
-    expect(tabs).toEqual(["dashboard"]);
+    expect(tabs).toEqual(["sync"]);     // the Sync area (K-Stack panel)
     // the K-Stack panel comes on the page after the click: it takes the request, connects and syncs
     render(<KStackAgentPanel workspace={ws} />);
     const sync = await screen.findByRole("region", { name: "Sync from K-Stack" });
