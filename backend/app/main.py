@@ -27,6 +27,7 @@ from app.api import (
     workspace,
     export,
     governance,
+    ide,
     inputs,
     kstack,
     projects,
@@ -92,6 +93,7 @@ app.include_router(delivery.router)
 app.include_router(export.router)
 app.include_router(suggestions.router)
 app.include_router(chat.router)
+app.include_router(ide.router)
 
 
 def _provider_selfcheck() -> None:

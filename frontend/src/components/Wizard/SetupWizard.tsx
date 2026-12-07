@@ -39,6 +39,7 @@ import { choicesOf, defaultNodes } from "./networkNodes";
 import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
 import { HwSignals } from "./HwSignalsTab";
+import { RequiredModulesPanel } from "../IdeBuild/RequiredModulesPanel";
 import { applyMerges, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
 import { PinMapping, type BusRow } from "./PinMapping";
 import { TestSpecView } from "./TestSpecView";
@@ -1711,6 +1712,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             {boardOpen ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
             </>
             )}
+            {createdId && <RequiredModulesPanel projectId={createdId} wizard />}
           </>
         );
 

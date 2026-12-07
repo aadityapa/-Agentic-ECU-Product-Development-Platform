@@ -2,14 +2,15 @@ import { describe, it, expect } from "vitest";
 import { TAB_DEFS, visibleTabs } from "../Tabs/tabRegistry";
 
 describe("tabRegistry", () => {
-  it("defines the 8 trimmed-flow tabs", () => {
-    expect(TAB_DEFS).toHaveLength(8);
+  it("defines the 8 trimmed-flow tabs and the IDE Workspace & Build tab", () => {
+    expect(TAB_DEFS).toHaveLength(9);
     expect(TAB_DEFS.map((t) => t.id)).toEqual([
       "dashboard",
       "requirements",
       "clarifications",
       "architecture",
       "build",
+      "ide",
       "simulation",
       "reports",
       "settings",

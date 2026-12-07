@@ -28,6 +28,7 @@ export type TabId =
   | "clarifications"
   | "architecture"
   | "build"
+  | "ide"
   | "simulation"
   | "reports"
   | "settings";

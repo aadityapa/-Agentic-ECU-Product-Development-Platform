@@ -1,0 +1,149 @@
+{
+  "_comment": "IDEs, compilers and the versions the studio supports. Edit this file to change a range; no code change is needed.",
+  "_todo": "TODO(KARNEX): every 'supported' range below is a PLACEHOLDER. Confirm the real minimum (and, where one exists, maximum) version of each IDE and compiler before release. 'max' is inclusive and compared on its own length: max 1.10 accepts 1.10.6.",
+  "licenseGraceHours": 72,
+  "ides": [
+    {
+      "id": "aurix", "label": "AURIX Studio", "vendor": "Infineon",
+      "displayName": "AURIX.*(Development )?Studio",
+      "exe": ["AURIX-Studio.exe", "eclipse.exe"],
+      "console": ["eclipsec.exe", "AURIX-Studioc.exe"],
+      "folders": ["{drive}/Infineon/AURIX-Studio-*", "{pf}/Infineon/AURIX-Studio-*", "{home}/AURIX-Studio-*", "{pf}/Infineon/AURIX Development Studio*"],
+      "versionFrom": ["registry", "folder"],
+      "supported": {"min": "1.9", "max": "1.10"},
+      "toolchains": ["tasking", "aurix-gcc"],
+      "build": "eclipse"
+    },
+    {
+      "id": "s32ds", "label": "S32 Design Studio", "vendor": "NXP",
+      "displayName": "S32 Design Studio",
+      "exe": ["s32ds.exe"],
+      "console": ["eclipsec.exe"],
+      "folders": ["{drive}/NXP/S32DS*/eclipse", "{pf}/NXP/S32DS*/eclipse"],
+      "versionFrom": ["registry", "folder"],
+      "supported": {"min": "3.5"},
+      "toolchains": ["arm-gcc"],
+      "build": "eclipse"
+    },
+    {
+      "id": "e2studio", "label": "e2 studio", "vendor": "Renesas",
+      "displayName": "e2 studio",
+      "exe": ["e2studio.exe"],
+      "console": ["e2studioc.exe", "eclipsec.exe"],
+      "folders": ["{drive}/Renesas/e2_studio*/eclipse", "{pf}/Renesas/e2_studio*/eclipse", "{drive}/Renesas/e2studio*/eclipse", "{pf}/Renesas/e2studio/eclipse"],
+      "versionFrom": ["registry", "folder"],
+      "supported": {"min": "2024-07"},
+      "toolchains": ["ccrh", "ccrl"],
+      "build": "eclipse"
+    },
+    {
+      "id": "mplab", "label": "MPLAB X", "vendor": "Microchip",
+      "displayName": "MPLAB X IDE",
+      "exe": ["mplab_ide64.exe", "mplab_ide.exe"],
+      "console": [],
+      "folders": ["{pf}/Microchip/MPLABX/v*/mplab_platform/bin"],
+      "versionFrom": ["registry", "folder"],
+      "supported": {"min": "6.20"},
+      "toolchains": ["xc16", "xc32"],
+      "build": "mplab"
+    },
+    {
+      "id": "cmake", "label": "CMake only", "vendor": "",
+      "displayName": "^CMake$",
+      "exe": ["cmake.exe", "cmake"],
+      "console": [],
+      "folders": ["{pf}/CMake/bin"],
+      "versionFrom": ["run", "registry"],
+      "versionArgs": ["--version"],
+      "supported": {"min": "3.20"},
+      "toolchains": ["tasking", "aurix-gcc", "arm-gcc", "ccrh", "ccrl", "xc16", "xc32"],
+      "build": "cmake"
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "tasking", "label": "TASKING VX", "family": "tasking",
+      "displayName": "TASKING.*TriCore",
+      "exe": ["cctc.exe"],
+      "folders": ["{pf}/TASKING/TriCore*/ctc/bin", "{drive}/TASKING/TriCore*/ctc/bin"],
+      "inIde": [],
+      "versionFrom": ["registry", "folder", "run"],
+      "versionArgs": ["--version"],
+      "supported": {"min": "6.3r1"},
+      "size": ""
+    },
+    {
+      "id": "aurix-gcc", "label": "AURIX GCC", "family": "gcc",
+      "displayName": "TriCore.*GCC|HighTec",
+      "exe": ["tricore-elf-gcc.exe", "tricore-gcc.exe"],
+      "folders": ["{pf}/HighTec/toolchains/tricore/v*/bin"],
+      "inIde": ["tools/Compilers/tricore-gcc*/bin", "tools/Compilers/*/bin"],
+      "versionFrom": ["run", "folder"],
+      "versionArgs": ["--version"],
+      "supported": {"min": "11.3"},
+      "size": "tricore-elf-size.exe"
+    },
+    {
+      "id": "arm-gcc", "label": "ARM GCC", "family": "gcc",
+      "displayName": "GNU Arm Embedded|Arm GNU Toolchain",
+      "exe": ["arm-none-eabi-gcc.exe", "arm-none-eabi-gcc"],
+      "folders": ["{pf}/GNU Arm Embedded Toolchain/*/bin", "{pf}/Arm GNU Toolchain arm-none-eabi/*/bin"],
+      "inIde": ["../S32DS/build_tools/gcc_v*/gcc-*/bin", "../S32DS/build_tools/gcc*/bin"],
+      "versionFrom": ["run", "folder"],
+      "versionArgs": ["--version"],
+      "supported": {"min": "10.2"},
+      "size": "arm-none-eabi-size.exe"
+    },
+    {
+      "id": "ccrh", "label": "CC-RH", "family": "ccrh",
+      "displayName": "CC-RH",
+      "exe": ["ccrh.exe"],
+      "folders": ["{pf}/Renesas Electronics/CS+/CC/CC-RH/V*/bin", "{pf}/Renesas/RH/*/bin"],
+      "inIde": [],
+      "versionFrom": ["registry", "folder", "run"],
+      "versionArgs": ["-V"],
+      "supported": {"min": "2.05"},
+      "size": ""
+    },
+    {
+      "id": "ccrl", "label": "CC-RL", "family": "ccrh",
+      "displayName": "CC-RL",
+      "exe": ["ccrl.exe"],
+      "folders": ["{pf}/Renesas Electronics/CS+/CC/CC-RL/V*/bin", "{pf}/Renesas/RL78/*/bin"],
+      "inIde": [],
+      "versionFrom": ["registry", "folder", "run"],
+      "versionArgs": ["-V"],
+      "supported": {"min": "1.12"},
+      "size": ""
+    },
+    {
+      "id": "xc16", "label": "XC16", "family": "gcc",
+      "displayName": "MPLAB XC16",
+      "exe": ["xc16-gcc.exe"],
+      "folders": ["{pf}/Microchip/xc16/v*/bin"],
+      "inIde": [],
+      "versionFrom": ["folder", "run"],
+      "versionArgs": ["--version"],
+      "supported": {"min": "2.00"},
+      "size": ""
+    },
+    {
+      "id": "xc32", "label": "XC32", "family": "gcc",
+      "displayName": "MPLAB XC32",
+      "exe": ["xc32-gcc.exe"],
+      "folders": ["{pf}/Microchip/xc32/v*/bin"],
+      "inIde": [],
+      "versionFrom": ["folder", "run"],
+      "versionArgs": ["--version"],
+      "supported": {"min": "4.30"},
+      "size": "xc32-size.exe"
+    }
+  ],
+  "kstackStatic": ["BSW/{module}", "Static/{module}", "Source/{module}", "Bsw/{module}", "MCAL/{module}"],
+  "moduleDeps": {
+    "Dio": ["Port"], "Adc": ["Mcu", "Port"], "Pwm": ["Mcu", "Port"], "Icu": ["Mcu", "Port"],
+    "Gpt": ["Mcu"], "Spi": ["Mcu", "Port"], "Wdg": ["Mcu"], "Can": ["Mcu", "Port"], "Lin": ["Mcu", "Port"],
+    "CanIf": ["Can"], "LinIf": ["Lin"], "PduR": [], "Com": ["PduR"], "CanTp": ["CanIf", "PduR"],
+    "IoHwAb": ["Dio"], "EcuM": ["Mcu"], "Mcu": [], "Port": [], "Det": []
+  }
+}

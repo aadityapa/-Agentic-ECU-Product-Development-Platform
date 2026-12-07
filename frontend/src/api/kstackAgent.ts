@@ -22,6 +22,25 @@ export interface DeviceChoice { vendor?: string; family?: string; part: string; 
 /** Modules that need K-Stack's data of the device and package (pins, clocks, peripherals). */
 export const MCAL_HARDWARE = ["Mcu", "Port", "Dio", "Adc", "Pwm", "Icu", "Ocu", "Gpt", "Spi", "I2c", "Uart", "Wdg", "Fls", "Fee", "Eep", "Dma", "Hsm"];
 
+/** The K-Stack modules the project's signals need (IDE Workspace & Build, Required modules); null when unknown. */
+export async function requiredModules(projectId: string): Promise<string[] | null> {
+  try {
+    const r = await fetch(`/api/projects/${projectId}/ide/modules`);
+    if (!r.ok) return null;
+    const v = (await r.json()) as { kstackModules?: string[] };
+    return Array.isArray(v?.kstackModules) && v.kstackModules.length ? v.kstackModules : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Generate only the hardware drivers and IoHwAb that are required; K-Stack's other modules stay. */
+export function onlyRequired(all: string[], required: string[] | null): { modules: string[]; left: string[] } {
+  if (!required) return { modules: all, left: [] };
+  const left = all.filter((m) => (MCAL_HARDWARE.includes(m) || m === "IoHwAb") && !required.includes(m));
+  return { modules: all.filter((m) => !left.includes(m)), left };
+}
+
 /**
  * The project's own folder on this PC as the place of the K-Stack project. K-Stack's agent makes a
  * new project only in its own projects folder (Documents\KStack Projects); it does open a project
@@ -1298,12 +1317,14 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     doing("Generate", `K-Stack generates the code of ${run.project.modules.length || ws.modules.length} modules. A module that still has errors is left out.`, 0.2);
     try {
       // only what K-Stack generates for this family: a module without a generator would only write an #error
-      const all = run.project.modules.length ? run.project.modules : ws.modules;
+      const req = onlyRequired(run.project.modules.length ? run.project.modules : ws.modules, await requiredModules(ws.projectId));
+      const all = req.modules;
       const without = notGenerated(kn, all);
-      run.generated = await k.post<AgentGenerate>(`/api/projects/${id}/generate`, without.length ? { modules: all.filter((m) => !without.includes(m)) } : {});
+      run.generated = await k.post<AgentGenerate>(`/api/projects/${id}/generate`, without.length || req.left.length ? { modules: all.filter((m) => !without.includes(m)) } : {});
       const ok = run.generated.modules.filter((m) => m.success).length, bad = run.generated.modules.length - ok;
       step("Generate", bad === 0, `${ok} module(s) generated${bad ? `, ${bad} not: ${run.generated.modules.filter((m) => !m.success).map((m) => m.module).join(", ")}` : ""}. Output: ${run.generated.output}`
-        + (without.length ? ` Not generated: ${without.join(", ")} (K-Stack has no generator for them on ${run.project.part}).` : ""));
+        + (without.length ? ` Not generated: ${without.join(", ")} (K-Stack has no generator for them on ${run.project.part}).` : "")
+        + (req.left.length ? ` Left out, no signal needs them (Required modules): ${req.left.join(", ")}.` : ""));
     } catch (e) { fail("Generate", e); }
   }
   stop();

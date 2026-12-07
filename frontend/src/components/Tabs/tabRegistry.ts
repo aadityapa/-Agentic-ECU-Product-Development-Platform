@@ -48,6 +48,7 @@ export const TAB_DEFS: TabDef[] = [
   { id: "clarifications", label: "Clarifications", hint: "Detailed classification, platform & L1.", phase: 3, group: "capture", icon: "chat" },
   { id: "architecture", label: "Architecture", hint: "AI layered architecture, SWC code & ARXML.", phase: 4, group: "design", icon: "sitemap" },
   { id: "build", label: "Build", hint: "Detect tools, open K-Stack + IDE, build.", phase: 5, group: "integration", icon: "hammer" },
+  { id: "ide", label: "IDE Workspace & Build", hint: "Create the IDE project from K-Stack output, keep it in sync, build it.", phase: 5, group: "integration", icon: "code" },
   { id: "simulation", label: "Simulation", hint: "CANoe (or equivalent) network simulation.", phase: 6, group: "verification", icon: "wave" },
   { id: "reports", label: "Reports", hint: "Reporting & delivery package.", phase: 7, group: "delivery", icon: "box" },
   { id: "settings", label: "Settings", hint: "Project, toolchain & integration settings.", phase: 1, group: "system", icon: "gear" },
@@ -56,7 +57,8 @@ export const TAB_DEFS: TabDef[] = [
 /** Ordered visible tabs given the availability map. */
 export function visibleTabs(availability: Record<string, boolean> | undefined): TabDef[] {
   if (!availability) return TAB_DEFS.filter((t) => t.id === "dashboard" || t.id === "settings");
-  return TAB_DEFS.filter((t) => availability[t.id]);
+  // IDE Workspace & Build is in every project (the server's workflow does not list it)
+  return TAB_DEFS.filter((t) => t.id === "ide" || availability[t.id]);
 }
 
 export interface TabGroup {
