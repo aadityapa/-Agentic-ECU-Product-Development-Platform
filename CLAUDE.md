@@ -6,7 +6,7 @@
 > *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · `main`: the 3D view and Simulate recover after a deployment and keep failures inside the 3D panel (commit that carries this line), on top of `1afd783` (Project setup information), dark colours with the SVG logo (`1cc82d6`) and the vehicle-domain pop-up (`26f2f21`) · AWS runs `429bdd5` (KARNEX logo with the light theme) until the deployment of this `main`
+**Last updated:** 2026-12-07 · `main`: the 3D view and Simulate recover after a deployment and keep failures inside the 3D panel (commit that carries this line), on top of `1afd783` (Project setup information), dark colours with the SVG logo (`1cc82d6`) and the vehicle-domain pop-up (`26f2f21`) · pushed by the engineer; AWS runs `fd0744a` (deployed 2026-12-07 20:48 IST with `sudo karnex-pull`; app and nginx containers recreated and up; live page checked: dark look with the SVG logo)
 
 ---
 
@@ -372,6 +372,7 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 
 ## Change log
 
+- 2026-12-07 — Deployed `fd0744a` to AWS (dark colours with the SVG logo, Project setup information, 3D view recovery): pushed by the engineer, `sudo karnex-pull`, server checkout at `fd0744a`, containers up, live page shows the dark look and the SVG logo.
 - 2026-12-07 — 3D view and Simulate errors on AWS: an open page asked for the 3D file of the previous deployment (404) and the setup screen failed; it now reloads once, 3D failures stay in the 3D panel, WebGL start and context handling made sturdier. Frontend 310 pass (3 new), tsc clean, vite build OK; backend unchanged. Merged into `main` on top of `1afd783`.
 - 2026-12-07 — Project setup's project information (summary strip, Customer, Contacts, Commercial, Milestones, Technical baseline, Compliance, Documents, Studio settings; autosave; documents per slot) with its backend; My projects cards show customer and status; areas no longer read "done" before the project is created; domain pop-up solid in the dark theme. Frontend 307 pass, tsc clean, vite build OK; backend: the 12 new tests pass, full suite has the same failures as before on this PC (5 K-Stack / D:\ path tests and the PC-scan script's line endings). Committed on `main`, not pushed, not deployed.
 - 2026-12-07 — Old dark colours back, with the engineer's white and yellow KARNEX SVG logo on the landing page, Start here, sign-in and the project header; Home button and small phase cards kept. Frontend 301 pass, tsc clean, vite build OK, screenshots checked. Merged into `main` (`1cc82d6`), not pushed, not deployed.
