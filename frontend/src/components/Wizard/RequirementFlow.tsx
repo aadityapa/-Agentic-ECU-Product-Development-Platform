@@ -477,7 +477,8 @@ function Sync({ files, extras, onSynced }: Props) {
   const inCount = n < 0 ? 0 : Math.min(n, total);
   const done = n >= total;
   const pct = Math.round((inCount / Math.max(1, total)) * 100);
-  // around an ellipse, starting half a step from the top so no card sits on the heading
+  const shown = done || total === 0 ? -1 : Math.max(n, 0);           // the one file on screen
+  // each file comes from its own point on an ellipse, starting half a step from the top so no card sits on the heading
   const at = items.map((_, i) => {
     const a = ((-90 + ((i + 0.5) * 360) / total) * Math.PI) / 180;
     return { x: CX + RX * Math.cos(a), y: CY + RY * Math.sin(a) };
@@ -502,8 +503,9 @@ function Sync({ files, extras, onSynced }: Props) {
             </radialGradient>
           </defs>
           <circle className="reqs__halo" cx={CX} cy={CY} r={150} fill="url(#reqs-glow)" />
-          {at.map((p, i) => {
-            const st = i < inCount ? "in" : i === n ? "now" : "wait";
+          {shown >= 0 && [shown].map((i) => {
+            const p = at[i];
+            const st = i === n ? "now" : "wait";
             return (
               <g key={items[i]} className={`reqs__ray is-${st}`}>
                 <line x1={p.x} y1={p.y} x2={CX} y2={CY} />
@@ -533,23 +535,23 @@ function Sync({ files, extras, onSynced }: Props) {
           )}
         </svg>
 
-        <ul className="reqs__items" aria-label="Items to sync">
-          {items.map((name, i) => {
-            const p = at[i];
-            const st = i < inCount ? "in" : i === n ? "now" : "wait";
-            return (
-              <li key={name} className={`reqs__card is-${st}`} style={{ left: pctX(p.x), top: pctY(p.y) }}>
-                <span className="reqs__card-in" style={v({ "--d": `${-i * 0.45}s` })}>
-                  <span className="reqs__tag" aria-hidden>{tagOf(name)}</span>
-                  <span className="reqs__text">
-                    <span className="reqs__name">{name}</span>
-                    <span className="reqs__state">{st === "in" ? "Synced" : st === "now" ? "Moving in" : "Waiting"}</span>
-                  </span>
-                  {st === "in" && <span className="reqs__tick" aria-hidden>✓</span>}
-                </span>
-              </li>
-            );
-          })}
+        {/* one file at a time: only the file moving in now is drawn, so no two cards overlap */}
+        {shown >= 0 && (
+          <div key={`card${shown}`} className={`reqs__card reqs__card--one is-${shown === n ? "now" : "wait"}`} aria-hidden
+            style={{ left: pctX(at[shown].x), top: pctY(at[shown].y) }}>
+            <span className="reqs__card-in" style={v({ "--d": "0s" })}>
+              <span className="reqs__tag">{tagOf(items[shown])}</span>
+              <span className="reqs__text">
+                <span className="reqs__name">{items[shown]}</span>
+                <span className="reqs__state">{shown === n ? `Moving in · ${shown + 1} of ${total}` : `Next · 1 of ${total}`}</span>
+              </span>
+            </span>
+          </div>
+        )}
+        <ul className="sr-only" aria-label="Items to sync">
+          {items.map((name, i) => (
+            <li key={name}>{name}: {i < inCount ? "synced" : i === n ? "moving in" : "waiting"}</li>
+          ))}
         </ul>
 
         {/* the file itself flying along its line into the button, with a comet trail */}

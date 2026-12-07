@@ -1408,3 +1408,8 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .kss__pre { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
 .kss__pre li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; }
 .kss__pre li span:last-child { color: var(--ok); white-space: nowrap; } .kss__pre li.is-conflict { border-color: #4a3a78; } .kss__pre li.is-conflict span:last-child { color: #c4a3ff; }
+/* one file at a time: the card fades in at its point, then flies into the Sync button */
+.reqs__card--one { width: 34%; z-index: 2; }
+.reqs__card--one.is-now .reqs__card-in { animation: reqs-one .32s ease-out both; }
+@keyframes reqs-one { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .reqs__card--one.is-now .reqs__card-in { animation: none; } }

@@ -431,8 +431,9 @@ describe("SetupWizard", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Sync all files" }));
     const items = screen.getByRole("list", { name: "Items to sync" });
-    expect(within(items).getByText("spec.txt")).toBeInTheDocument();
-    expect(within(items).getByText("2 functions from the documents")).toBeInTheDocument();
+    expect(within(items).getByText(/^spec\.txt:/)).toBeInTheDocument();
+    expect(within(items).getByText(/^2 functions from the documents:/)).toBeInTheDocument();
+    expect(document.querySelectorAll(".reqs__card").length).toBeLessThanOrEqual(1);    // one file on screen at a time
     expect(await screen.findByText("Sync finished. 2 things need your attention", {}, { timeout: 8000 })).toBeInTheDocument();
     await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ can: 2, hsOut: 7 }), null));
 

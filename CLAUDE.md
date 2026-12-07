@@ -2,10 +2,11 @@
 
 > **Keep this file current.** Update it in the same change as any code, decision or deployment
 > change: what was made goes to *Made*, what is left goes to *Remaining*, and every decision
-> goes to *Decisions*. Update *Last updated* each time. A change is not finished until this
+> goes to *Decisions*. Update *Last updated* each time. Every request the engineer gives goes to
+> *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · branch `feature/agent-openai`: project AI agent is OpenAI-only (Claude models, Anthropic key and OpenRouter mode removed) and the AI models and access page is drawn solid on top of the start page; committed on the branch, not pushed, not deployed (live is still `df58cf6`) · before it: `main` pushed with the project AI agent's OpenAI models and one-key OpenRouter mode (`52f2458`, merged from `feature/agent-openai`); deployed on AWS 2026-12-07 (`df58cf6`, `sudo karnex-pull` from the EC2 Session Manager; checked: site 200, new admin page in the served JS, OpenAI models in the app container) · `main` pushed with: wizard step 13 IDE Workspace & Build (`2052d12`), Sync from K-Stack and its gap fixes (`c4de6a9`); deployed on AWS 2026-12-07 (`51891ed`, `sudo karnex-pull`, three containers up) · latest commit on `main`: `3b691d7` PWM_OUT_M1–M4 routed to eGTM (2026-12-07, pushed and deployed with `3cd53c1`); before it the project AI agent (Claude, per-project, admin model access), pushed to GitHub; before it `b467dae` / `64f300c` (K-Stack SWC agent 0204–0209 …) · live on AWS: `df58cf6` (deployed 2026-12-07 with `sudo karnex-pull` from the EC2 Session Manager; checked: IDE and kstack-sync API routes, wizard step 13 and Sync from K-Stack in the served page)
+**Last updated:** 2026-12-07 · branch `feature/agent-openai`: the requirement sync screen shows one file at a time, and this file has the engineer's prompt log; committed on the branch, not pushed, not deployed · live on AWS: `e5bd245` (project AI agent OpenAI-only, AI models and access drawn solid on top; pushed to `main` and deployed 2026-12-07 with `sudo karnex-pull` from the EC2 Session Manager; checked: three containers up, site 200, the served page has the OpenAI-only admin page) · before it: `main` pushed with the project AI agent's OpenAI models and one-key OpenRouter mode (`52f2458`, merged from `feature/agent-openai`); deployed on AWS 2026-12-07 (`df58cf6`, `sudo karnex-pull` from the EC2 Session Manager; checked: site 200, new admin page in the served JS, OpenAI models in the app container) · `main` pushed with: wizard step 13 IDE Workspace & Build (`2052d12`), Sync from K-Stack and its gap fixes (`c4de6a9`); deployed on AWS 2026-12-07 (`51891ed`, `sudo karnex-pull`, three containers up) · latest commit on `main`: `3b691d7` PWM_OUT_M1–M4 routed to eGTM (2026-12-07, pushed and deployed with `3cd53c1`); before it the project AI agent (Claude, per-project, admin model access), pushed to GitHub; before it `b467dae` / `64f300c` (K-Stack SWC agent 0204–0209 …) · live on AWS: `df58cf6` (deployed 2026-12-07 with `sudo karnex-pull` from the EC2 Session Manager; checked: IDE and kstack-sync API routes, wizard step 13 and Sync from K-Stack in the served page)
 
 ---
 
@@ -137,6 +138,7 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - **Agent file access:** two roots only, the project folder and the studio's own data of the project; `agent/`, `_auth`, `_admin`, `.env`, `*.key`, `secret*`, `chat.json`, `.git` and paths outside the roots are refused; text files up to 2 MB.
 - **PWM_OUT_M1–M4 on TC4D7 use eGTM, not T2CCU0** (KARNEX, 2026-12-07): the HSIS names T2CCU0_1..4 on P34.1–P34.4 (U11/T12/U12/T13) are real functions of the standby controller (SCR, XC800) only, which the TriCore MCAL / K-Stack Port and Pwm cannot drive (Infineon TC4Dx SCR pin table). The board data now names EGTM_TOM1_13_TOUT146 (M1, U11), EGTM_TOM1_14_TOUT147 (M2, T12), EGTM_TOM1_15_TOUT148 (M3, U12), EGTM_TOM1_10_TOUT149 (M4, T13): one TOM block, non-inverted, ALT9. No T2CCU0→eGTM alias; K-Stack's device data is right to leave T2CCU0 out. K-Stack adds ALT8–ALT15 to its TC4D7 PortPinMode (KARNEX: done in K-Stack).
 - **Wizard step 13, IDE Workspace & Build** (KARNEX, 2026-12-07): a new project's wizard ends with step 13 after Review, the same `IdeWorkspacePage` as the project tab (one component, one service). After Create project the wizard shows what was created (the K-Stack panel) with "Continue to IDE Workspace & Build"; step 13 opens only once the project exists. The wizard never leaves by itself: it goes to the project only on the engineer's click ("Go to Dashboard" on step 13, or Close), and links on step 13 (Open in Review, Ask Agent) close it and open that tab. Editing an existing project's hardware keeps its 8 steps and "Go to the project". A page refresh after the project was created still opens the project, not the wizard (unchanged).
+- **Requirement sync, one file at a time** (engineer, 2026-12-07): the "Syncing everything into the project" screen draws only the file moving in now (at its own point on the ellipse, with its ray and flight into the Sync button), labelled "Moving in · n of N"; the others are not drawn, so cards never overlap. The full list with each file's state stays for screen readers (`Items to sync`, `sr-only`).
 
 ## Made
 
@@ -168,6 +170,7 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - Project AI agent: backend `services/agent_admin.py` (key, models, access, usage per engineer and month in `<data>/_admin/ai_usage.json`), `services/agent_service.py` (settings, memory, runs, tools `project_overview`, `list_files`, `read_file`, `search_files`, `knowledge_search`, `run_parameter_check`, `propose_edit`, `propose_new_file`, `remember`; approve/reject/undo), `api/agent.py` (`/api/admin/ai[/key|/test]`, `/api/ai/access`, `/api/projects/{id}/agent[/settings|/runs|/memory]`). Frontend `api/agentClient.ts`, `components/Agent/` (`AgentPanel` = Agent tab, `AgentAdmin` = AI models and access, opened from the start page's account bar or the Agent tab for an administrator, `AgentModelField` = model dropdown in the wizard's first step and `ProjectAgentSettingsCard` in project Settings), `agent.css`. Tests: `tests/test_agent.py`, `__tests__/agent.test.tsx`. OpenAI only: `agent_admin.api_key()`, `key_status()`, `set_key(key)`, `ready()`; `agent_service._client()` and the `_OpenAIChat` step adapter; the admin page (`AgentAdmin`, one `KeyCard`) renders through a portal on `<body>`, solid, above the start page, Escape closes.
 
 - Sync from K-Stack: backend `services/kstack_sync.py` (baseline, keep, compare, adopt, history; `<data>/<project>/kstack_sync.json`), `api/kstack_sync.py` (`GET /api/projects/{id}/kstack-sync`, `PUT …/settings`, `POST …/compare`, `…/adopt`, `…/baseline`). Frontend `api/kstackSync.ts` (`readKStack`, `syncFromKStack`, `recordPush`, `withoutKept`, `undecided`), `Wizard/KStackSyncPanel.tsx` (summary, error list with status filter, What changed in K-Stack dialog, settings, history; `PrePushDialog`), wired into `KStackAgentPanel` (sync on connect, sync before push); `buildInKStack(..., opts { keep, baseline })` with the Baseline stage; `verifyAgainstRequirements(..., keep)`. Styles `.kss__*` in `wizard.css`. Tests: `tests/test_kstack_sync.py`, `__tests__/kstackSync.test.tsx`, `kstackAgent.test.tsx` updated for the Baseline stage. Mock-up: https://claude.ai/artifact/J8iCSMQVnhnczjVEPrnsnY
+- Requirement sync screen: `Wizard/RequirementFlow.tsx` `Sync` draws one card (`reqs__card--one`, fade-in `reqs-one` in `wizard.css`) and one ray; the full list is `sr-only`. Test: `SetupWizard.test.tsx` checks at most one card on screen.
 
 ## Remaining
 
@@ -192,9 +195,81 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - **Infrastructure:** optional RDS database (needs approval). HTTPS is done by Caddy in front of nginx.
 - **Open question:** whether "start all fresh" on deploy should wipe projects and accounts (today: restart only).
 
+## Engineer's requests (prompt log)
+
+> The engineer's own requests to Claude, in order, as typed (long ones shortened with …; decision-card choices in brackets).
+> Add every new request here when the work for it is done. Secrets, keys and passwords are never written here.
+
+- 2026-12-06 07:56 — What is current pin mapping concept ?
+- 2026-12-06 07:59 — ok then show me the I/O pin mapping mock UI
+- 2026-12-06 08:09 — what was the last update today give me entire summary
+- 2026-12-06 08:13 — what are the steps 1-6 in last command?
+- 2026-12-06 08:18 — (K-Stack run diagnosis: ~1,000 refused values: wrong Port pin names, containers never created, made-up parameters pushed, Dio channels built wrongly; real findings Adc/Mcu/CAN clock/CanIf/LinIf/DCDC init/diagnostic PDU names; 6-step fix plan) step 1-6 need to fix now
+- 2026-12-06 09:27 — Have you moved or copied these changes to the Device
+- 2026-12-06 09:28 — Once KSTACK project is created then 1. KARNEX AI Studio should configure the all BSW Modules based on the Specification analysis (MCAL Driver, Dio ports &DIOChannels, PwmChannels, CanDriver, LinDriver etc.) . Should create the all containers like if 4 DIO HwSignals then create 4Diochannels in DioPorts and then Create IOHwAb channel too for these 4 DioChannels and Give the reference to the DioChannels. Same Procedure perform for other modules too liek ADC, PWM, ICU, Can,Lin and MCU too. Once BSW Configuration done then it's should start the Adding the SWCs in Application for each features an…
+- 2026-12-06 09:37 — Let's go ahead
+- 2026-12-06 10:10 — Test Sepcification and Test Script option need to add into the one of the stage
+- 2026-12-06 10:10 — based on the Features and Database and HSIS
+- 2026-12-06 10:13 — Show me first mock UI of the Test Sepcification. Each Feature test specification must be seperate.
+- 2026-12-06 10:55 — For the port configuration , once we confirm the all Input and output form the requirement then need to configure the ports so keep below thing Point1: If port are not available then 1st create the port container and then add the ports and then configure accordingly point2: if already ports available for the particular pins but name may be different (as while selecting the MCU platform in K-Stack it already create the ports ) then rename the port pin as per the assignment and update the configuration so blindly adding the pin might be reject by K-stack as MCU ports pin has limitations for e…
+- 2026-12-06 11:10 — 107 errors for CanIf and Com errors will be fixed in KSTACK .
+- 2026-12-06 11:14 — Dio module issue from 925 to 936 are related to DIO port. Ai studio need to create or rename the Dio channel respective to the MCU port as per the pin configured or pin mapping in connector of the ECU. Need to create the IOHwAbs chanels for these DIOs channel
+- 2026-12-06 11:17 — 2 is Adc module, AI studio need to create the ADC channel w.r.t the pin mapped in the connector for each hardware signals .
+- 2026-12-06 11:17 — Let's fix these all isssues
+- 2026-12-06 11:18 — What is current status of the all isssues
+- 2026-12-06 11:20 — How do I see the progress of the I progress task
+- 2026-12-06 11:29 — What is status of the SWCs implementation and creation and configuration in KSTACK
+- 2026-12-06 11:31 — Is it adding the DCM , DEM and NVM configuration properly all parameters . Need to verify after creating the project in KSTACK
+- 2026-12-06 11:32 — Sure will share these files later
+- 2026-12-06 11:36 — Let's move to back to the Test specification creation mock UI. Last proposed UI is not interactive . Test automation script must be in separate TAb instead of the mixing into the same Test specification. Precondition and Test actions and expected results are not having actual signals names and their values as per the test scenario. It should mention the clearly the test criteria and mention the reference requirement and link to the automation script for this respected test framework
+- 2026-12-06 12:16 — Let's implement it
+- 2026-12-06 13:46 — 1. Attached the HSIS document for the OpenECU_HIGH where all MCU pins are are configured in HW schematics as per given MCU PIN table in HSIS in page 9 to page 15 2. In this documant, PORT/PIN name given also give as standard and also differnt type of I/O'schematics 3. When any new project HW we need to configure w.r.t. Requirements then 1st AI Identify all the HW pin's type and configurations like ANI, DI DO, PWM etc. with requirement standard HW Pin names as well 4. when K-Stack tool create new project while selecting any MCU platform then K-Stack by default create all the MCU respective P…
+- 2026-12-06 13:49 — keep prefix like PortPin_HW_BrakeLamp
+- 2026-12-06 13:50 — check this
+- 2026-12-06 13:56 — At which stage you are generating SWC in K-Stack ?
+- 2026-12-06 14:00 — It should generate in the stage at page 11 Review where all K-Stack configuration happening
+- 2026-12-06 15:56 — Before you configure Port or any MCAL module, call `GET http://127.0.0.1:5085/api/devices/{part}/knowledge?package={package}&modules=mcal` with the Bearer token, using the project's part and package. Learn from it: * which modules generate (`generation`: use only `family`); * every pad's `functions`, with the `portPinMode` / `muxSignal` that route each; * every parameter's `literals`, `min` / `max`, `default`, `partLimit` and `fixedValue`. When setting a pin, set `PortPinMode`, `PortPinInitialMode` and `PortPinMuxSignal` from the chosen function, and `PortPinDirection` from its `dir`. Use o…
+- 2026-12-06 16:22 — Agree update HSIS doc for Y14 with ASCLIN2_TX
+- 2026-12-06 16:40 — p0207 is merged into your repo. Your AI Studio can now learn the BSW modules, SWC ports and RTE configuration in the same way it learns Port and the MCAL modules. New agent endpoints * `GET /api/swc/schema` returns every SWC operation with its fields and rules, plus the interface kinds, triggers and RTE rules. * `GET /api/projects/{id}/swc/knowledge` returns a project's components and ports, the unconnected ports with connection candidates, and its signals, OS tasks and RTE buckets. * `GET /api/projects/{id}/knowledge` returns all of that for a project in one call: device, pins and every mo…
+- 2026-12-06 17:32 — Have you implemented all the above
+- 2026-12-06 17:33 — Yes commit now
+- 2026-12-06 18:55 — SWCs are having network Signal related Required and Provide ports. but these ports are not connected. Why it's not connected.
+- 2026-12-06 19:05 — How will this 1:N signal mapping will work
+- 2026-12-06 19:07 — Is it implmented
+- 2026-12-06 19:07 — Give a command which can be implemented same in KSTACK too
+- 2026-12-07 01:19 — Before it configures Port or any MCAL module, the push now reads K-Stack's device knowledge. It routes each pin from its pad's own functions and generates only the modules K-Stack has a generator for. All tests pass, but nothing is committed yet. Please rerun TC4D7 with the 0206 agent. A few HSIS functions have no match on their pad, so the push lists them instead of guessing: - PWM_OUT_M1 to M4 use the T2CCU0 names, but K-Stack calls those outputs eGTM. How to fix this issue
+- 2026-12-07 01:21 — What is right option A per the device file and data sheet
+- 2026-12-07 01:26 — Currently I don't have option to give a command to fix or update in the project using the AI agent . I want same way feature like in here o am giving command to update the implementation in AI Studio, same AI studio should have a AI agent option for each project which takes input or task from user and perform. Is it possible then how ? Where to configure the model and other things
+- 2026-12-07 01:28 — Will be maintain the memory for each project separately.
+- 2026-12-07 01:29 — Fist show me mock UI for it
+- 2026-12-07 01:59 — Let's image we created and configured the KSTACK . There are some errors which I fixed in KSTACK tool workspace. So this AI studio should have option to sync with workspace to detect the new configuration and update it's error list. What is your understanding
+- 2026-12-07 02:01 — Let's create the mock up
+- 2026-12-07 02:12 — How the current feature for creation of the IDE Workspace (Aurix Studio, E2Studio,S32Studio and MPLAB Like) working. Explain the functionality.
+- 2026-12-07 02:15 — I want a separate TAB for IDE Workspace and Build . Show the Mock UI.
+- 2026-12-07 04:26 — Now I want a separate tab for Test Enviornment/HIL where user need to select the Test Enviornment tools like CANoe, VEH-SIM, creation and update the configuration of the test enviornment, configure the HIL and prepare the entire test enviornment and suggest me the approach and mock UI. Suggest me the all option that how we create test enviornment, make it ready for hil testing
+- 2026-12-07 04:44 — We have one our own tool VEH -SIM lik KStack for testing
+- 2026-12-07 04:45 — (VEH-SIM) is the tool which we use for testing, just like so it can be used for automation, for simulation of the networks, signal graphic, signal plotting, logs, test automation using Python
+- 2026-12-07 06:26 — I am not able to see the separate section IDE and build tab. Is it not yet implemented
+- 2026-12-07 06:27 — What's about the Test environment feature . Is it implemented
+- 2026-12-07 07:07 — i need this screen after review step , and this 13 no step, as well i will not go directly on dashboard, when i click then i will go to dahboard
+- 2026-12-07 07:13 — and there is one more issue , on aws there is bug comming , the 3D simulation and 3d hardware bord showing error, as well shoing 3d simulation is not support in that brower
+- 2026-12-07 07:16 — Now push the code to github till the letest update
+- 2026-12-07 07:19 — I login the claude in chrome, so you have now access of them, now get the letest pull from git and deploy on AWS, and make sure on aws there is letest update
+- 2026-12-07 (agent thread) — Do we need to configure these API and Key in each project or is it possible to configure at Admin level and admin can assign the access of the model to user level then while creating the project user can select through the dropdown available Models
+- 2026-12-07 (agent thread) — Approved . Let's implement this approach
+- 2026-12-07 (agent thread) — Implement it now (then chose: Commit and push to GitHub)
+- 2026-12-07 08:12 — add OpenAi Model, and make it like that i can change the model and all model use on single api key (then chose: Both, admin chooses)
+- 2026-12-07 08:25 — (chose: Merge to main and push; then: Push to main now)
+- 2026-12-07 08:43 — this is my batch file make it update like that you told to push to github
+- 2026-12-07 08:46 — complected to push on git now deploy on aws
+- 2026-12-07 08:53 — solve the Ui glich and overlapping issue, and remove claude key, only openAI use
+- 2026-12-07 09:01 — run it on AWS push on git is complected
+- 2026-12-07 09:02 — on that show one by one file, not showing all file at single time, as well in claude.md update all my changes and the promt i give is also add in claude.md
+
 ## Change log
 
-- 2026-12-07 — Project AI agent is OpenAI-only (engineer's request): Claude models, the Anthropic key and the OpenRouter key mode removed, `anthropic` dropped from the Dockerfile and `pyproject.toml`; a project still on a Claude model falls back to the default (gpt-6.2-sol). AI models and access no longer shows the start page through it: it renders on `<body>` with a solid background above everything, two columns (one under 1100 px), sticky header, the page behind does not scroll, Escape closes. Backend agent tests 9 pass, whole suite 418 pass with the same 2 `test_ide_workspace` failures as unchanged `main` in the test container; frontend 254 pass, tsc clean, build OK. Branch `feature/agent-openai`, not pushed, not deployed.
+- 2026-12-07 — Requirement sync shows one file at a time (no overlapping cards); CLAUDE.md gains the engineer's prompt log (every request from the project chat and the agent thread) and the rule to keep it. Deployed `e5bd245` (OpenAI-only agent) to AWS before this. Frontend 254 pass, tsc clean, build OK. Branch `feature/agent-openai`, not pushed, not deployed.
+- 2026-12-07 — Project AI agent is OpenAI-only (engineer's request): Claude models, the Anthropic key and the OpenRouter key mode removed, `anthropic` dropped from the Dockerfile and `pyproject.toml`; a project still on a Claude model falls back to the default (gpt-6.2-sol). AI models and access no longer shows the start page through it: it renders on `<body>` with a solid background above everything, two columns (one under 1100 px), sticky header, the page behind does not scroll, Escape closes. Backend agent tests 9 pass, whole suite 418 pass with the same 2 `test_ide_workspace` failures as unchanged `main` in the test container; frontend 254 pass, tsc clean, build OK. Merged into `main`, pushed and deployed on AWS (`e5bd245`).
 - 2026-12-07 — Project AI agent: OpenAI GPT models next to Claude, and an administrator key mode (separate Anthropic and OpenAI keys, or one OpenRouter key for every model). Admin page shows a key card per provider and a Provider column; model dropdowns grouped by provider and mark models without a key. Backend: 11 agent tests pass (3 new), whole suite 420 pass with 2 failing `test_ide_workspace` build tests that fail the same way on unchanged `main` in the test container; frontend 253 pass (1 new), tsc clean, build OK. Merged into `main`, pushed and deployed on AWS (`df58cf6`).
 - 2026-12-07 — Deployed `51891ed` to AWS (`sudo karnex-pull` in the EC2 Session Manager; app, nginx and Caddy up). Live site checked: `/api/projects/{id}/ide…` and `/kstack-sync…` routes, the page has wizard step 13 (Continue to IDE Workspace & Build, Go to Dashboard) and Sync from K-Stack. The 3D view fix is not in it.
 - 2026-12-07 — Pushed to GitHub `main` (KARNEX's request): wizard step 13 (`2052d12`), CLAUDE.md AWS fix (`f5b6563`), Sync from K-Stack with its gap fixes (`c4de6a9`). Left out: the 3D view fix (branch `fix/3d-view-webgl`, another thread, nothing committed yet). Merged result: backend 419 run, 414 pass (the 5 failing fail the same way on `main` on this PC: K-Stack installed here, real D:\ paths), frontend 252 pass, tsc clean.
