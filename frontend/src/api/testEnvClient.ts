@@ -1,6 +1,6 @@
 // Test Environment & HIL: the server side is backend/app/api/test_env.py.
 
-export interface Port { id: string; kinds: string[] }
+export interface Port { id: string; kinds: string[]; hardware?: unknown }
 export interface BusInterface { id: string; label: string; ports: Port[] }
 export interface ToolLicense { state: "licensed" | "evaluation" | "not-licensed" | "unknown"; text: string; daysLeft?: number | null }
 export interface TestTool {
@@ -9,6 +9,7 @@ export interface TestTool {
   status: "ok" | "old" | "new" | "missing" | "unknown";
   license: ToolLicense; driver?: { label: string; found: boolean; path: string } | null;
   interfaces: BusInterface[]; agent?: boolean;
+  vbs?: { reachable: boolean; via: string; widgets?: string[]; running?: boolean | null; error?: { code: string; message: string; hint?: string } | null } | null;
 }
 export interface Ecu {
   key: string; name: string; channel: string; kind: string; databases: string[]; dut: boolean;
@@ -41,7 +42,24 @@ export interface TestEnvView {
   channels: { interface: string; interfaces: BusInterface[]; channels: Channel[]; noPort: string[] };
   project: { folder: string; exists: boolean; files: number; at: string; blockers: string[] };
   hil: HilView; hosted: boolean; scannedAt: string; todo: string;
+  vbs?: VbsView;
 }
+export interface VbsReport { ok: boolean; errors: number; warnings: number; items: { severity: string; code: string; message: string; where: string }[] }
+export interface VbsFailure { tool: string; why: string; code?: string; message?: string; hint?: string }
+export interface VbsView {
+  route: "backend" | "bridge"; reachable: boolean; via: string; port: number;
+  token: { set: boolean; source: string; last4: string } | null;
+  bridge: { port: number; origins: string[]; reported: string };
+  status: TestTool["vbs"];
+  project: string; folder: string; at: string; lastVia: string;
+  report: VbsReport | null; kept: string[]; yours: string[]; notes: string[]; failed: VbsFailure[];
+  smoke: { network: string; message: string; signal: string; value: number } | null;
+  command: string; createFile: string;
+}
+export interface VbsOp { tool: string; arguments: Record<string, unknown>; why: string; key: string }
+export interface VbsPlan { action: string; project: string; folder: string; ops: VbsOp[]; after: VbsOp[]; reloadGui: boolean; notes: string[]; kept: string[]; yours: string[] }
+export interface VbsResult { tool: string; key: string; why: string; ok: boolean; via: string; result?: unknown; error?: { code: string; message: string; hint?: string } | null }
+export interface VbsRecord { ok: boolean; failed: VbsFailure[]; report: VbsReport | null; view: TestEnvView }
 export interface TestEnvSettings {
   tool?: string; roles?: Record<string, "real" | "simulate">; interface?: string; ports?: Record<string, string>;
   hil?: boolean; hilSystem?: string; hilMap?: Record<string, string>;
@@ -70,6 +88,14 @@ export const testEnvClient = {
   downloadUrl: (id: string) => `${base(id)}/download`,
   tools: () => call<{ tools: TestTool[] }>("/api/test-env/tools"),
   scan: () => call<{ tools: TestTool[] }>("/api/test-env/tools/scan", { method: "POST" }),
+  vbsRun: (id: string, action: "project" | "hardware") =>
+    call<VbsRecord & { results: VbsResult[]; files?: { files: FilePlan[]; summary: Record<string, number> } | null }>(`${base(id)}/vbs/run`, { method: "POST", json: { action } }),
+  vbsPlan: (id: string, body: { action: "project" | "hardware"; folder?: string; current?: unknown }) =>
+    call<VbsPlan>(`${base(id)}/vbs/plan`, { method: "POST", json: body }),
+  vbsRecord: (id: string, action: string, results: VbsResult[]) => call<VbsRecord>(`${base(id)}/vbs/record`, { method: "POST", json: { action, results } }),
+  vbsBundle: (id: string) => call<{ project: string; kvbs: string; files: { path: string; base64: string }[] }>(`${base(id)}/vbs/bundle`),
+  vbsDetected: (id: string, info: unknown, hardware: unknown) => call<TestEnvView>(`${base(id)}/vbs/detected`, { method: "PUT", json: { info, hardware } }),
+  vbsToken: (token: string) => call<{ token: { set: boolean; source: string; last4: string } }>("/api/test-env/vbs/token", { method: "PUT", json: { token } }),
   setPath: (toolId: string, path: string) => call<{ tools: TestTool[] }>("/api/test-env/tools/path", { method: "PUT", json: { id: toolId, path } }),
 };
 

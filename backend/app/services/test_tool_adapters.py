@@ -2,48 +2,23 @@
 
   detect()                      the installation row (version, range, licence, bus interfaces)
   files(bench)                  the project files to write under 05_TestEnv/<Tool>/
-  create_project(bench, root)   what the tool needs beyond the files (VEH-SIM: the agent's project)
-  set_channels / set_panels / set_io_map   push one part again
+  create_project(bench, root)   what the tool needs beyond the files
 
-CANoe works from files plus build_cfg.py (COM automation, run on the PC). VEH-SIM talks to a local
-VEH-SIM agent whose proposed API mirrors K-Stack's local agent:
-  GET /api/hello, POST /api/pair, GET /api/license, GET /api/hardware, POST /api/projects,
-  POST /api/projects/{id}/networks, PUT /api/projects/{id}/io-map, PUT /api/projects/{id}/panels,
-  POST /api/projects/{id}/tests/import
-TODO(VEH-SIM): every endpoint above is a proposal; the real API is not confirmed yet. Whatever the agent
-does, veh_sim_project.json holds the same content, so nothing is lost when the agent is not there.
+CANoe works from files plus build_cfg.py (COM automation, run on the PC). VEH-SIM is Karnex VBS, driven
+through its automation tools (`app/services/vbs_client.py`): vbs_info and hardware_list for detection,
+project_create / the per-item tools for the project (TestEnvService.vbs_*). vbs_project_create.json is always
+written too, so the project can be made by hand (`vbs call project_create @vbs_project_create.json`).
 """
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
-import urllib.error
-import urllib.request
+import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 
 from app.generate import test_env
-from app.services import test_tools
-
-
-class HttpClient:
-    """The smallest HTTP client: request(method, url, body) -> (status, data). 0 = not reachable."""
-
-    def __init__(self, timeout: float = 3.0):
-        self.timeout = timeout
-
-    def request(self, method: str, url: str, body=None) -> tuple[int, object]:
-        data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:  # noqa: S310 - localhost agent
-                text = r.read().decode("utf-8", errors="replace")
-                return r.status, (json.loads(text) if text.strip() else None)
-        except urllib.error.HTTPError as e:
-            return e.code, None
-        except (urllib.error.URLError, OSError, ValueError):
-            return 0, None
+from app.services import ide_detect, test_tools, vbs_client
 
 
 class TestToolAdapter(ABC):
@@ -109,90 +84,75 @@ class CanoeAdapter(TestToolAdapter):
 
 
 class VehSimAdapter(TestToolAdapter):
-    """TODO(VEH-SIM): endpoints and payloads are the proposed API, not confirmed."""
+    """Karnex VBS. The client is picked by vbs_client.pick (HTTP to `vbs serve`, else the CLI); None = not reachable."""
     tool_id, folder = "vehsim", "VEH-SIM"
 
-    def __init__(self, data_dir: Path, client: HttpClient | None = None, base_url: str = ""):
+    def __init__(self, data_dir: Path, client: vbs_client.VbsClient | None = None, use_pick: bool = True):
         super().__init__(data_dir)
-        spec = test_tools.tool_spec("vehsim", data_dir) or {}
-        self.base = (base_url or spec.get("agent", {}).get("url") or "http://127.0.0.1:5095").rstrip("/")
-        self.client = client or HttpClient()
-
-    def _call(self, method: str, path: str, body=None) -> tuple[int, object]:
-        return self.client.request(method, self.base + path, body)
-
-    def hello(self) -> dict | None:
-        status, data = self._call("GET", "/api/hello")                      # TODO(VEH-SIM)
-        return data if status == 200 and isinstance(data, dict) else None
-
-    def pair(self, code: str) -> bool:
-        status, _ = self._call("POST", "/api/pair", {"code": code})          # TODO(VEH-SIM)
-        return status == 200
-
-    def license(self) -> dict:
-        status, data = self._call("GET", "/api/license")                     # TODO(VEH-SIM)
-        if status != 200 or not isinstance(data, dict):
-            return {"state": "unknown", "text": "The VEH-SIM agent did not answer."}
-        state = str(data.get("state") or data.get("status") or "").lower()
-        return {"state": state if state in ("licensed", "evaluation", "not-licensed") else "unknown",
-                "text": data.get("message", "") or state or "unknown", "daysLeft": data.get("daysLeft")}
-
-    def hardware(self) -> list[dict]:
-        status, data = self._call("GET", "/api/hardware")                    # TODO(VEH-SIM)
-        items = data.get("interfaces", []) if isinstance(data, dict) else data if isinstance(data, list) else []
-        return [i for i in items if isinstance(i, dict)] if status == 200 else []
+        self.client = client if client is not None or not use_pick else vbs_client.pick(self.data_dir)
 
     def detect(self) -> dict | None:
         row = super().detect()
         if row is None or test_tools.hosted():
             return row
-        if self.hello() is not None:
-            row = {**row, "agent": True, "license": self.license()}
-            hw = self.hardware()
-            if hw:
-                row["interfaces"] = [{"id": f"agent:{h.get('id') or h.get('name')}", "label": h.get("name") or h.get("id") or "interface",
-                                      "ports": h.get("ports", [])} for h in hw] + row.get("interfaces", [])
-        else:
-            row = {**row, "agent": False}
-        return row
+        return with_vbs(row, self.client)
 
     def files(self, bench: dict) -> dict[str, bytes]:
         return test_env.vehsim_files(bench)
 
     def create_project(self, bench: dict, root: Path) -> dict:
-        steps = ["veh_sim_project.json written (the whole bench)."]
-        hello = self.hello()
-        if hello is None:
-            return {"agent": False, "steps": steps + ["The VEH-SIM agent is not running: import veh_sim_project.json in VEH-SIM."]}
-        if hello.get("paired") is False:
-            return {"agent": True, "steps": steps + ["Pair AI Studio with the VEH-SIM agent first (POST /api/pair)."]}
-        doc = test_env.vehsim_project(bench)
-        status, data = self._call("POST", "/api/projects", {"name": doc["project"], "dut": doc["dut"], "folder": str(root)})
-        pid = (data or {}).get("id") if isinstance(data, dict) else None
-        if status not in (200, 201) or not pid:
-            return {"agent": True, "steps": steps + [f"The VEH-SIM agent refused the project (HTTP {status})."]}
-        steps.append(f"VEH-SIM project {pid} created.")
-        for name, res in (("networks", self.set_channels(pid, doc["networks"])), ("panels", self.set_panels(pid, doc["panels"])),
-                          ("I/O map", self.set_io_map(pid, doc["ioMap"]))):
-            steps.append(f"{name}: {'sent' if res['ok'] else 'refused (HTTP ' + str(res['status']) + ')'}")
-        status, _ = self._call("POST", f"/api/projects/{pid}/tests/import", {"folder": str(root / "Tests"), "files": doc["tests"]})
-        steps.append(f"tests: {'imported' if status in (200, 201, 204) else 'refused (HTTP ' + str(status) + ')'}")
-        return {"agent": True, "project": pid, "steps": steps}
+        return {"steps": ["vbs_project_create.json written (project_create's arguments)."]}
 
+    # the .kvbs is changed through the VBS tools (TestEnvService.vbs_run), not through these
     def set_channels(self, project: str, channels: list[dict]) -> dict:
-        status, _ = self._call("POST", f"/api/projects/{project}/networks", {"networks": channels})
-        return {"ok": status in (200, 201, 204), "status": status}
+        return {"ok": True, "via": "hardware_map"}
 
     def set_panels(self, project: str, panels: list[dict]) -> dict:
-        status, _ = self._call("PUT", f"/api/projects/{project}/panels", {"panels": panels})
-        return {"ok": status in (200, 201, 204), "status": status}
+        return {"ok": True, "via": "dashboard_create"}
 
     def set_io_map(self, project: str, io_map: list[dict]) -> dict:
-        status, _ = self._call("PUT", f"/api/projects/{project}/io-map", {"ioMap": io_map})
-        return {"ok": status in (200, 201, 204), "status": status}
+        return {"ok": True, "via": "vbs_project_create.json"}
 
 
-def adapter(tool_id: str, data_dir: Path, client: HttpClient | None = None) -> TestToolAdapter:
+_DETECT: dict = {}
+
+
+def with_vbs(row: dict, client: vbs_client.VbsClient | None, info=None, hardware=None, via: str = "") -> dict:
+    """The installation row with what VBS says about itself: vbs_info (version, licence, widget kinds, running)
+    and hardware_list (bus interfaces). info/hardware given: the Bench Bridge's answers, carried by the page."""
+    if info is None and client is not None:
+        key = (id(client), client.via)
+        hit = _DETECT.get(key)
+        if hit and time.monotonic() - hit[0] < 30:
+            info, hardware, err = hit[1], hit[2], hit[3]
+        else:
+            err = None
+            try:
+                info = client.call("vbs_info")
+            except vbs_client.VbsError as e:
+                info, err = None, e.envelope()["error"]
+            try:
+                hardware = client.call("hardware_list")
+            except vbs_client.VbsError:
+                hardware = None
+            _DETECT.clear()
+            _DETECT[key] = (time.monotonic(), info, hardware, err)
+        via = via or client.via
+    else:
+        err = None
+    if info is None:
+        return {**row, "agent": False, "vbs": {"reachable": False, "via": "", "error": err}}
+    inf = vbs_client.info_of(info)
+    spec = test_tools.tool_spec("vehsim") or {}
+    version = inf["version"] or row.get("version", "")
+    status = ide_detect.check_range(version, spec.get("supported")) if version else "unknown"
+    ifaces = vbs_client.interfaces_of(hardware or [])
+    return {**row, "found": True, "version": version, "status": status, "license": inf["license"], "agent": True,
+            "source": f"vbs_info ({via})", "interfaces": ifaces, "driver": None,
+            "vbs": {"reachable": True, "via": via, "widgets": inf["widgets"], "running": inf["running"], "error": None}}
+
+
+def adapter(tool_id: str, data_dir: Path, client=None) -> TestToolAdapter:
     if tool_id == "canoe":
         return CanoeAdapter(data_dir)
     if tool_id == "vehsim":

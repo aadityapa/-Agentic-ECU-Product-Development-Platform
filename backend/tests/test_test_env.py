@@ -9,7 +9,6 @@ import pytest
 
 from app.generate import bench_db, test_env
 from app.services import hil_map, test_env_state, test_tools
-from app.services.test_tool_adapters import VehSimAdapter
 
 NO_BASES = {"pf": [], "drive": [], "home": []}
 
@@ -94,12 +93,12 @@ def test_canoe_and_vehsim_detection_with_fake_paths(tmp_path, monkeypatch):
     assert next(t for t in old["tools"] if t["id"] == "canoe")["status"] == "old"
     assert any("older than the supported range" in b for b in test_tools.blockers(old, "canoe"))
     # VEH-SIM from an install folder
-    vs = tmp_path / "Karnex" / "VEH-SIM 1.2"
-    _exe(vs / "VehSim.exe")
+    vs = tmp_path / "Karnex" / "Karnex VBS 1.2"
+    _exe(vs / "KarnexVbs.exe")
     res = test_tools.scan(data, registry=[], vector=[], bases={"pf": [str(tmp_path)], "drive": [], "home": []})
     v = next(t for t in res["tools"] if t["id"] == "vehsim")
     assert v["found"] and v["version"] == "1.2" and v["status"] == "ok"
-    assert "TODO(VEH-SIM)" in test_tools.support()["_todo"]
+    assert "TODO(KARNEX)" in test_tools.support()["_todo"]
     # Set path, then the saved scan is what the page reads
     monkeypatch.setattr(test_tools, "scan", lambda d, **kw: {"tools": [], "set": True})
     assert test_tools.set_path(data, "canoe", str(canoe))["set"]
@@ -168,32 +167,34 @@ def project(tmp_path, monkeypatch):
     return p, ws
 
 
-class FakeHttp:
-    """The VEH-SIM agent, answering the proposed API."""
+class FakeVbs:
+    """A VBS client answering from a dict: tool -> result (or a VbsError)."""
 
-    def __init__(self, up: bool = True):
-        self.up, self.calls = up, []
+    def __init__(self, answers: dict | None = None):
+        self.answers, self.calls, self.via = dict(answers or {}), [], "http"
 
-    def request(self, method, url, body=None):
-        path = url.split("5095", 1)[1]
-        self.calls.append((method, path, body))
-        if not self.up:
-            return 0, None
-        if path == "/api/hello":
-            return 200, {"name": "VEH-SIM agent", "version": "1.2.0", "paired": True}
-        if path == "/api/license":
-            return 200, {"state": "Evaluation", "daysLeft": 20}
-        if path == "/api/hardware":
-            return 200, {"interfaces": [{"id": "box1", "name": "Karnex box", "ports": [{"id": "CAN1", "kinds": ["CAN", "CAN FD"]}]}]}
-        if path == "/api/projects" and method == "POST":
-            return 201, {"id": "vp1"}
-        return 204, None
+    def envelope(self, tool, arguments=None, timeout=None):
+        self.calls.append((tool, arguments or {}))
+        a = self.answers.get(tool, {})
+        if callable(a):
+            a = a(arguments or {})
+        if isinstance(a, Exception):
+            return a.envelope()
+        return {"ok": True, "tool": tool, "result": a}
+
+    def call(self, tool, arguments=None, timeout=None):
+        env = self.envelope(tool, arguments, timeout)
+        if env["ok"]:
+            return env["result"]
+        from app.services.vbs_client import VbsError
+        e = env["error"]
+        raise VbsError(e["code"], e["message"], e.get("hint", ""), tool=tool)
 
 
 def _service(ws, tmp_path, tool="canoe", client=None, monkeypatch=None):
     from app.services.test_env_service import TestEnvService
 
-    svc = TestEnvService(ws, client=client or FakeHttp(up=False),
+    svc = TestEnvService(ws, client=client,
                          tests_provider=lambda pid, tool: {"python/test_ts_abs_001.py": b"def test_x():\n    pass\n"})
     inst = {"at": "", "hosted": False, "tools": [
         {"id": "canoe", "label": "Vector CANoe", "found": True, "status": "ok", "version": "17.3", "rangeText": "15.0 - 18.99",
@@ -340,30 +341,27 @@ def test_hil_fits_checks_range():
     assert hil_map.fits({**row, "max": 12.0}, {"types": [{"type": "analog_stim", "min": 0, "max": 30, "unit": "V"}]})
 
 
-def test_vehsim_adapter_with_a_fake_agent(project, tmp_path, monkeypatch):
+def test_vehsim_detection_through_vbs_info_and_hardware_list(project, tmp_path, monkeypatch):
     p, ws = project
-    http = FakeHttp(up=True)
-    svc, _ = _service(ws, tmp_path, client=http, monkeypatch=monkeypatch)
+    vbs = FakeVbs({"vbs_info": {"version": "2.3.1", "license": {"status": "Evaluation", "daysLeft": 12}, "widgetKinds": ["Gauge", "Slider"],
+                                "appRunning": False},
+                   "hardware_list": {"hardware": [{"vendor": "Vector", "device": "VN1630", "serial": "123", "channel": 1, "protocols": ["Can", "CanFd"]},
+                                                  {"vendor": "Vector", "device": "VN1630", "serial": "123", "channel": 3, "protocols": ["Lin"]}]}})
+    svc, _ = _service(ws, tmp_path, client=vbs, monkeypatch=monkeypatch)
     svc.set_settings(p.id, {"tool": "vehsim"})
     v = svc.view(p.id)
-    assert v["tool"]["agent"] and v["tool"]["license"]["state"] == "evaluation"
-    assert v["channels"]["interface"] == "agent:box1" and v["channels"]["channels"][0]["port"] == "CAN1"
+    assert v["tool"]["version"] == "2.3.1" and v["tool"]["license"]["state"] == "evaluation" and not v["locked"]
+    assert v["tool"]["vbs"]["widgets"] == ["Gauge", "Slider"] and v["vbs"]["route"] == "backend"
+    ids = [i["id"] for i in v["channels"]["interfaces"]]
+    assert ids == ["vbs:Vector:VN1630:123", "vbs:virtual"]
+    row = v["channels"]["channels"][0]
+    assert row["port"] == "VN1630 ch1" and row["hardware"] == {"vendor": "Vector", "device": "VN1630", "channel": 1}
     out = svc.create(p.id)
     root = Path(out["folder"])
     assert root.parts[-2:] == ("05_TestEnv", "VEH-SIM")
-    doc = json.loads((root / "veh_sim_project.json").read_text())
-    nodes = {n["name"]: n for n in doc["nodes"]}
-    assert nodes["ESC"]["role"] == "simulate" and nodes["ESC"]["messages"][0]["cycleMs"] == 20 and nodes["ABS"]["role"] == "real"
-    assert doc["panels"][0]["controls"][-1]["signal"] == "StopSending" and doc["tests"] == ["Tests/python/test_ts_abs_001.py"]
-    keys = [(m, path) for m, path, _ in http.calls]
-    for want in [("GET", "/api/hello"), ("POST", "/api/projects"), ("POST", "/api/projects/vp1/networks"),
-                 ("PUT", "/api/projects/vp1/panels"), ("PUT", "/api/projects/vp1/io-map"), ("POST", "/api/projects/vp1/tests/import")]:
-        assert want in keys
-    assert out["agent"] and any("vp1" in s for s in out["steps"])
-    # no agent: the project file is still written
-    ad = VehSimAdapter(tmp_path, FakeHttp(up=False))
-    res = ad.create_project({"project": "x", "dut": "ABS", "channels": [], "ecus": []}, tmp_path)
-    assert res["agent"] is False and "not running" in res["steps"][-1]
+    args = json.loads((root / "vbs_project_create.json").read_text())
+    assert args["folder"] == "." and args["networks"][0]["databases"] == ["Databases/Vehicle_CAN.dbc"]
+    assert not (root / "veh_sim_project.json").exists()
 
 
 def test_state_defaults(tmp_path):

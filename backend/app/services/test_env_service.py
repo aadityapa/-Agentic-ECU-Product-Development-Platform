@@ -7,19 +7,24 @@ sheet). Steps 2 to 5 are locked while the tool is missing or outside its support
 """
 from __future__ import annotations
 
+import base64
 import io
+import json
 import re
 import time
 import zipfile
 from pathlib import Path
 
 from app.core.config import settings
-from app.generate import bench_db, test_env
+from app.generate import bench_db, test_env, vbs_project
 from app.services import hil_map, test_env_state, test_tools
-from app.services.test_tool_adapters import CanoeAdapter, HttpClient, adapter
+from app.services import vbs_client
+from app.services.test_tool_adapters import CanoeAdapter, VehSimAdapter, adapter, with_vbs
 from app.services.workspace_service import WorkspaceService
 
 TOOL_FOLDER = {"vehsim": "VEH-SIM", "canoe": "CANoe"}
+_PICK = object()                    # TestEnvService(client=...) not given: vbs_client.pick decides
+CREATE_COMMAND = "vbs call project_create @vbs_project_create.json"
 ENV_FOLDER = "05_TestEnv"
 
 
@@ -41,7 +46,7 @@ class TestEnvService:
     __test__ = False
 
     def __init__(self, workspaces: WorkspaceService | None = None, data_dir: Path | None = None,
-                 client: HttpClient | None = None, tests_provider=None):
+                 client=_PICK, tests_provider=None):
         self.workspaces = workspaces or WorkspaceService()
         self.data_dir = Path(data_dir or getattr(self.workspaces, "data_dir", None) or settings.data_dir)
         self.client = client
@@ -54,9 +59,19 @@ class TestEnvService:
     def scan(self) -> dict:
         return test_tools.scan(self.data_dir)
 
-    def _tool_row(self, tool_id: str) -> dict | None:
+    def vbs(self) -> vbs_client.VbsClient | None:
+        """The VBS client of this PC (None on the hosted site or when VBS cannot be reached)."""
+        return vbs_client.pick(self.data_dir) if self.client is _PICK else self.client
+
+    def _tool_row(self, tool_id: str, state: dict | None = None) -> dict | None:
+        if tool_id == "vehsim":
+            row = VehSimAdapter(self.data_dir, self.vbs(), use_pick=False).detect()
+            bridge = (state or {}).get("vbs", {}).get("bridge")
+            if row is not None and test_tools.hosted() and bridge and bridge.get("info") is not None:
+                row = with_vbs(row, None, bridge["info"], bridge.get("hardware"), "Bench Bridge")
+            return row
         try:
-            return adapter(tool_id, self.data_dir, self.client).detect()
+            return adapter(tool_id, self.data_dir).detect()
         except ValueError:
             return None
 
@@ -155,6 +170,7 @@ class TestEnvService:
         for name in sorted(chans, key=lambda n: (n[:3], int(re.sub(r"\D", "", n) or 0))):
             c = chans[name]
             fits = [p["id"] for p in ports if c["kind"] in p.get("kinds", [])]
+            refs = {p["id"]: p.get("hardware") for p in ports}
             manual = state["ports"].get(name, "")
             port, how = "", ""
             if manual and manual in fits and manual not in used:
@@ -169,6 +185,7 @@ class TestEnvService:
                 note = f"{manual} cannot take this bus" if manual not in fits else f"{manual} is already used"
             rows.append({**{k: v for k, v in c.items() if k != "databases"},
                          "databases": [d["name"] for d in c["databases"]], "port": port, "how": how,
+                         "hardware": refs.get(port) if port else None,
                          "options": fits, "free": port != "", "note": note or ("" if port else f"No free {c['kind']} port on this interface")})
         return {"interface": (iface or {}).get("id", ""), "interfaces": [{"id": i["id"], "label": i["label"], "ports": i.get("ports", [])} for i in interfaces],
                 "channels": rows, "noPort": [r["name"] for r in rows if not r["port"]], "_dbs": chans}
@@ -206,7 +223,7 @@ class TestEnvService:
         sel = self.workspaces.selections.get(project_id)
         state = test_env_state.load(self.data_dir, project_id)
         inst = self.tools()
-        rows = {t["id"]: (self._tool_row(t["id"]) or t) for t in inst.get("tools", [])}
+        rows = {t["id"]: (self._tool_row(t["id"], state) or t) for t in inst.get("tools", [])}
         tool_row = rows.get(state["tool"])
         locks = test_tools.blockers({**inst, "tools": [tool_row] if tool_row else []}, state["tool"])
         dbs = self.databases(project_id)
@@ -233,6 +250,7 @@ class TestEnvService:
                         "files": len(manifest), "at": state["createdAt"].get(state["tool"], ""),
                         "blockers": locks_create},
             "hil": self._hil(sel, state),
+            "vbs": self._vbs_view(project_id, state, tool_row, ecus),
             "hosted": inst.get("hosted", False) or test_tools.hosted(),
             "scannedAt": inst.get("at", ""), "todo": inst.get("todo", ""),
         }
@@ -303,7 +321,7 @@ class TestEnvService:
         ws = self._ws(project_id)
         sel = self.workspaces.selections.get(project_id)
         state = test_env_state.load(self.data_dir, project_id)
-        tool_row = self._tool_row(state["tool"])
+        tool_row = self._tool_row(state["tool"], state)
         dbs = self.databases(project_id)
         ecus = self._ecus(dbs, state)
         ch = self._channels(dbs, ecus, sel, state, tool_row)
@@ -317,7 +335,7 @@ class TestEnvService:
                 for s in m["signals"]:
                     lo, hi = bench_db.phys_range(s)
                     dut_signals.append({"name": s["name"], "message": m["name"], "channel": e["channel"], "unit": s.get("unit", ""),
-                                        "min": lo, "max": hi, "values": s.get("values") or {}})
+                                        "min": lo, "max": hi, "values": s.get("values") or {}, "size": s.get("size")})
         hil = None
         if state["hil"] is True:
             h = self._hil(sel, state)
@@ -405,6 +423,211 @@ class TestEnvService:
                     z.write(p, f"{ENV_FOLDER}/{p.relative_to(root).as_posix()}")
         stem = re.sub(r"[^\w-]", "_", ws.projectName or project_id)[:60]
         return buf.getvalue(), f"{stem}_{ENV_FOLDER}.zip"
+
+
+    # ------------------------------------------------------------ Karnex VBS (VEH-SIM)
+    def _vbs_view(self, project_id: str, state: dict, tool_row: dict | None, ecus: list[dict]) -> dict:
+        hosted = test_tools.hosted()
+        client = None if hosted else self.vbs()
+        spec = test_tools.tool_spec("vehsim", self.data_dir) or {}
+        v = state.get("vbs") or {}
+        port = (spec.get("automation") or {}).get("port", vbs_client.DEFAULT_PORT) if hosted else vbs_client.settings(self.data_dir)["port"]
+        return {
+            "route": "backend" if client else "bridge",
+            "reachable": client is not None, "via": client.via if client else "",
+            "port": port, "token": None if hosted else vbs_client.token_info(self.data_dir),
+            "bridge": {"port": (spec.get("bridge") or {}).get("port", 5088), "origins": (spec.get("bridge") or {}).get("origins", []),
+                       "reported": (v.get("bridge") or {}).get("at", "")},
+            "status": (tool_row or {}).get("vbs") if (tool_row or {}).get("id") == "vehsim" else None,
+            "project": v.get("project", ""), "folder": v.get("folder", ""), "at": v.get("at", ""), "lastVia": v.get("via", ""),
+            "report": v.get("report"), "kept": v.get("kept", []), "yours": v.get("yours", []), "notes": v.get("notes", []),
+            "failed": v.get("failed", []),
+            "smoke": vbs_project.smoke_signal({"ecus": ecus}),
+            "command": CREATE_COMMAND,
+            "createFile": f"/api/projects/{project_id}/test-env/vbs/project-create.json",
+        }
+
+    def _require_vehsim(self, project_id: str) -> dict:
+        v = self.view(project_id)
+        if v["settings"]["tool"] != "vehsim":
+            raise TestEnvError("This is for VEH-SIM (Karnex VBS); the chosen tool is CANoe.")
+        return v
+
+    def vbs_bundle(self, project_id: str) -> dict:
+        """The files the Bench Bridge writes on the PC (databases, tests, README, vbs_project_create.json)."""
+        v = self._require_vehsim(project_id)
+        self._require_open(v)
+        if v["project"]["blockers"]:
+            raise TestEnvError(" ".join(v["project"]["blockers"]))
+        bench = self.bench(project_id)
+        files = test_env.vehsim_files(bench)
+        name = (getattr(self._ws(project_id), "projectName", "") or project_id)
+        return {"project": re.sub(r"[^\w .-]", "_", name).strip() or project_id, "kvbs": vbs_project.kvbs_name(bench) + ".kvbs",
+                "files": [{"path": k, "base64": base64.b64encode(b).decode("ascii")} for k, b in sorted(files.items())]}
+
+    def vbs_create_file(self, project_id: str) -> bytes:
+        self._require_vehsim(project_id)
+        return json.dumps(vbs_project.project_create_args(self.bench(project_id), "")["args"], indent=2).encode("utf-8")
+
+    def vbs_plan(self, project_id: str, action: str, folder: str = "", current=None) -> dict:
+        """The VBS calls for an action; the plan is kept until vbs_record.
+        project: project_create (current None) or the update ops; hardware: hardware_map per channel."""
+        v = self._require_vehsim(project_id)
+        self._require_open(v)
+        state = test_env_state.load(self.data_dir, project_id)
+        vs = state["vbs"]
+        notes: list[str] = []
+        kept: list[str] = []
+        yours: list[str] = []
+        if action == "project":
+            if v["project"]["blockers"]:
+                raise TestEnvError(" ".join(v["project"]["blockers"]))
+            folder = folder or vs.get("folder") or ""
+            if not folder:
+                raise TestEnvError("No folder for the .kvbs yet.")
+            bench = self.bench(project_id)
+            made = vbs_project.project_create_args(bench, folder)
+            desired, notes = made["args"], made["notes"]
+            path = vbs_project.kvbs_path(bench, folder)
+            if current is None:
+                ops = [{"tool": "project_create", "arguments": desired, "why": "the whole bench in one call", "key": ""}]
+                snapshot = vbs_project.create_snapshot(desired)
+            else:
+                plan = vbs_project.update_plan(path, desired, current, vs.get("sent") or {})
+                ops, kept, yours, snapshot = plan["ops"], plan["kept"], plan["yours"], plan["snapshot"]
+            after = [{"tool": "project_validate", "arguments": {"project": path}, "why": "start validation", "key": ""}]
+        elif action == "hardware":
+            path = vs.get("project")
+            if not path:
+                raise TestEnvError("Create the VBS project first (step 3).")
+            folder = vs.get("folder", "")
+            ops = []
+            for ch in v["channels"]["channels"]:
+                if ch.get("port"):
+                    ops.append({"tool": "hardware_map", "arguments": {"project": path, "network": ch["name"], "hardware": ch.get("hardware") or "virtual"},
+                                "why": f"{ch['name']} on {ch['port']}", "key": f"hw:{ch['name']}"})
+                else:
+                    notes.append(f"{ch['name']}: no free port, left unmapped.")
+            snapshot = {o["key"]: o["arguments"]["hardware"] for o in ops}
+            after = []
+        else:
+            raise TestEnvError(f"Unknown VBS action: {action}")
+        vs["pending"] = {"action": action, "project": path, "folder": folder, "snapshot": snapshot, "notes": notes,
+                         "kept": kept, "yours": yours}
+        test_env_state.save(self.data_dir, project_id, state)
+        return {"action": action, "project": path, "folder": folder, "ops": ops, "after": after, "reloadGui": True,
+                "notes": notes, "kept": kept, "yours": yours}
+
+    def vbs_record(self, project_id: str, action: str, results: list[dict]) -> dict:
+        """What the calls answered (this server's run, or the page's run through the Bench Bridge)."""
+        self._ws(project_id)
+        state = test_env_state.load(self.data_dir, project_id)
+        vs = state["vbs"]
+        pend = vs.pop("pending", None) or {}
+        if pend.get("action") != action:
+            raise TestEnvError("No VBS plan of this kind is in flight: plan it again.")
+        failed = [r for r in results if not r.get("ok")]
+        failed_keys = {r.get("key") for r in failed if r.get("key")}
+        created = next((r for r in results if r.get("tool") == "project_create"), None)
+        made_ok = created is None or bool(created.get("ok"))
+        sent = {} if (created is not None and created.get("ok")) else dict(vs.get("sent") or {})
+        if made_ok:
+            sent.update({k: val for k, val in (pend.get("snapshot") or {}).items() if k.split("#")[0] not in failed_keys})
+            res = (created or {}).get("result")
+            path = ""
+            if isinstance(res, dict):
+                path = res.get("path") or res.get("file") or (res.get("project") if isinstance(res.get("project"), str) else "")
+            if action == "project" or not vs.get("project"):
+                vs["project"] = path or pend.get("project", "")
+                vs["folder"] = pend.get("folder", vs.get("folder", ""))
+        vs["sent"] = sent
+        validate = next((r for r in reversed(results) if r.get("tool") == "project_validate" and r.get("ok")), None)
+        src = validate or (created if created and created.get("ok") else None)
+        if src is not None:
+            vs["report"] = vbs_project.report_of(src.get("result"))
+        vs["failed"] = [{"tool": r.get("tool"), "why": r.get("why", ""), **(r.get("error") or {})} for r in failed][:50]
+        vs["kept"], vs["yours"], vs["notes"] = pend.get("kept", []), pend.get("yours", []), pend.get("notes", [])
+        vs["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        vs["via"] = next((r.get("via") for r in results if r.get("via")), vs.get("via", ""))
+        test_env_state.save(self.data_dir, project_id, state)
+        return {"ok": not failed, "failed": vs["failed"], "report": vs.get("report"), "view": self.view(project_id)}
+
+    def vbs_run(self, project_id: str, action: str) -> dict:
+        """The whole action on this PC: files, plan, calls, validation, GUI reload, record."""
+        if test_tools.hosted():
+            raise TestEnvError("The hosted site cannot reach VBS on your PC: use the Karnex Bench Bridge.")
+        client = self.vbs()
+        if client is None:
+            raise TestEnvError("VBS is not reachable from AI Studio: start `vbs serve --port "
+                               f"{vbs_client.settings(self.data_dir)['port']} --token <secret>`, or set the folder of vbs.exe.")
+        folder = ""
+        files_plan = None
+        state = test_env_state.load(self.data_dir, project_id)
+        if action == "project":
+            out = self.create(project_id)
+            files_plan = {"files": out["files"], "summary": out["summary"]}
+            folder = out["folder"]
+        current = None
+        if action == "project":
+            path = vbs_project.kvbs_path(self.bench(project_id), folder)
+            if Path(path).is_file() or state["vbs"].get("project"):
+                env = client.envelope("project_get", {"project": path, "detail": "full"})
+                if env.get("ok"):
+                    current = env.get("result") or {}
+                elif (env.get("error") or {}).get("code") != "not_found":
+                    e = env.get("error") or {}
+                    raise TestEnvError(f"VBS could not read {path}: {e.get('message', '')} {e.get('hint', '')}".strip())
+        plan = self.vbs_plan(project_id, action, folder, current)
+        results = run_ops(client, plan)
+        rec = self.vbs_record(project_id, action, results)
+        return {**rec, "results": results, "plan": {k: plan[k] for k in ("ops", "notes", "kept", "yours", "project")}, "files": files_plan}
+
+    def vbs_call(self, tool: str, arguments: dict) -> dict:
+        if test_tools.hosted():
+            raise TestEnvError("The hosted site cannot reach VBS on your PC: use the Karnex Bench Bridge.")
+        client = self.vbs()
+        if client is None:
+            return vbs_client.VbsUnreachable(
+                "VBS is not reachable from AI Studio.",
+                f"Start vbs serve --port {vbs_client.settings(self.data_dir)['port']} --token <secret>, or set the folder of vbs.exe.").envelope()
+        env = client.envelope(tool, arguments)
+        return {**env, "via": client.via}
+
+    def vbs_detected(self, project_id: str, info, hardware) -> dict:
+        """vbs_info and hardware_list as the Bench Bridge answered them in the page (hosted site)."""
+        self._ws(project_id)
+        state = test_env_state.load(self.data_dir, project_id)
+        state["vbs"]["bridge"] = {"info": info if isinstance(info, dict) else None, "hardware": hardware,
+                                  "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        test_env_state.save(self.data_dir, project_id, state)
+        return self.view(project_id)
+
+
+def run_ops(client: vbs_client.VbsClient, plan: dict) -> list[dict]:
+    """Runs a plan's calls in order (one refusal does not stop the rest; a refused project_create does), then the
+    checks after, then reloads the project in the VBS window when that window has it open."""
+    out = []
+
+    def one(tool: str, args: dict, key: str = "", why: str = "") -> dict:
+        env = client.envelope(tool, args)
+        r = {"tool": tool, "key": key, "why": why, "ok": bool(env.get("ok")), "via": client.via,
+             "result": env.get("result"), "error": env.get("error")}
+        out.append(r)
+        return r
+
+    for o in plan["ops"]:
+        r = one(o["tool"], o["arguments"], o.get("key", ""), o.get("why", ""))
+        if o["tool"] == "project_create" and not r["ok"]:
+            return out
+    for o in plan.get("after", []):
+        one(o["tool"], o["arguments"], o.get("key", ""), o.get("why", ""))
+    if plan.get("reloadGui") and plan.get("project"):
+        st = client.envelope("gui_status", {})
+        res = st.get("result") if st.get("ok") else None
+        open_now = str((res or {}).get("project") or (res or {}).get("openProject") or "") if isinstance(res, dict) else ""
+        if open_now and open_now.lower() == str(plan["project"]).lower():
+            one("gui_open_project", {"project": plan["project"], "reload": True}, "", "reload in the VBS window")
+    return out
 
 
 def _summary(plan: list[dict]) -> dict:

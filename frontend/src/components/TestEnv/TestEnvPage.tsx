@@ -4,6 +4,7 @@ import {
   bitrateText, testEnvClient,
   type CreateResult, type HilRow, type TestEnvSettings, type TestEnvView,
 } from "../../api/testEnvClient";
+import { VbsCard, VbsReportView, useVbs } from "./VbsPanel";
 import "./testEnv.css";
 
 // Test Environment & HIL: the test bench for this ECU in VEH-SIM or Vector CANoe, in five steps
@@ -31,6 +32,7 @@ export function TestEnvPage({ project }: { project: Project }) {
   const [busy, setBusy] = useState("");
   const [plan, setPlan] = useState<CreateResult | null>(null);
   const [notice, setNotice] = useState<string[] | null>(null);
+  const vbsState = useVbs(id, view, setView);
 
   const load = useCallback(async () => {
     try {
@@ -104,7 +106,7 @@ export function TestEnvPage({ project }: { project: Project }) {
         </ol>
 
         {error && <div className="tenv__error" role="alert">{error}</div>}
-        {view.hosted && <div className="tenv__banner">The hosted site cannot see your PC: tools show as unknown. Run AI Studio on the PC to detect and build.</div>}
+        {view.hosted && <div className="tenv__banner">The hosted site cannot see your PC: VEH-SIM (Karnex VBS) is reached through the Karnex Bench Bridge on the bench PC; CANoe needs AI Studio running on the PC.</div>}
         {notice && <div className="tenv__notice"><ul>{notice.map((n) => <li key={n}>{n}</li>)}</ul></div>}
 
         {/* ---------------------------------------------------------- 1 Tool */}
@@ -128,12 +130,14 @@ export function TestEnvPage({ project }: { project: Project }) {
                 <tr><th>Installed</th><td>{tool.found ? `${tool.version || "version not read"}` : "No"}{tool.path && <span className="tenv__mono tenv__dim"> · {tool.path}</span>}</td></tr>
                 <tr><th>Supported</th><td>{tool.rangeText} <span className={`tenv__pill ${STATUS_CLS[tool.status]}`}>{STATUS_TEXT[tool.status]}</span></td></tr>
                 <tr><th>Licence</th><td>{LIC_TEXT[tool.license?.state ?? "unknown"]}{tool.license?.text ? <span className="tenv__dim"> · {tool.license.text}</span> : null}</td></tr>
-                <tr><th>Bus interface</th><td>{tool.driver ? `${tool.driver.label}: ${tool.driver.found ? "installed" : "not found"}` : tool.agent === undefined ? "—" : tool.agent ? "VEH-SIM agent connected" : "VEH-SIM agent not running"}</td></tr>
+                <tr><th>Bus interface</th><td>{tool.driver ? `${tool.driver.label}: ${tool.driver.found ? "installed" : "not found"}` : tool.vbs ? (tool.vbs.reachable ? `VBS answered (${tool.vbs.via}): ${tool.interfaces.length} interface${tool.interfaces.length === 1 ? "" : "s"}` : "VBS not reachable") : "—"}</td></tr>
               </tbody></table>
             )}
             {lockNote}
           </div>
         </section>
+
+        {view.settings.tool === "vehsim" && view.vbs && <VbsCard view={view} vbsState={vbsState} />}
 
         {/* ---------------------------------------------------------- 2 ECUs */}
         <section className={`tenv__card ${locked ? "tenv__card--locked" : ""}`} aria-labelledby="tenv-s2">
@@ -183,6 +187,13 @@ export function TestEnvPage({ project }: { project: Project }) {
                         setNotice(r.steps ?? null);
                         if (r.view) setView(r.view);
                       })}>{view.project.exists ? "Update project" : "Create project"}</button>
+              {view.settings.tool === "vehsim" && view.vbs && (
+                <button className="tenv__btn tenv__btn--go" disabled={locked || !!busy || !!vbsState.busy || view.project.blockers.length > 0 || !vbsState.ready}
+                        title={vbsState.ready ? "" : "VBS is not reachable: see the Karnex VBS card"}
+                        onClick={() => void vbsState.createInVbs().then((r) => { if (r && "files" in r && r.files && "summary" in r.files) setPlan({ preview: false, folder: view.project.folder, files: r.files.files ?? [], summary: r.files.summary ?? {} }); })}>
+                  {vbsState.busy === "vbs-create" ? "Working in VBS…" : view.vbs.project ? "Update in VBS" : "Create in VBS"}
+                </button>
+              )}
               {view.settings.tool === "canoe" && (
                 <button className="tenv__btn tenv__btn--sm" disabled={locked || !!busy || !view.project.exists || view.hosted}
                         onClick={() => act("cfg", async () => setNotice([(await testEnvClient.buildCfg(id)).message]))}>
@@ -198,6 +209,18 @@ export function TestEnvPage({ project }: { project: Project }) {
               (sliders, switches, dropdowns, stop sending), a bench dashboard, logging and plots of the ECU under test, and the
               test specification's Python tests. Files you edit and anything under <span className="tenv__mono">User/</span> are never overwritten.</p>
             {view.project.blockers.map((b) => <p key={b} className="tenv__warn">{b}</p>)}
+            {view.settings.tool === "vehsim" && view.vbs && (
+              <div data-testid="vbs-step3">
+                {view.vbs.project && <p className="tenv__small">VBS project: <span className="tenv__mono">{view.vbs.project}</span></p>}
+                <VbsReportView report={view.vbs.report} />
+                {view.vbs.kept.length > 0 && <p className="tenv__small">Kept as changed in VBS: {view.vbs.kept.join("; ")}</p>}
+                {view.vbs.yours.length > 0 && <p className="tenv__small tenv__dim">Yours in VBS, left as is: {view.vbs.yours.join(", ")}</p>}
+                {view.vbs.notes.map((n) => <p key={n} className="tenv__small tenv__warn">{n}</p>)}
+                {view.vbs.failed.map((f, i) => (
+                  <p key={i} className="tenv__small tenv__warn">{f.tool}{f.why ? ` (${f.why})` : ""}: {f.code && <span className="tenv__mono">{f.code} </span>}{f.message}{f.hint ? ` — ${f.hint}` : ""}</p>
+                ))}
+              </div>
+            )}
             {plan && (
               <div className="tenv__plan">
                 <p className="tenv__small">{plan.preview ? "Would change:" : "Written:"} {Object.entries(plan.summary).map(([k, n]) => `${n} ${k}`).join(" · ")}</p>
@@ -216,6 +239,10 @@ export function TestEnvPage({ project }: { project: Project }) {
         <section className={`tenv__card ${locked ? "tenv__card--locked" : ""}`} aria-labelledby="tenv-s4">
           <div className="tenv__cardhead">
             <h2 className="tenv__h2" id="tenv-s4">4 · Channels</h2>
+            {view.settings.tool === "vehsim" && view.vbs && (
+              <button className="tenv__btn tenv__btn--sm" disabled={locked || !!busy || !!vbsState.busy || !view.vbs.project || !vbsState.ready}
+                      onClick={() => void vbsState.mapHardware()}>{vbsState.busy === "vbs-map" ? "Mapping…" : "Map hardware in VBS"}</button>
+            )}
             <label className="tenv__lbl tenv__lbl--row">Bus interface
               <select className="tenv__input" aria-label="Bus interface" value={view.channels.interface} disabled={locked || !!busy}
                       onChange={(e) => void save({ interface: e.target.value })}>
