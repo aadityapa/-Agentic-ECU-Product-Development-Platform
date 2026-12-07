@@ -72,6 +72,8 @@ import {
   type Kind,
   type PinEdit,
 } from "./wizardModel";
+import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
+import type { Project } from "../../types/project";
 
 // Guided project setup. One question per step on the left; the hardware it
 // describes is drawn live on the right. Used to create a project, and again
@@ -111,29 +113,30 @@ interface Props {
   onFinish: (result: WizardResult) => Promise<WizardOutcome | void>;
   onCancel: () => void;
   /** Leaves the wizard after the project was created. Defaults to onCancel. */
-  onDone?: () => void;
+  /** Leaves the wizard after the project was created; `tab` = the project tab to show (default: as it is). */
+  onDone?: (tab?: string) => void;
   /** A project whose set-up was not finished: the wizard opens where it was left. */
   resume?: { projectId: string; name: string; draft: WizardDraft | null };
   /** Keeps the set-up with its project (made on the first call) and returns the project's id. */
   onKeep?: (draft: WizardDraft, projectId: string | null, name: string) => Promise<string | null>;
 }
 
-type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review";
+type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
 // the board is matched against the finalized signals and counts, not the other way round.
 const EDIT_STEPS: StepId[] = ["domain", "ecu", "fns", "io", "board", "net", "pins", "review"];
 const STEP_LABEL: Record<StepId, string> = {
   name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "Inputs and outputs",
-  net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", tests: "Tests", review: "Review",
+  net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", tests: "Tests", review: "Review", ide: "IDE Workspace & Build",
 };
 const STEP_VIEW: Record<StepId, StageView> = {
   // before the inputs and outputs, the views are about the functions; from them on, about the hardware
-  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", tests: "3d", review: "3d",
+  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", tests: "3d", review: "3d", ide: "3d",
 };
 // What the 3D model shows at each step: the closed unit, the board with the
 // cover lifted, or the connectors face-on for pin work.
 const STEP_SCENE: Record<StepId, Scene3D> = {
-  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", tests: "closed", review: "closed",
+  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", tests: "closed", review: "closed", ide: "closed",
 };
 
 /** A function of the ECU and where it came from: the requirement documents, the AI's
@@ -184,8 +187,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const steps: StepId[] = editing
     ? EDIT_STEPS
     : options
-      ? ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "tests", "review"]
-      : ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tests", "review"];
+      ? ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tools", "tests", "review", "ide"]
+      : ["name", "domain", "ecu", "reqs", "fns", "io", "board", "net", "pins", "tests", "review", "ide"];
 
   const [catalog, setCatalog] = useState<CatalogEcu[]>([]);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
@@ -563,7 +566,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
    *  engineer already chose one and came back: every board's fit is shown, no board's limits. */
   const boardOpen = pending || (stepId === "io" && !editing && choice === null && !confirmed);
   // the H/W Signals tab and the pin mapping need the whole width: the 3D view steps aside
-  const wide = showHw || (stepId === "pins" && !pending && !!variant) || stepId === "tests";
+  const wide = showHw || (stepId === "pins" && !pending && !!variant) || stepId === "tests" || stepId === "ide";
   // ---- the crystal on the board: the HSIS states it, or the engineer is asked ----
   const hsisCrystal = boardVariant?.crystal ?? null;
   const typedHz = Number(crystalMhz.replace(",", ".")) * 1e6;
@@ -1147,8 +1150,12 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     tools: !!variant,
     tests: !!variant && !!ecu,
     review: !!variant && !!ecu,
+    ide: true,
   };
-  const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]);
+  // the IDE step works on the created project: it opens once Review has created it
+  const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]) && (steps[i] !== "ide" || (made && !!createdId));
+  // leaving the wizard happens only on the engineer's click (Close / Go to Dashboard), never by itself
+  const leave = (tab?: string) => (onDone ? onDone(tab) : onCancel());
   const next = () => { if (ready[stepId] && step < steps.length - 1) setStep(step + 1); };
 
   // ---- step bodies ----
@@ -2012,6 +2019,12 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             <TestSpecView source={testSource} projectName={name.trim()} />
           </>
         );
+      case "ide":
+        return createdId ? (
+          <div className="wiz__ide">
+            <IdeWorkspacePage key={createdId} project={{ id: createdId, name: name.trim() } as unknown as Project} onOpenTab={(tab) => leave(tab)} />
+          </div>
+        ) : <p className="wiz__help">Create the project on the Review step first.</p>;
       case "review":
         return ecu && req && variant && (
           <>
@@ -2146,7 +2159,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 aria-current={i === step ? "step" : undefined}
                 title={STEP_LABEL[s]}
                 disabled={!canGo(i)}
-                onClick={() => { if (outcome) { setWizardOpen(true); setOutcome(null); } setStep(i); }}
+                onClick={() => { if (outcome && s !== "ide" && s !== "review") { setWizardOpen(true); setOutcome(null); } setStep(i); }}
               >
                 <span className="wiz__stepno">{i + 1}</span>
                 <span className="wiz__steplabel">{STEP_LABEL[s]}</span>
@@ -2155,7 +2168,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           ))}
         </ol>
         <button className="btn btn--sm" title={!outcome && onKeep && !editing ? "The set-up is kept with the project: open it again from Open existing project" : undefined}
-          onClick={outcome ? onDone ?? onCancel : editing ? onCancel : close}>{outcome ? "Close" : onKeep && !editing && (step > 0 || createdId) ? "Save and close" : "Cancel"}</button>
+          onClick={outcome ? () => leave() : editing ? onCancel : close}>{outcome ? "Close" : onKeep && !editing && (step > 0 || createdId) ? "Save and close" : "Cancel"}</button>
       </header>
 
       <ErrorBoundary what="The setup screen" onClose={onCancel}>
@@ -2176,7 +2189,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   </>
                 )}
               </div>
-            ) : outcome ? (
+            ) : outcome && stepId !== "ide" ? (
               <>
                 <h2 className="wiz__q">{name.trim()} is ready</h2>
                 {outcome.warning && <p className="wiz__error" role="alert">{outcome.warning}</p>}
@@ -2197,11 +2210,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             {error && <p className="wiz__error" role="alert">{error}</p>}
           </div>
           <footer className="wiz__nav">
-            {outcome
+            {outcome && stepId !== "ide"
               ? <button className="btn" title="Back to the steps: change something and update the project" onClick={() => { setWizardOpen(true); setOutcome(null); setError(null); }}>Back</button>
               : <button className="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>}
-            {outcome ? (
-              <button className="btn btn--primary" onClick={onDone ?? onCancel}>Go to the project</button>
+            {stepId === "ide" ? (
+              <button className="btn btn--primary" onClick={() => leave("dashboard")}>Go to Dashboard</button>
+            ) : outcome && steps.includes("ide") ? (
+              <button className="btn btn--primary" onClick={() => setStep(steps.indexOf("ide"))}>Continue to IDE Workspace &amp; Build</button>
+            ) : outcome ? (
+              <button className="btn btn--primary" onClick={() => leave()}>Go to the project</button>
             ) : stepId === "review" ? (
               <button className="btn btn--primary" disabled={saving || !ready.review} onClick={() => void finish()}>
                 {saving ? (editing || made ? "Saving…" : "Creating…") : editing ? "Save hardware" : made ? "Update project" : "Create project"}

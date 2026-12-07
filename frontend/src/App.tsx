@@ -38,7 +38,7 @@ async function keepSetup(draft: WizardDraft, projectId: string | null, name: str
 type Dialog = "create" | "open" | "manual" | null;
 
 function Workspace() {
-  const { project, restoring, createConfigured, openProject, importFiles, createManual, closeProject } =
+  const { project, restoring, createConfigured, openProject, importFiles, createManual, closeProject, setActiveTab } =
     useProject();
   // a refresh keeps the page: the set-up wizard opens again where it was
   const [dialog, setDialogState] = useState<Dialog>(() => (wizardOpen() ? "create" : null));
@@ -127,7 +127,7 @@ function Workspace() {
           onKeep={keepSetup}
           onFinish={(setup) => createConfigured(setup)}
           onCancel={() => { const left = resume; setDialog(null); if (left) void closeProject(); }}
-          onDone={() => setDialog(null)}
+          onDone={(tab) => { setDialog(null); if (tab) setActiveTab(tab); }}
         />
       )}
       {dialog === "open" && (

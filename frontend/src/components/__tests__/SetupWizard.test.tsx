@@ -305,8 +305,20 @@ describe("SetupWizard", () => {
     expect(again.projectId).toBe("p1");
     expect(again.dbc.map((d: { file: File }) => d.file.name)).toContain("Chassis_CAN.dbc");
     expect(again.keepFiles).toEqual(["Body_CAN.dbc", "Chassis_CAN.dbc", "Wiper.ldf", "BCM_Diag.cdd", "Brake_Diag.kdd", "System.arxml"]);
-    await userEvent.click(await screen.findByRole("button", { name: "Go to the project" }));
-    expect(onDone).toHaveBeenCalled();
+    // step 13: the IDE Workspace & Build screen; the wizard never leaves for the Dashboard by itself
+    expect(await screen.findByText("Truck BCM is ready")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest(".wiz__steps"))).toHaveLength(13);
+    expect(screen.queryByRole("button", { name: "Go to the project" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to IDE Workspace & Build" }));
+    expect(screen.getByRole("button", { name: /IDE Workspace & Build/, current: "step" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "IDE Workspace & Build" })).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    // Back shows what was created again, and step 13 is one click away
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Truck BCM is ready")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^13\s*IDE Workspace & Build$/ }));   // the step in the header
+    await userEvent.click(await screen.findByRole("button", { name: "Go to Dashboard" }));
+    expect(onDone).toHaveBeenCalledWith("dashboard");
   });
 
   it("finds an ECU by search from the domain step and jumps to it", async () => {

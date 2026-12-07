@@ -1363,3 +1363,6 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .pmap__missing p { margin: 0; font-size: 12.5px; color: #86efac; }
 .pmap__missing ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; line-height: 1.45; color: #c3ccd6; }
 .pmap__goto { background: none; border: 0; padding: 0; font: inherit; font-family: var(--mono); color: var(--text); text-decoration: underline dotted; cursor: pointer; }
+
+/* step 13: the IDE Workspace & Build screen inside the wizard (same page as the project tab) */
+.wiz__ide { margin: -8px -12px 0; border-radius: 8px; overflow: hidden; }
