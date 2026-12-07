@@ -6,6 +6,7 @@ import "./index.css";
 import "./wizard.css";
 import "./spatial.css";
 import "./landing.css";
+import "./polish.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
