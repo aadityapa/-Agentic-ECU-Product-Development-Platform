@@ -5,7 +5,7 @@
 > goes to *Decisions*. Update *Last updated* each time. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · latest commit on `main`: PWM_OUT_M1–M4 routed to eGTM (2026-12-07, not pushed, not deployed); before it the project AI agent (Claude, per-project, admin model access), pushed to GitHub; before it `b467dae` / `64f300c` (K-Stack SWC agent 0204–0209 …) · live on AWS: `a17d247` (deployed 2026-12-06; nothing after it is deployed)
+**Last updated:** 2026-12-07 · latest commit on `main`: `3b691d7` PWM_OUT_M1–M4 routed to eGTM (2026-12-07, not pushed, not deployed); before it the project AI agent (Claude, per-project, admin model access), pushed to GitHub; before it `b467dae` / `64f300c` (K-Stack SWC agent 0204–0209 …) · live on AWS: `a17d247` (deployed 2026-12-06; nothing after it is deployed)
 
 ---
 
