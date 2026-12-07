@@ -238,7 +238,7 @@ def test_api_round_trip(site):
     r = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": b_, "reason": "first", "waiver": "early freeze"})
     assert r.status_code == 200, r.text
     bid = r.json()["baseline"]["id"]
-    assert c.post(f"/api/projects/{pid}/baselines/{bid}/approve", json={}).status_code == 200
+    assert c.post(f"/api/projects/{pid}/baselines/{bid}/approve", json={"name": "Asha"}).status_code == 200
     r = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": a, "reason": "back"})
     assert r.status_code == 409 and "forward" in r.json()["detail"]
     r = c.put(f"/api/projects/{pid}/baselines/stages/vv", json={"baselineId": bid, "reason": ""})
@@ -375,3 +375,147 @@ def test_api_lists_and_serves_frozen_files(site):
     assert "inline" in inline.headers["content-disposition"]
     assert c.get(f"/api/projects/{pid}/baselines/{bid}/files/{'0' * 64}").status_code == 400
     assert c.get(f"/api/projects/{pid}/baselines/BL-999/files").status_code == 400
+
+
+# ----------------------------------------------------------------------------- electronic sign-off, exports
+PW = "Sign-off-2026!"
+
+
+@pytest.fixture()
+def signed_in(svc, tmp_path, monkeypatch):
+    """Sign-in on, with an owner, a reviewer, another engineer and an administrator."""
+    from app.core.config import settings
+    from app.services import auth_service as auth
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setenv("ECU_AUTH", "1")
+    people = {}
+    for uname, role in (("owner", "engineer"), ("rita", "engineer"), ("other", "engineer"), ("boss", "admin")):
+        auth.add_user(uname, PW, name=uname.title(), role=role, email=f"{uname}@example.com")
+        people[uname] = auth.verify(uname, PW)
+    auth.set_owner("p1", "owner")
+    return people
+
+
+def _bl(svc, who="owner", reviewer="Rita", ms="A-sample"):
+    return svc.create("p1", _ms(svc, ms), "freeze", reviewer=reviewer, by=who.title(), by_id=who)
+
+
+def test_signing_needs_the_password_again(svc, signed_in):
+    b = _bl(svc)
+    with pytest.raises(PermissionError, match="not made"):
+        svc.sign("p1", b["id"], "approved", signed_in["owner"], "wrong")
+    assert svc.load("p1")["baselines"][0]["status"] == "review"
+    rec = svc.sign("p1", b["id"], "approved", signed_in["owner"], PW, "ok")
+    assert rec["method"] == "password" and rec["signerId"] == "owner" and rec["role"] == "engineer"
+    assert rec["hash"] == svc.signature_hash(b["id"], rec["fingerprint"], "owner", "approved", rec["at"])
+    with pytest.raises(BaselineConflict, match="never changes"):
+        svc.sign("p1", b["id"], "reviewed", signed_in["rita"], PW)
+
+
+def test_who_may_sign_approved(svc, signed_in):
+    b = _bl(svc)
+    with pytest.raises(PermissionError, match="named reviewer"):
+        svc.sign("p1", b["id"], "approved", signed_in["other"], PW)
+    rev = svc.sign("p1", b["id"], "reviewed", signed_in["other"], PW, "looked at the pins")   # anyone may review
+    assert rev["meaning"] == "reviewed" and svc.load("p1")["baselines"][0]["status"] == "review"
+    svc.sign("p1", b["id"], "approved", signed_in["rita"], PW)                                # the named reviewer
+    b2 = _bl(svc)
+    svc.sign("p1", b2["id"], "approved", signed_in["boss"], PW)                               # the administrator
+    assert [len(x["signatures"]) for x in svc.load("p1")["baselines"]] == [2, 1]
+
+
+def test_separation_of_duties_setting(svc, signed_in):
+    b = _bl(svc, who="owner")
+    svc.set_settings("p1", approver_differs=True)
+    with pytest.raises(PermissionError, match="other than the baseline's creator"):
+        svc.sign("p1", b["id"], "approved", signed_in["owner"], PW)
+    svc.sign("p1", b["id"], "approved", signed_in["boss"], PW)
+    assert svc.view("p1")["settings"] == {"approverDiffers": True}
+
+
+def test_rejected_is_kept_never_used_and_its_version_not_reused(svc, signed_in):
+    b = _bl(svc)
+    with pytest.raises(BaselineError, match="reason"):
+        svc.sign("p1", b["id"], "rejected", signed_in["rita"], PW)
+    svc.sign("p1", b["id"], "rejected", signed_in["rita"], PW, "Pin of HW_Horn is wrong")
+    got = svc.load("p1")["baselines"][0]
+    assert got["status"] == "rejected" and got["rejectReason"] == "Pin of HW_Horn is wrong"
+    with pytest.raises(BaselineConflict, match="not approved"):
+        svc.select_stage("p1", "hwdesign", b["id"], "")
+    b2 = _bl(svc)                                   # a rejected one is not "in review": the next can be taken
+    assert b2["version"] == "1.1"
+    assert svc.view("p1")["draftChangedSinceLatest"]["since"] == b2["id"]
+
+
+def test_verify_finds_changed_content_and_altered_records(svc, signed_in, tmp_path):
+    b = _bl(svc)
+    assert svc.verify("p1", b["id"])["status"] == "unsigned"
+    svc.sign("p1", b["id"], "approved", signed_in["rita"], PW)
+    assert svc.verify("p1", b["id"])["text"] == "Signature valid"
+    snap = tmp_path / "p1" / "baselines" / b["id"] / "ecu_selection.json"
+    good = snap.read_text(encoding="utf-8")
+    snap.write_text(good.replace("HW_Horn", "HW_Hooter"), encoding="utf-8")
+    v = svc.verify("p1", b["id"])
+    assert v["status"] == "changed" and v["text"] == "Content changed after signing" and not v["signatures"][0]["contentOk"]
+    snap.write_text(good, encoding="utf-8")
+    state = json.loads((tmp_path / "p1" / "baselines.json").read_text(encoding="utf-8"))
+    state["baselines"][0]["signatures"][0]["signerName"] = "Somebody else"
+    (tmp_path / "p1" / "baselines.json").write_text(json.dumps(state), encoding="utf-8")
+    v = svc.verify("p1", b["id"])
+    assert v["status"] == "invalid" and not v["signatures"][0]["sealOk"]
+
+
+def test_exports_hold_the_baseline_and_its_sign_off(svc, signed_in, tmp_path):
+    import io
+
+    from docx import Document
+
+    from app.services import baseline_report
+    _with_files(tmp_path / "p1")
+    b = _bl(svc)
+    svc.sign("p1", b["id"], "approved", signed_in["rita"], PW, "Released for the A-sample")
+    data, media, name = baseline_report.export_baseline(svc, "p1", b["id"], "docx")
+    assert name == "SYS-BL_v1.0.docx" and media.endswith("wordprocessingml.document")
+    doc = Document(io.BytesIO(data))
+    text = "\n".join(p.text for p in doc.paragraphs) + "\n" + "\n".join(
+        c.text for t in doc.tables for r in t.rows for c in r.cells)
+    for want in ("BL-001", "SYS-BL v1.0", "Electronic sign-off", "Signature valid", "Rita", "Approved", "SYS-001",
+                 "HW_Horn", "X1.5", "Body.dbc", "VCU_FS.docx", "Horn control", "Karnex Open ECU"):
+        assert want in text, want
+    pdf, media, name = baseline_report.export_baseline(svc, "p1", b["id"], "pdf")
+    assert pdf.startswith(b"%PDF-1.4") and media == "application/pdf" and name == "SYS-BL_v1.0.pdf"
+    pypdf = pytest.importorskip("pypdf")
+    reader = pypdf.PdfReader(io.BytesIO(pdf))
+    ptext = "\n".join(pg.extract_text() for pg in reader.pages)
+    assert "SYS-BL v1.0" in ptext and "Signature valid" in ptext and "HW_Horn" in ptext
+    m, _, mname = baseline_report.export_milestones(svc, "p1", "docx")
+    mtext = "\n".join(c.text for t in Document(io.BytesIO(m)).tables for r in t.rows for c in r.cells)
+    assert mname == "Milestones.docx" and "A-sample" in mtext and "SYS-BL v1.0" in mtext and "Signature valid" in mtext
+
+
+def test_api_sign_verify_settings_and_exports(site):
+    from app.main import app
+    c = TestClient(app)
+    pid = c.post("/api/projects", json={"name": "VCU"}).json()["id"]
+    st = c.post(f"/api/projects/{pid}/baselines/milestones/defaults").json()
+    assert st["settings"] == {"approverDiffers": False}
+    bid = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": st["milestones"][0]["id"], "reason": "r",
+                                                          "waiver": "w"}).json()["baseline"]["id"]
+    # sign-in is off in this test site: the signer types a name instead of a password
+    r = c.post(f"/api/projects/{pid}/baselines/{bid}/sign", json={"meaning": "approved"})
+    assert r.status_code == 400 and "Type your name" in r.json()["detail"]
+    assert c.post(f"/api/projects/{pid}/baselines/{bid}/sign", json={"meaning": "maybe", "name": "A"}).status_code == 400
+    r = c.post(f"/api/projects/{pid}/baselines/{bid}/sign", json={"meaning": "approved", "name": "Asha", "comment": "ok"})
+    assert r.status_code == 200 and r.json()["signature"]["method"] == "name typed (sign-in off)" and "seal" not in r.json()["signature"]
+    assert r.json()["state"]["baselines"][0]["status"] == "approved"
+    v = c.get(f"/api/projects/{pid}/baselines/{bid}/signatures/verify").json()
+    assert v["status"] == "valid" and v["signatures"][0]["valid"]
+    assert c.put(f"/api/projects/{pid}/baselines/settings", json={"approverDiffers": True}).json()["settings"]["approverDiffers"]
+    r = c.get(f"/api/projects/{pid}/baselines/{bid}/export", params={"format": "docx"})
+    assert r.status_code == 200 and 'filename="SYS-BL_v1.0.docx"' in r.headers["content-disposition"]
+    r = c.get(f"/api/projects/{pid}/baselines/{bid}/export", params={"format": "pdf"})
+    assert r.status_code == 200 and r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf"
+    assert c.get(f"/api/projects/{pid}/baselines/{bid}/export", params={"format": "xls"}).status_code == 400
+    r = c.get(f"/api/projects/{pid}/baselines/milestones/export", params={"format": "pdf"})
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert c.get(f"/api/projects/{pid}/baselines/BL-404/export").status_code == 400

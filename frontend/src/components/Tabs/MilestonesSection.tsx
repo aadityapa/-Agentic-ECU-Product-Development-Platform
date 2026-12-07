@@ -90,6 +90,13 @@ export function MilestonesSection({ projectId }: { projectId: string }) {
         </ol>
       )}
       {state && (
+        <label className="bl-check">
+          <input type="checkbox" checked={!!state.settings?.approverDiffers} disabled={busy}
+            onChange={(e) => run(() => baselinesClient.setSettings(projectId, { approverDiffers: e.target.checked }))} />
+          Approver must differ from the creator (separation of duties for baseline approval)
+        </label>
+      )}
+      {state && (
         <form className="bl-row" onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;

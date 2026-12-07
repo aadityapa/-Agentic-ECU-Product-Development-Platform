@@ -93,3 +93,20 @@
 .bl-status--ms-planned { background: #23303f; color: var(--text-dim); }
 .bl-status--ms-active { background: rgba(79,140,255,.18); color: #9cc0ff; }
 .bl-status--ms-closed { background: rgba(52, 199, 89, .15); color: var(--ok); }
+.bl-check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--text); }
+a.bl-btn { display: inline-flex; align-items: center; text-decoration: none; }
+.bl-status--rejected { background: rgba(255, 69, 58, .18); color: var(--err); }
+.bl-sigs { margin-top: 8px; display: grid; gap: 6px; }
+.bl-verify { justify-self: start; padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+.bl-verify--valid { background: rgba(52, 199, 89, .15); color: var(--ok); }
+.bl-verify--changed, .bl-verify--invalid { background: rgba(255, 69, 58, .18); color: var(--err); }
+.bl-verify--unsigned { background: #23303f; color: var(--text-dim); }
+.bl-modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55); }
+.bl-modal__box {
+  width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 10px; padding: 18px 20px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--pop-bg, var(--bg-panel)); color: var(--text);
+}
+.bl-modal__box h3 { margin: 0; font-size: 16px; }
+.bl-meanings { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; margin: 0; }
+.bl-meanings legend { font-size: 12px; color: var(--text-dim); padding: 0 4px; }
+.bl-meaning { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }

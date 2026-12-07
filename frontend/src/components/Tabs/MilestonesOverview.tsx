@@ -68,7 +68,11 @@ export function MilestonesOverview({ projectId, onOpen, today }: {
             stages working on them.
           </p>
         </div>
-        <button type="button" className="bl-btn" onClick={() => onOpen("setup")}>Edit milestones in Project setup</button>
+        <span className="bl-row">
+          <button type="button" className="bl-btn" onClick={() => onOpen("setup")}>Edit milestones in Project setup</button>
+          <a className="bl-btn" href={baselinesClient.milestonesExportUrl(projectId, "docx")} download>Export Word</a>
+          <a className="bl-btn" href={baselinesClient.milestonesExportUrl(projectId, "pdf")} download>Export PDF</a>
+        </span>
       </header>
       {ms.length === 0 ? (
         <p className="bl-empty">No milestones yet. Add them in Project setup.</p>
@@ -104,7 +108,8 @@ export function MilestonesOverview({ projectId, onOpen, today }: {
                       {bls.map((b) => (
                         <tr key={b.id}>
                           <td>{b.label}</td>
-                          <td>{b.status === "review" ? "In review" : b.superseded ? "Approved · superseded" : "Approved"}</td>
+                          <td>{b.status === "review" ? "In review" : b.status === "rejected" ? "Rejected" : b.superseded ? "Approved · superseded" : "Approved"}
+                            {b.signatures?.length ? ` · ${b.signatures.length} signature${b.signatures.length === 1 ? "" : "s"}` : ""}</td>
                           <td>{when(b.approvedAt) || "—"}</td>
                           <td>{b.usedBy.length ? b.usedBy.map((s) => STAGE_LABEL[s]).join(", ") : "—"}</td>
                         </tr>

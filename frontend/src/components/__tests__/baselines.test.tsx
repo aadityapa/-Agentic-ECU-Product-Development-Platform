@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { BaselinePanel } from "../Tabs/BaselinePanel";
 import { MilestonesSection } from "../Tabs/MilestonesSection";
 import { StageBaselineBar } from "../Tabs/StageBaselineBar";
-import type { Baseline, BaselineState, Milestone } from "../../api/baselinesClient";
+import type { Baseline, BaselineState, Milestone, Signature } from "../../api/baselinesClient";
 
 const ms = (name: string, order: number, extra: Partial<Milestone> = {}): Milestone => ({
   id: `m${order}`, name, date: "", status: "planned", order, baselines: 0, open: true, locked: false, why: "", ...extra,
@@ -53,6 +53,17 @@ function serve(routes: Record<string, Route>) {
 
 beforeEach(() => { vi.restoreAllMocks(); });
 
+const sig = (over: Partial<Signature> = {}): Signature => ({
+  id: "SIG-001", baselineId: "BL-001", label: "SYS-BL v1.0", signerId: "rita", signerName: "Rita", role: "engineer",
+  meaning: "approved", comment: "Released", at: "2026-12-08T11:00:00Z", method: "password", fingerprint: "f".repeat(64),
+  hash: "a".repeat(64), ...over,
+});
+const verification = (status: "valid" | "changed" | "invalid") => ({
+  baselineId: "BL-001", fingerprint: "f".repeat(64), status,
+  text: { valid: "Signature valid", changed: "Content changed after signing", invalid: "A signature record was altered" }[status],
+  signatures: [{ id: "SIG-001", signerName: "Rita", meaning: "approved", at: "", hashOk: true, sealOk: status !== "invalid", contentOk: status !== "changed", valid: status === "valid" }],
+});
+
 describe("Baseline area", () => {
   it("shows the draft status, the gates and holds Create until a waiver is written when a gate fails", async () => {
     const st = state({ gates: gates(false), gatesOk: false });
@@ -87,14 +98,19 @@ describe("Baseline area", () => {
     expect(row).toHaveTextContent("Waiver: early");
   });
 
-  it("approves a baseline in review and compares with the draft, with the impact per stage", async () => {
-    let approved = false;
+  it("signs a baseline in review (Approved, with the name when sign-in is off) and compares with the draft", async () => {
+    let sent: Record<string, unknown> | null = null;
     serve({
       "GET /baselines": () => state({
         baselines: [bl("BL-001", "1.0", { status: "review", latest: true })], inReview: "BL-001",
         draftChangedSinceLatest: { since: "BL-001", label: "SYS-BL v1.0", added: 1, changed: 1, removed: 0, any: true },
       }),
-      "POST /baselines/BL-001/approve": () => { approved = true; return { baseline: bl("BL-001", "1.0"), state: state({ baselines: [bl("BL-001", "1.0", { latest: true })] }) }; },
+      "GET /auth/status": () => ({ enabled: false, setupNeeded: false, user: null }),
+      "POST /baselines/BL-001/sign": (init) => {
+        sent = JSON.parse(String(init?.body));
+        return { signature: {}, state: state({ baselines: [bl("BL-001", "1.0", { latest: true, signatures: [sig()] })] }) };
+      },
+      "GET /baselines/BL-001/signatures/verify": () => verification("valid"),
       "GET /baselines/compare": () => ({
         fromId: "BL-001", toId: "draft", fromLabel: "SYS-BL v1.0", toLabel: "Live draft", added: 1, changed: 1, removed: 0,
         items: [{ key: "sig:HW_Wiper", kind: "sig", kindLabel: "Signal", label: "HW_Wiper", change: "added", before: "", after: "hsOut · X1.9", stages: ["hwdesign", "swdesign", "vv"] }],
@@ -108,8 +124,15 @@ describe("Baseline area", () => {
     const diff = await screen.findByTestId("baseline-diff");
     expect(diff).toHaveTextContent("HW_Wiper");
     expect(diff).toHaveTextContent("Not affected");
-    await u.click(screen.getByRole("button", { name: "Approve" }));
-    expect(approved).toBe(true);
+    await u.click(screen.getByRole("button", { name: "Sign…" }));
+    const dlg = await screen.findByRole("dialog", { name: "Sign SYS-BL v1.0" });
+    expect(within(dlg).getByText(/not a certificate-based digital signature/)).toBeInTheDocument();
+    const go = within(dlg).getByRole("button", { name: "Sign: Approved" });
+    expect(go).toBeDisabled();
+    await u.type(await within(dlg).findByLabelText(/Your name/), "Asha");
+    await u.click(go);
+    expect(sent).toEqual({ meaning: "approved", comment: "", name: "Asha" });
+    expect(await screen.findByRole("status")).toHaveTextContent("Signature valid");
     expect(await screen.findByTestId("baseline-BL-001")).toHaveTextContent("Approved");
   });
 });
@@ -244,5 +267,75 @@ describe("Milestones in Project Status Report", () => {
     expect(screen.getByTestId("ms-SOP")).toHaveTextContent("No baseline in this milestone yet.");
     await u.click(screen.getByRole("button", { name: "Edit milestones in Project setup" }));
     expect(open).toHaveBeenCalledWith("setup");
+  });
+});
+
+describe("Electronic sign-off and exports", () => {
+  it("asks for the password when sign-in is on, a reason to reject, and shows the server's refusal", async () => {
+    let sent: Record<string, unknown> | null = null;
+    serve({
+      "GET /baselines": () => state({ baselines: [bl("BL-001", "1.0", { status: "review", latest: true })], inReview: "BL-001" }),
+      "GET /auth/status": () => ({ enabled: true, setupNeeded: false, user: { username: "rita", name: "Rita", role: "engineer" } }),
+      "POST /baselines/BL-001/sign": (init) => {
+        sent = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ detail: "The signature was not made: User name or password is not right." }), { status: 403 });
+      },
+    });
+    const u = userEvent.setup();
+    render(<BaselinePanel projectId="p1" />);
+    await u.click(await screen.findByRole("button", { name: "Sign…" }));
+    const dlg = await screen.findByRole("dialog", { name: "Sign SYS-BL v1.0" });
+    await u.click(within(dlg).getByLabelText(/Rejected:/));
+    const pw = await within(dlg).findByLabelText(/Your password \(Rita\)/);
+    expect(pw).toHaveAttribute("type", "password");
+    await u.type(pw, "wrong");
+    const go = within(dlg).getByRole("button", { name: "Sign: Rejected" });
+    expect(go).toBeDisabled();                                  // a reason is needed to reject
+    await u.type(within(dlg).getByLabelText("Reason (required)"), "Pin of HW_Horn is wrong");
+    await u.click(go);
+    expect(sent).toEqual({ meaning: "rejected", comment: "Pin of HW_Horn is wrong", password: "wrong" });
+    expect(await within(dlg).findByRole("alert")).toHaveTextContent("password is not right");
+  });
+
+  it("shows when the content changed after signing, and the export links", async () => {
+    serve({
+      "GET /baselines": () => state({ baselines: [bl("BL-001", "1.0", { latest: true, signatures: [sig()] })] }),
+      "GET /baselines/BL-001/signatures/verify": () => verification("changed"),
+    });
+    render(<BaselinePanel projectId="p1" />);
+    const row = await screen.findByTestId("baseline-BL-001");
+    expect(await within(row).findByRole("status")).toHaveTextContent("Content changed after signing");
+    expect(within(row).getByText(/Approved/, { selector: "strong" })).toBeInTheDocument();
+    expect(row).toHaveTextContent("by Rita (engineer)");
+    expect(within(row).queryByRole("button", { name: "Sign…" })).not.toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Export Word" })).toHaveAttribute("href", "/api/projects/p1/baselines/BL-001/export?format=docx");
+    expect(within(row).getByRole("link", { name: "Export PDF" })).toHaveAttribute("href", "/api/projects/p1/baselines/BL-001/export?format=pdf");
+  });
+
+  it("offers just v1.0 for the first baseline and has the separation-of-duties switch", async () => {
+    let put: Record<string, unknown> | null = null;
+    serve({
+      "GET /baselines": () => state({ nextVersion: { minor: "1.0", major: "1.0" } }),
+      "PUT /baselines/settings": (init) => { put = JSON.parse(String(init?.body)); return state({ settings: { approverDiffers: true } }); },
+    });
+    const u = userEvent.setup();
+    render(<BaselinePanel projectId="p1" />);
+    await u.click(await screen.findByRole("button", { name: "Create baseline" }));
+    const form = screen.getByRole("form", { name: "Create baseline" });
+    expect(within(form).getAllByRole("option", { name: /^v1\.0/ }).map((o) => o.textContent)).toEqual(["v1.0"]);
+    render(<MilestonesSection projectId="p1" />);
+    const box = await screen.findByRole("checkbox", { name: /Approver must differ from the creator/ });
+    expect(box).not.toBeChecked();
+    await u.click(box);
+    expect(put).toEqual({ approverDiffers: true });
+    expect(await screen.findByRole("checkbox", { name: /Approver must differ/ })).toBeChecked();
+  });
+
+  it("exports the milestones as Word and PDF", async () => {
+    const { MilestonesOverview } = await import("../Tabs/MilestonesOverview");
+    serve({ "GET /baselines": () => state() });
+    render(<MilestonesOverview projectId="p1" onOpen={() => undefined} />);
+    expect(await screen.findByRole("link", { name: "Export Word" })).toHaveAttribute("href", "/api/projects/p1/baselines/milestones/export?format=docx");
+    expect(screen.getByRole("link", { name: "Export PDF" })).toHaveAttribute("href", "/api/projects/p1/baselines/milestones/export?format=pdf");
   });
 });

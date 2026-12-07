@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import {
   baselinesClient, isState, STAGE_LABEL, type Baseline, type BaselineState, type Diff, type FrozenFile, type StageId,
 } from "../../api/baselinesClient";
+import { SignatureList, SignDialog } from "./SignDialog";
 import "./baselines.css";
 
 // System Engineering > Baseline: freezes the live System Engineering draft as a read-only, approved snapshot
 // "SYS-BL v<major>.<minor>" in one of the project's milestones. Gate: every System Engineering area before it at
-// 100 % (else a waiver, kept on the baseline). In review -> Approved; an approved baseline never changes.
+// 100 % (else a waiver, kept on the baseline). In review -> Approved or Rejected by an electronic signature
+// (SignDialog); a signed baseline never changes. Each baseline exports as Word or PDF.
 
 const when = (iso: string) => (iso ? iso.replace("T", " ").replace(/:\d\dZ$/, " UTC") : "");
 
@@ -85,8 +87,14 @@ function CreateForm({ projectId, state, onDone }: { projectId: string; state: Ba
         </label>
         <label className="bl-field">Version
           <select className="bl-input" value={kind} onChange={(e) => setKind(e.target.value as "minor" | "major")}>
-            <option value="minor">v{state.nextVersion.minor} (minor)</option>
-            <option value="major">v{state.nextVersion.major} (major)</option>
+            {state.nextVersion.minor === state.nextVersion.major ? (
+              <option value="minor">v{state.nextVersion.minor}</option>
+            ) : (
+              <>
+                <option value="minor">v{state.nextVersion.minor} (minor)</option>
+                <option value="major">v{state.nextVersion.major} (major)</option>
+              </>
+            )}
           </select>
         </label>
         <label className="bl-field">Reviewer
@@ -107,7 +115,7 @@ function CreateForm({ projectId, state, onDone }: { projectId: string; state: Ba
         disabled={busy || !milestoneId || !reason.trim() || (blocked && !waiver.trim()) || !!state.inReview}>
         Create SYS-BL v{kind === "major" ? state.nextVersion.major : state.nextVersion.minor}
       </button>
-      {state.inReview && <p className="bl-note">A baseline is in review: approve it before taking the next one.</p>}
+      {state.inReview && <p className="bl-note">A baseline is in review: approve or reject it before taking the next one.</p>}
     </form>
   );
 }
@@ -149,13 +157,9 @@ function FrozenFiles({ projectId, baselineId }: { projectId: string; baselineId:
 function BaselineRow({ b, projectId, onState, onCompare }: {
   b: Baseline; projectId: string; onState: (s: BaselineState) => void; onCompare: (b: Baseline) => void;
 }) {
-  const [error, setError] = useState("");
   const [showFiles, setShowFiles] = useState(false);
-  const approve = async () => {
-    setError("");
-    try { onState((await baselinesClient.approve(projectId, b.id)).state); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-  };
-  const status = b.status === "review" ? "In review" : b.superseded ? "Approved · superseded" : "Approved";
+  const [signing, setSigning] = useState(false);
+  const status = b.status === "review" ? "In review" : b.status === "rejected" ? "Rejected" : b.superseded ? "Approved · superseded" : "Approved";
   return (
     <li className="bl-bl" data-testid={`baseline-${b.id}`}>
       <div className="bl-bl__top">
@@ -167,18 +171,23 @@ function BaselineRow({ b, projectId, onState, onCompare }: {
       </div>
       <p className="bl-bl__meta">
         {b.reason}. Created {when(b.createdAt)}{b.createdBy ? ` by ${b.createdBy}` : ""}{b.reviewer ? ` · reviewer ${b.reviewer}` : ""}
-        {b.approvedAt ? ` · approved ${when(b.approvedAt)} by ${b.approvedBy}` : ""} · {b.itemCount} items frozen
+        {b.approvedAt ? ` · approved ${when(b.approvedAt)} by ${b.approvedBy}` : ""}
+        {b.rejectedAt ? ` · rejected ${when(b.rejectedAt)} by ${b.rejectedBy}` : ""} · {b.itemCount} items frozen
       </p>
+      {b.rejectReason && <p className="bl-waiver"><strong>Rejected:</strong> {b.rejectReason}</p>}
+      <SignatureList projectId={projectId} baseline={b} />
       {b.waiver && <p className="bl-waiver"><strong>Waiver:</strong> {b.waiver}</p>}
       <div className="bl-row">
-        {b.status === "review" && <button type="button" className="bl-btn bl-btn--primary" onClick={approve}>Approve</button>}
+        {b.status === "review" && <button type="button" className="bl-btn bl-btn--primary" onClick={() => setSigning(true)}>Sign…</button>}
         <button type="button" className="bl-btn" onClick={() => onCompare(b)}>Compare with the draft</button>
         <button type="button" className="bl-btn" aria-expanded={showFiles} onClick={() => setShowFiles((v) => !v)}>
           {showFiles ? "Hide frozen files" : "Frozen files"}
         </button>
+        <a className="bl-btn" href={baselinesClient.exportUrl(projectId, b.id, "docx")} download>Export Word</a>
+        <a className="bl-btn" href={baselinesClient.exportUrl(projectId, b.id, "pdf")} download>Export PDF</a>
       </div>
+      {signing && <SignDialog projectId={projectId} baseline={b} onClose={() => setSigning(false)} onDone={(s) => { setSigning(false); onState(s); }} />}
       {showFiles && <FrozenFiles projectId={projectId} baselineId={b.id} />}
-      {error && <p className="bl-error" role="alert">{error}</p>}
     </li>
   );
 }

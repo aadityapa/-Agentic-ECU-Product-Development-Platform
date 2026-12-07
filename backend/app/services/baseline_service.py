@@ -36,7 +36,9 @@ from app.core.config import settings
 
 FILE = "baselines.json"
 FOLDER = "baselines"
-STORE = "_files"            # baselines/_files/<sha256>: one read-only copy per frozen document or network file
+STORE = "_files"
+MEANINGS = {"reviewed": "Reviewed", "approved": "Approved", "rejected": "Rejected"}
+DEFAULT_SETTINGS = {"approverDiffers": False}   # separation of duties: the approver is not the baseline's creator            # baselines/_files/<sha256>: one read-only copy per frozen document or network file
 STAGES = ("hwdesign", "swdesign", "vv")
 STAGE_LABEL = {"hwdesign": "Hardware Design", "swdesign": "Software Design", "vv": "Validation & Verification"}
 MILESTONE_STATUS = ("planned", "active", "closed")
@@ -388,19 +390,22 @@ class BaselineService:
         return progress.syseng_gates(self._dir(project_id))
 
     # ---- baselines
-    def latest(self, state: dict, approved_only: bool = False) -> dict | None:
-        bs = [b for b in state["baselines"] if not approved_only or b.get("status") == "approved"]
+    def latest(self, state: dict, approved_only: bool = False, include_rejected: bool = False) -> dict | None:
+        """The highest version: approved only, or any not rejected (a rejected baseline is kept for the audit only);
+        ``include_rejected`` for numbering, so a rejected baseline's version is never used again."""
+        bs = [b for b in state["baselines"]
+              if (not approved_only or b.get("status") == "approved") and (include_rejected or b.get("status") != "rejected")]
         return max(bs, key=lambda b: _vkey(b.get("version", ""))) if bs else None
 
     def next_version(self, state: dict, kind: str = "minor") -> str:
-        last = self.latest(state)
+        last = self.latest(state, include_rejected=True)
         if not last:
             return "1.0"
         major, minor = _vkey(last["version"])
         return f"{major + 1}.0" if kind == "major" else f"{major}.{minor + 1}"
 
     def create(self, project_id: str, milestone_id: str, reason: str, kind: str = "minor", reviewer: str = "",
-               waiver: str = "", by: str = "", version: str = "") -> dict:
+               waiver: str = "", by: str = "", version: str = "", by_id: str = "") -> dict:
         state = self.load(project_id)
         reason = (reason or "").strip()[:500]
         if not reason:
@@ -418,7 +423,7 @@ class BaselineService:
                 f"'{m['name']}' is closed for new baselines: milestones only move forward"
                 + (f" (the latest baseline is in '{latest_m['name']}')." if latest_m and m["order"] < latest_m["order"] else "."))
         if any(b.get("status") == "review" for b in state["baselines"]):
-            raise BaselineConflict("A baseline is in review: approve it before taking the next one.")
+            raise BaselineConflict("A baseline is in review: approve or reject it before taking the next one.")
         gates = self.gates(project_id)
         failing = [g for g in gates if not g["ok"]]
         waiver = (waiver or "").strip()[:1000]
@@ -430,7 +435,7 @@ class BaselineService:
         if version:
             if not re.fullmatch(r"\d+\.\d+", version):
                 raise BaselineError("Give the version as <major>.<minor>.")
-            last = self.latest(state)
+            last = self.latest(state, include_rejected=True)
             if last and _vkey(version) <= _vkey(last["version"]):
                 raise BaselineConflict(f"The version must be higher than v{last['version']}.")
             ver = version
@@ -440,6 +445,7 @@ class BaselineService:
         items = items_of(self.snapshot_dir(project_id, bid))
         b = {"id": bid, "version": ver, "label": f"SYS-BL v{ver}", "milestoneId": milestone_id, "status": "review",
              "kind": kind, "reason": reason, "reviewer": (reviewer or "").strip()[:80], "createdBy": (by or "")[:80],
+             "createdById": (by_id or "")[:80], "signatures": [],
              "createdAt": _now(), "approvedBy": "", "approvedAt": "", "comment": "",
              "waiver": waiver if failing else "", "gates": gates, "files": files, "frozen": frozen, "items": items}
         state["baselines"].append(b)
@@ -546,19 +552,140 @@ class BaselineService:
                         "node": n.get("node", ""), "path": path})
         return out
 
-    def approve(self, project_id: str, baseline_id: str, user: dict | None = None, comment: str = "") -> dict:
+    # ---- electronic sign-off
+    def settings(self, project_id: str) -> dict:
+        return {**DEFAULT_SETTINGS, **_dict(self.load(project_id).get("settings"))}
+
+    def set_settings(self, project_id: str, approver_differs: bool | None = None) -> dict:
+        state = self.load(project_id)
+        cur = {**DEFAULT_SETTINGS, **_dict(state.get("settings"))}
+        if approver_differs is not None:
+            cur["approverDiffers"] = bool(approver_differs)
+        state["settings"] = cur
+        self._save(project_id, state)
+        return cur
+
+    def _file_path(self, project_id: str, bid: str, key: str) -> Path:
+        if key.startswith(STORE + "/"):
+            return self._dir(project_id) / FOLDER / key
+        return self.snapshot_dir(project_id, bid) / key
+
+    def fingerprint(self, project_id: str, b: dict) -> str:
+        """The baseline's content fingerprint, worked out again from what is on disk: the items of its frozen folder and
+        the sha256 of every frozen file. A change to any frozen file changes it."""
+        bid = b["id"]
+        items = items_of(self.snapshot_dir(project_id, bid))
+        files = {}
+        for key in sorted((b.get("files") or {}).keys()):
+            p = self._file_path(project_id, bid, key)
+            files[key] = _sha(p.read_bytes()) if p.is_file() else "missing"
+        for r in b.get("frozen") or []:
+            p = self._dir(project_id) / FOLDER / STORE / r.get("sha256", "")
+            files[f"{STORE}/{r.get('sha256', '')}"] = _sha(p.read_bytes()) if p.is_file() else "missing"
+        return _hash_obj({"baseline": bid, "items": {k: v["h"] for k, v in sorted(items.items())}, "files": files})
+
+    @staticmethod
+    def signature_hash(bid: str, fingerprint: str, signer_id: str, meaning: str, at: str) -> str:
+        return _sha(f"{bid}|{fingerprint}|{signer_id}|{meaning}|{at}".encode("utf-8"))
+
+    @staticmethod
+    def _seal(rec: dict) -> str:
+        """An HMAC with the studio's own secret over the whole record: an edited record (name, time, comment) no
+        longer matches. Not a certificate: whoever holds the server's secret could make one."""
+        import hmac as _hmac
+
+        from app.services import auth_service as auth
+        body = json.dumps({k: v for k, v in rec.items() if k != "seal"}, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        return _hmac.new(auth._secret(), body, hashlib.sha256).hexdigest()
+
+    def sign(self, project_id: str, baseline_id: str, meaning: str, user: dict | None = None, password: str = "",
+             comment: str = "", name: str = "") -> dict:
+        """Sign a baseline in review: Reviewed (a signature, the baseline stays in review), Approved (it becomes the
+        approved baseline) or Rejected (kept for the audit, never used downstream; a reason is needed). The signer
+        types their password again (with sign-in off: their name). Signatures are only ever added."""
+        from app.services import auth_service as auth
+        if meaning not in MEANINGS:
+            raise BaselineError("The meaning is Reviewed, Approved or Rejected.")
+        comment = (comment or "").strip()[:1000]
+        if meaning == "rejected" and not comment:
+            raise BaselineError("Give the reason for rejecting the baseline.")
         state = self.load(project_id)
         b = next((x for x in state["baselines"] if x["id"] == baseline_id), None)
         if not b:
             raise BaselineError("Unknown baseline.")
-        if b["status"] == "approved":
-            raise BaselineConflict(f"{b['label']} is approved already; an approved baseline never changes.")
-        if not self.may_approve(project_id, b, user):
-            raise PermissionError("Only the named reviewer, the project's owner or the administrator approves a baseline.")
-        b.update(status="approved", approvedBy=((user or {}).get("name") or (user or {}).get("username") or "local")[:80],
-                 approvedAt=_now(), comment=(comment or "").strip()[:500])
+        if b.get("status") != "review":
+            raise BaselineConflict(f"{b['label']} is {b.get('status')}: a signed baseline never changes.")
+        if auth.enabled():
+            if not user:
+                raise PermissionError("Sign in to sign a baseline.")
+            try:
+                auth.verify(user["username"], password or "")
+            except auth.AuthError as e:
+                raise PermissionError(f"The signature was not made: {e}") from e
+            signer_id, signer_name, role, method = user["username"], user.get("name") or user["username"], user.get("role", "engineer"), "password"
+        else:
+            signer_name = (name or "").strip()[:80]
+            if not signer_name:
+                raise BaselineError("Type your name to sign (sign-in is off on this studio, so no password is asked).")
+            signer_id, role, method = signer_name.lower(), "local", "name typed (sign-in off)"
+        if meaning in ("approved", "rejected"):
+            if not self.may_approve(project_id, b, user):
+                raise PermissionError(f"Only the named reviewer, the project's owner or the administrator signs {MEANINGS[meaning]}.")
+        if meaning == "approved" and self.settings(project_id)["approverDiffers"]:
+            creator = {(b.get("createdById") or "").lower(), (b.get("createdBy") or "").lower()} - {""}
+            if {signer_id.lower(), signer_name.lower()} & creator:
+                raise PermissionError("This project asks for an approver other than the baseline's creator.")
+        at = _now()
+        fp = self.fingerprint(project_id, b)
+        sigs = [x for y in state["baselines"] for x in (y.get("signatures") or [])]
+        rec = {"id": f"SIG-{len(sigs) + 1:03d}", "baselineId": b["id"], "label": b["label"], "signerId": signer_id,
+               "signerName": signer_name, "role": role, "meaning": meaning, "comment": comment, "at": at, "method": method,
+               "fingerprint": fp, "hash": self.signature_hash(b["id"], fp, signer_id, meaning, at)}
+        rec["seal"] = self._seal(rec)
+        b.setdefault("signatures", []).append(rec)
+        if meaning == "approved":
+            b.update(status="approved", approvedBy=signer_name, approvedAt=at, comment=comment)
+        elif meaning == "rejected":
+            b.update(status="rejected", rejectedBy=signer_name, rejectedAt=at, rejectReason=comment)
         self._save(project_id, state)
-        return b
+        try:
+            from app.models.audit import AuditCategory, AuditEvent
+            from app.services.audit_service import AuditService
+            AuditService(data_dir=self.data_dir).log(project_id, AuditEvent(
+                actor=signer_name, role=role, category=AuditCategory.APPROVAL,
+                action=f"Signed {b['label']}: {MEANINGS[meaning]}",
+                detail=f"{rec['id']} · {method} · hash {rec['hash'][:16]}…" + (f" · {comment}" if comment else "")))
+        except Exception:  # noqa: BLE001 - the audit log must not lose the signature
+            pass
+        return rec
+
+    def approve(self, project_id: str, baseline_id: str, user: dict | None = None, comment: str = "",
+                password: str = "", name: str = "local") -> dict:
+        """Approve = an Approved signature (kept for the callers of the first version)."""
+        self.sign(project_id, baseline_id, "approved", user, password, comment, name)
+        return next(x for x in self.load(project_id)["baselines"] if x["id"] == baseline_id)
+
+    def verify(self, project_id: str, baseline_id: str) -> dict:
+        """Each signature's hash and seal worked out again, and the content compared with what was signed."""
+        state = self.load(project_id)
+        b = next((x for x in state["baselines"] if x["id"] == baseline_id), None)
+        if not b:
+            raise BaselineError("Unknown baseline.")
+        fp = self.fingerprint(project_id, b)
+        rows = []
+        for r in b.get("signatures") or []:
+            hash_ok = r.get("hash") == self.signature_hash(b["id"], r.get("fingerprint", ""), r.get("signerId", ""),
+                                                           r.get("meaning", ""), r.get("at", ""))
+            seal_ok = r.get("seal") == self._seal(r)
+            content_ok = r.get("fingerprint") == fp
+            rows.append({"id": r.get("id"), "signerName": r.get("signerName"), "meaning": r.get("meaning"), "at": r.get("at"),
+                         "hashOk": hash_ok, "sealOk": seal_ok, "contentOk": content_ok,
+                         "valid": hash_ok and seal_ok and content_ok})
+        status = ("unsigned" if not rows else "valid" if all(x["valid"] for x in rows)
+                  else "changed" if any(not x["contentOk"] for x in rows) else "invalid")
+        text = {"unsigned": "Not signed yet", "valid": "Signature valid",
+                "changed": "Content changed after signing", "invalid": "A signature record was altered"}[status]
+        return {"baselineId": b["id"], "fingerprint": fp, "status": status, "text": text, "signatures": rows}
 
     @staticmethod
     def may_approve(project_id: str, b: dict, user: dict | None) -> bool:
@@ -692,6 +819,7 @@ class BaselineService:
             row["milestone"] = mname.get(b.get("milestoneId"), "")
             row["latest"] = bool(latest and b["id"] == latest["id"])
             row["superseded"] = b.get("status") == "approved" and bool(latest_ok) and b["id"] != latest_ok["id"]
+            row["signatures"] = [{k: v for k, v in x.items() if k != "seal"} for x in b.get("signatures") or []]
             row["usedBy"] = used_by.get(b["id"], [])
             row["itemCount"] = len(b.get("items") or {})
             baselines.append(row)
@@ -717,6 +845,7 @@ class BaselineService:
             "inReview": next((b["id"] for b in state["baselines"] if b.get("status") == "review"), None),
             "nextVersion": {"minor": self.next_version(state, "minor"), "major": self.next_version(state, "major")},
             "latestMilestoneId": next((m["id"] for m in ms if m["order"] == latest_used), None),
+            "settings": {**DEFAULT_SETTINGS, **_dict(state.get("settings"))},
         }
 
     def progress(self, project_id: str) -> dict:

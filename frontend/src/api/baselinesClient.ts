@@ -22,9 +22,23 @@ export interface FrozenFile {
 
 export interface Gate { area: string; label: string; percent: number; ok: boolean; text: string }
 
+export type Meaning = "reviewed" | "approved" | "rejected";
+
+/** An electronic signature: a password-confirmed record (not a certificate-based digital signature). */
+export interface Signature {
+  id: string; baselineId: string; label: string; signerId: string; signerName: string; role: string;
+  meaning: Meaning; comment: string; at: string; method: string; fingerprint: string; hash: string;
+}
+
+export interface Verification {
+  baselineId: string; fingerprint: string; status: "unsigned" | "valid" | "changed" | "invalid"; text: string;
+  signatures: { id: string; signerName: string; meaning: Meaning; at: string; hashOk: boolean; sealOk: boolean; contentOk: boolean; valid: boolean }[];
+}
+
 export interface Baseline {
   id: string; version: string; label: string; milestoneId: string; milestone: string;
-  status: "review" | "approved"; kind: "minor" | "major"; reason: string; reviewer: string;
+  status: "review" | "approved" | "rejected"; kind: "minor" | "major"; reason: string; reviewer: string;
+  signatures?: Signature[]; rejectedBy?: string; rejectedAt?: string; rejectReason?: string;
   createdBy: string; createdAt: string; approvedBy: string; approvedAt: string; comment: string;
   waiver: string; gates: Gate[]; files: Record<string, string>;
   latest: boolean; superseded: boolean; usedBy: StageId[]; itemCount: number;
@@ -51,6 +65,8 @@ export interface BaselineState {
   inReview: string | null;
   nextVersion: { minor: string; major: string };
   latestMilestoneId: string | null;
+  /** separation of duties: the approver must not be the baseline's creator */
+  settings?: { approverDiffers: boolean };
 }
 
 export interface DiffRow {
@@ -95,8 +111,18 @@ export const baselinesClient = {
     send(`${base(id)}/milestones/${encodeURIComponent(mid)}`, "DELETE").then((r) => json<BaselineState>(r)),
   create: (id: string, b: { milestoneId: string; reason: string; kind: "minor" | "major"; reviewer: string; waiver?: string }) =>
     send(base(id), "POST", b).then((r) => json<{ baseline: Baseline; state: BaselineState }>(r)),
-  approve: (id: string, bid: string, comment = "") =>
-    send(`${base(id)}/${encodeURIComponent(bid)}/approve`, "POST", { comment }).then((r) => json<{ baseline: Baseline; state: BaselineState }>(r)),
+  approve: (id: string, bid: string, comment = "", password = "", name = "") =>
+    send(`${base(id)}/${encodeURIComponent(bid)}/approve`, "POST", { comment, password, name }).then((r) => json<{ baseline: Baseline; state: BaselineState }>(r)),
+  /** an electronic signature: the signer's password again (with sign-in off: their name) */
+  sign: (id: string, bid: string, s: { meaning: Meaning; comment?: string; password?: string; name?: string }) =>
+    send(`${base(id)}/${encodeURIComponent(bid)}/sign`, "POST", s).then((r) => json<{ signature: Signature; state: BaselineState }>(r)),
+  verify: (id: string, bid: string) =>
+    fetch(`${base(id)}/${encodeURIComponent(bid)}/signatures/verify`).then((r) => json<Verification>(r)),
+  setSettings: (id: string, s: { approverDiffers?: boolean }) =>
+    send(`${base(id)}/settings`, "PUT", s).then((r) => json<BaselineState>(r)),
+  exportUrl: (id: string, bid: string, format: "pdf" | "docx") =>
+    `${base(id)}/${encodeURIComponent(bid)}/export?format=${format}`,
+  milestonesExportUrl: (id: string, format: "pdf" | "docx") => `${base(id)}/milestones/export?format=${format}`,
   compare: (id: string, from: string, to = "draft") =>
     fetch(`${base(id)}/compare?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`).then((r) => json<Diff>(r)),
   files: (id: string, bid: string) => fetch(`${base(id)}/${encodeURIComponent(bid)}/files`).then((r) => json<FrozenFile[]>(r)),

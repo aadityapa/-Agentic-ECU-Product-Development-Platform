@@ -7,7 +7,7 @@ reach a path that names the project; approving also needs the named reviewer, th
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from app.services import auth_service as auth
@@ -68,7 +68,17 @@ class CreateBody(BaseModel):
 
 
 class ApproveBody(BaseModel):
-    comment: str = Field(default="", max_length=500)
+    comment: str = Field(default="", max_length=1000)
+    password: str = Field(default="", max_length=200)
+    name: str = Field(default="", max_length=80)        # sign-in off: the signer's name
+
+
+class SignBody(ApproveBody):
+    meaning: str                                        # reviewed | approved | rejected
+
+
+class SettingsBody(BaseModel):
+    approverDiffers: bool | None = None
 
 
 class StageBody(BaseModel):
@@ -113,8 +123,9 @@ def delete_milestone(project_id: str, milestone_id: str) -> dict:
 @router.post("/{project_id}/baselines")
 def create_baseline(project_id: str, body: CreateBody) -> dict:
     _exists(project_id)
+    u = auth.current_user.get() or {}
     b = _run(_svc().create, project_id, body.milestoneId, body.reason, body.kind, body.reviewer, body.waiver,
-             _who(), body.version)
+             _who(), body.version, u.get("username", ""))
     return {"baseline": {k: v for k, v in b.items() if k != "items"}, "state": _svc().view(project_id)}
 
 
@@ -127,11 +138,66 @@ def compare(project_id: str, from_: str = Query("", alias="from"), to: str = "dr
     return _run(_svc().compare, project_id, from_, to or "draft")
 
 
+@router.post("/{project_id}/baselines/{baseline_id}/sign")
+def sign(project_id: str, baseline_id: str, body: SignBody) -> dict:
+    """An electronic signature: the signer types their password again; Reviewed, Approved or Rejected (with a reason)."""
+    _exists(project_id)
+    rec = _run(_svc().sign, project_id, baseline_id, body.meaning, auth.current_user.get(), body.password, body.comment, body.name)
+    return {"signature": {k: v for k, v in rec.items() if k != "seal"}, "state": _svc().view(project_id)}
+
+
 @router.post("/{project_id}/baselines/{baseline_id}/approve")
 def approve(project_id: str, baseline_id: str, body: ApproveBody | None = None) -> dict:
+    """The same as signing Approved."""
     _exists(project_id)
-    b = _run(_svc().approve, project_id, baseline_id, auth.current_user.get(), (body or ApproveBody()).comment)
-    return {"baseline": {k: v for k, v in b.items() if k != "items"}, "state": _svc().view(project_id)}
+    b = body or ApproveBody()
+    rec = _run(_svc().sign, project_id, baseline_id, "approved", auth.current_user.get(), b.password, b.comment, b.name)
+    state = _svc().view(project_id)
+    return {"baseline": next(x for x in state["baselines"] if x["id"] == rec["baselineId"]), "state": state}
+
+
+@router.get("/{project_id}/baselines/{baseline_id}/signatures/verify")
+def verify(project_id: str, baseline_id: str) -> dict:
+    _exists(project_id)
+    return _run(_svc().verify, project_id, baseline_id)
+
+
+@router.put("/{project_id}/baselines/settings")
+def baseline_settings(project_id: str, body: SettingsBody) -> dict:
+    _exists(project_id)
+    _run(_svc().set_settings, project_id, body.approverDiffers)
+    return _svc().view(project_id)
+
+
+def _download(data: bytes, media: str, name: str) -> Response:
+    return Response(content=data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/{project_id}/baselines/milestones/export")
+def export_milestones(project_id: str, format: str = "pdf") -> Response:   # noqa: A002 - the query name
+    """The milestones status report as Word (format=docx) or PDF."""
+    from app.services import baseline_report
+    _exists(project_id)
+    if format not in ("pdf", "docx"):
+        raise HTTPException(status_code=400, detail="The format is pdf or docx.")
+    return _download(*_run(baseline_report.export_milestones, _svc(), project_id, format))
+
+
+@router.get("/{project_id}/baselines/{baseline_id}/export")
+def export_baseline(project_id: str, baseline_id: str, format: str = "pdf") -> Response:   # noqa: A002
+    """One baseline's report (cover, sign-off, contents, requirements, signals, networks, functions, board,
+    diagnostics, frozen files, changes since the previous baseline of its milestone, CRs) as Word or PDF."""
+    from app.services import baseline_report
+    _exists(project_id)
+    if format not in ("pdf", "docx"):
+        raise HTTPException(status_code=400, detail="The format is pdf or docx.")
+    try:
+        from app.models.audit import AuditCategory
+        from app.services.audit_service import audit
+        audit(project_id, AuditCategory.EXPORT, f"Exported {baseline_id} as {format}", actor=_who(), role="engineer")
+    except Exception:  # noqa: BLE001
+        pass
+    return _download(*_run(baseline_report.export_baseline, _svc(), project_id, baseline_id, format))
 
 
 @router.get("/{project_id}/baselines/{baseline_id}/files")
