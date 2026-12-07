@@ -6,7 +6,7 @@
 > *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-07 · `main` (local, not pushed, not deployed): Start here without the "How a project goes" section, in the commit that carries this line · GitHub `main` = `936cdac`, deployed on AWS 2026-12-07 (`sudo karnex-pull`; site 200, `/api/health` 200). It holds everything merged today: Karnex VBS and the Bench Bridge (`82c476c`), project structure by phase and My projects (`4e5daba`), UI polish (`154178d`), Flashing with K-Flash (`b5cfd84`), One-click Check this PC, the OpenAI-only agent, and `push_to_github.bat` that pushes the checked-out branch. The main folder's earlier uncommitted `feature/test-env-hil` changes are kept on local branch `wip/main-folder-snapshot` (`6c8a2f7`)
+**Last updated:** 2026-12-07 · `main` = GitHub `main` = `84dba30` (Start here without the "How a project goes" section), deployed on AWS 2026-12-07 (`sudo karnex-pull`; app and nginx rebuilt and up, web running, site 200, server checkout at `84dba30`). It holds everything merged today: Karnex VBS and the Bench Bridge (`82c476c`), project structure by phase and My projects (`4e5daba`), UI polish (`154178d`), Flashing with K-Flash (`b5cfd84`), One-click Check this PC, the OpenAI-only agent, and `push_to_github.bat` that pushes the checked-out branch. The main folder's earlier uncommitted `feature/test-env-hil` changes are kept on local branch `wip/main-folder-snapshot` (`6c8a2f7`)
 
 ---
 
@@ -322,9 +322,11 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - 2026-12-07 11:19 — make my .bat file properly
 - 2026-12-07 11:31 — the new commit is on github, so now pull the updated code on AWS, and like the new code
 - 2026-12-07 11:48 — remove this (screenshot: the Start here section "How a project goes")
+- 2026-12-07 11:57 — i push on git (then chose: Deploy after I push)
 
 ## Change log
 
+- 2026-12-07 — Deployed `84dba30` to AWS (engineer pushed `main`, then `sudo karnex-pull`; app and nginx rebuilt and started, web running, site 200, server checkout at `84dba30`): Start here without "How a project goes" is live.
 - 2026-12-07 — Start here: "How a project goes" removed (engineer: "remove this"). Frontend 294 pass, tsc clean; backend unchanged. Committed on `main`, not pushed, not deployed (AWS still runs `936cdac`).
 - 2026-12-07 — Deployed `936cdac` to AWS (engineer's request after pushing `main`): `sudo karnex-pull` in the EC2 Session Manager rebuilt `karnex-app-1` and `karnex-nginx-1` (`karnex-web-1` left running); server checkout at `936cdac`; site 200, `/api/health` 200; the served page's JS has the phase bar, Release software, My projects, K-Flash and the Bench Bridge, and its CSS the phase styles.
 - 2026-12-07 — `push_to_github.bat` rewritten (engineer: "make my .bat file properly"; it was wired to `feature/agent-openai`): pushes the branch checked out in the folder (or one given as an argument) to the same branch on GitHub; fetches first, stops if GitHub has commits the folder lacks, says when there is nothing to push, notes uncommitted files, never force-pushes, pauses at the end. Not pushed, not deployed.
