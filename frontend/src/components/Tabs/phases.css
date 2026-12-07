@@ -28,7 +28,7 @@
 
 /* status dots, tags, area heads, overview cards and the "not available yet" box
    (restored: 5cf586e removed them by mistake together with the area tab row) */
-.ph-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: #38465a; }
+.ph-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--border); }
 .ph-dot--active { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
 .ph-dot--done { background: var(--ok); }
 .ph-dot--blocked { background: var(--err); }
@@ -38,7 +38,7 @@
 
 .ph-tag {
   display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em;
-  border: 1px solid #23303f; color: var(--text-dim); white-space: nowrap;
+  border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap;
 }
 .ph-tag--existing { border-color: rgba(47,212,122,.4); color: #86efac; }
 .ph-tag--new { border-color: rgba(79,140,255,.45); color: #9cc0ff; }
@@ -48,29 +48,39 @@
 .ph-area__title { margin: 0; font-size: 20px; font-weight: 600; }
 .ph-area__desc { flex-basis: 100%; margin: 0; color: var(--text-dim); font-size: 13.5px; }
 .ph-note { flex-basis: 100%; margin: 4px 0 0; font-size: 12.5px; color: var(--text-dim); }
-.ph-link { padding: 0; border: 0; background: none; color: #4f8cff; font: inherit; cursor: pointer; text-decoration: underline; }
+.ph-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
 
-/* small cards, one per area */
-.ph-ov__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.ph-ov__grid > li { display: flex; min-width: 0; }
+/* a phase overview: heading, then small cards, one per area */
+.ph-ov { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ph-ov__grid {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+.ph-ov__grid > li { display: flex; min-width: 0; margin: 0; padding: 0; }
+.ph-ov__grid > li::marker { content: none; }
 .ph-card {
-  width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
-  border: 1px solid #23303f; border-radius: 10px; background: #131a24; color: var(--text);
+  width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); color: var(--text);
   font: inherit; text-align: left; cursor: pointer;
 }
-.ph-card:hover { border-color: #4f8cff; background: #182230; }
-.ph-card:focus-visible { outline: 2px solid #4f8cff; outline-offset: 2px; }
+.ph-card:hover { border-color: var(--accent); background: var(--bg-elev); }
+.ph-card:focus-visible { outline: none; box-shadow: var(--ring, 0 0 0 3px rgba(79,140,255,.3)); border-color: var(--accent); }
 .ph-card--new { border-style: dashed; }
-.ph-card__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ph-card__name { flex: 1; font-weight: 600; font-size: 13.5px; min-width: 0; }
-.ph-card__desc { font-size: 12px; color: var(--text-dim); line-height: 1.4; }
+.ph-card__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ph-card__name { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-card__top .ph-tag { flex: none; font-size: 11px; }
+.ph-card__top .ph-tag:first-of-type { margin-left: auto; }
+.ph-card__desc {
+  font-size: 12.5px; color: var(--text-dim); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 
 .ph-new {
   max-width: 560px; margin: 40px auto; padding: 32px; text-align: center;
-  border: 1px dashed #23303f; border-radius: 14px; background: #131a24;
+  border: 1px dashed var(--border); border-radius: 14px; background: var(--bg-panel);
   display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-.ph-new__icon { color: #4f8cff; transform: scale(1.4); }
+.ph-new__icon { color: var(--accent); transform: scale(1.4); }
 .ph-new__title { margin: 6px 0 0; font-size: 20px; }
 .ph-new__desc { margin: 0; color: var(--text-dim); font-size: 13.5px; }
 
@@ -84,6 +94,7 @@
 
 /* the set-up steps (the old wizard's) inside their area */
 .ph-setup { display: flex; flex-direction: column; gap: 10px; margin: 0 0 22px; }
+.ph-setup[hidden] { display: none; }   /* kept alive between areas, out of sight where its step is not */
 .ph-steps { display: flex; gap: 6px; flex-wrap: wrap; }
 .ph-step {
   display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 34px; border: 1px solid #23303f;
