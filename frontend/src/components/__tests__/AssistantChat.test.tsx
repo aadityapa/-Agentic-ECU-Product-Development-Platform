@@ -27,14 +27,14 @@ describe("AssistantChat", () => {
         ],
       },
     });
-    render(<AssistantChat projectId="p1" projectName="abs test" />);
+    render(<AssistantChat projectId="p1" projectName="abs test" area="pcb" />);
     fireEvent.click(screen.getByRole("button", { name: "Ask the assistant" }));
     expect(await screen.findByText(/12,480 passages from 2,310 files/)).toBeTruthy();
     expect(screen.getByText(/Project: abs test, model gpt-test, reasoning xhigh/)).toBeTruthy();
     expect(screen.getByText(/Karnex boards, pin tables/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Question"), { target: { value: "How do I start SPI?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(ask).toHaveBeenCalledWith("p1", "How do I start SPI?"));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith("p1", "How do I start SPI?", "pcb"));
     expect(await screen.findByText("LPSPI_DRV_MasterInit(0, &state, &cfg);")).toBeTruthy();
     expect(screen.getByText("Answered from")).toBeTruthy();
     expect(screen.getByText("lpspi_master_driver.h")).toBeTruthy();

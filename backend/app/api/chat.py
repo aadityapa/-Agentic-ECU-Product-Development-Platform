@@ -51,7 +51,7 @@ def chat_ask(req: ChatRequest):
     try:
         if req.projectId and not auth_service.may_use(auth_service.current_user.get(), req.projectId):
             raise HTTPException(404, "There is no such project.")
-        return chat_service.ask(req.projectId or _own_chat(), req.question)
+        return chat_service.ask(req.projectId or _own_chat(), req.question, req.area)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 

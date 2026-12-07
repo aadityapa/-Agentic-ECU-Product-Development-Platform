@@ -72,7 +72,7 @@ export const AREAS: AreaDef[] = [
   { id: "delivery", label: "Delivery report", desc: "Project summary and the complete delivery package.", phase: "vv", kind: "existing", icon: "box", tab: "reports" },
   // Project Status Report
   { id: "summary", label: "Status summary", desc: "Project overview: documents, requirements, open questions and the state of each stage.", phase: "status", kind: "existing", icon: "grid", tab: "dashboard" },
-  { id: "milestones", label: "Milestones", desc: "Planned and reached milestones of the project.", phase: "status", kind: "new", icon: "check" },
+  { id: "milestones", label: "Milestones", desc: "The project's milestones with their dates, baselines, the stages working on them and open change requests.", phase: "status", kind: "existing", icon: "check" },
   { id: "risks", label: "Risks & issues", desc: "Open risks and issues with owner and due date.", phase: "status", kind: "new", icon: "shield" },
   { id: "export", label: "Report export", desc: "Export the status report for the customer or management.", phase: "status", kind: "new", icon: "share" },
 ];

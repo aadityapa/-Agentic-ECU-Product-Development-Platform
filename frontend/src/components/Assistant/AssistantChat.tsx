@@ -111,7 +111,11 @@ function Sources({ msg }: { msg: ChatMessage }) {
   );
 }
 
-export function AssistantChat({ projectId, projectName }: { projectId?: string | null; projectName?: string | null }) {
+export function AssistantChat({ projectId, projectName, area }: {
+  projectId?: string | null; projectName?: string | null;
+  /** the open project area: in a Hardware / Software Design or V&V area the answer uses that stage's baseline */
+  area?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
@@ -148,7 +152,7 @@ export function AssistantChat({ projectId, projectName }: { projectId?: string |
     setBusy(true);
     setItems((cur) => [...cur, { role: "user", text: question, at: "", sources: [] }]);
     try {
-      const r = await chatClient.ask(projectId, question);
+      const r = await chatClient.ask(projectId, question, area);
       setItems((cur) => [...cur, r.message]);
       if (r.fileUpdated) setFileVersion((n) => n + 1);
     } catch (e) {
@@ -158,7 +162,7 @@ export function AssistantChat({ projectId, projectName }: { projectId?: string |
     } finally {
       setBusy(false);
     }
-  }, [busy, projectId]);
+  }, [busy, projectId, area]);
 
   const clear = async () => {
     try {

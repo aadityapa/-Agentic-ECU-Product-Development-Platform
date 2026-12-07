@@ -13,7 +13,7 @@ import { setWizardOpen } from "./components/Wizard/wizardDraft";
 type Dialog = "create" | "open" | "manual" | null;
 
 function Workspace() {
-  const { project, restoring, openProject, importFiles, createManual, closeProject, setActiveTab, busy, error, clearError, setupEcu } =
+  const { project, restoring, openProject, importFiles, createManual, closeProject, setActiveTab, busy, error, clearError, setupEcu, activeTab } =
     useProject();
   // a project still being set up gets its ECU type on Create: until then the title bar shows the ECU picked in the set-up
   const shown = project && !project.ecuType && setupEcu ? { ...project, ecuType: setupEcu } : project;
@@ -74,7 +74,7 @@ function Workspace() {
       />
 
       {/* on every page, also over the set-up wizard and the dialogs */}
-      <AssistantChat projectId={project?.id} projectName={project?.name} />
+      <AssistantChat projectId={project?.id} projectName={project?.name} area={project ? activeTab : null} />
 
       {dialog === "create" && (
         <NewProjectForm

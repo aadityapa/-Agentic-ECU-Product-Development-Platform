@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  baselinesClient, isState, STAGE_LABEL, type Baseline, type BaselineState, type Diff, type StageId,
+  baselinesClient, isState, STAGE_LABEL, type Baseline, type BaselineState, type Diff, type FrozenFile, type StageId,
 } from "../../api/baselinesClient";
 import "./baselines.css";
 
@@ -112,10 +112,45 @@ function CreateForm({ projectId, state, onDone }: { projectId: string; state: Ba
   );
 }
 
+const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} kB` : `${n} B`);
+
+/** The requirement documents and network files the baseline froze: read-only copies to open or download. */
+function FrozenFiles({ projectId, baselineId }: { projectId: string; baselineId: string }) {
+  const [rows, setRows] = useState<FrozenFile[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    baselinesClient.files(projectId, baselineId).then((r) => { if (alive) setRows(Array.isArray(r) ? r : []); })
+      .catch((e) => { if (alive) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { alive = false; };
+  }, [projectId, baselineId]);
+  if (error) return <p className="bl-error" role="alert">{error}</p>;
+  if (!rows) return <p className="bl-note">Loading the frozen files…</p>;
+  if (rows.length === 0) return <p className="bl-note">This baseline kept no document or network file.</p>;
+  return (
+    <ul className="bl-files" aria-label={`Frozen files of ${baselineId}`}>
+      {rows.map((f) => (
+        <li key={`${f.kind}:${f.name}:${f.sha256}`}>
+          <span className="bl-tag">{f.kind === "document" ? "Document" : (f.fileKind || "network").toUpperCase()}</span>
+          <span className="bl-files__name">{f.name}</span>
+          <small className="bl-files__meta">{[f.detail, size(f.size), `sha256 ${f.sha256.slice(0, 12)}…`].filter(Boolean).join(" · ")}</small>
+          {f.available ? (
+            <span className="bl-files__acts">
+              <a className="bl-link" href={baselinesClient.fileUrl(projectId, baselineId, f.sha256, true)} target="_blank" rel="noreferrer">Open</a>
+              <a className="bl-link" href={baselinesClient.fileUrl(projectId, baselineId, f.sha256)} download={f.name}>Download</a>
+            </span>
+          ) : <small className="bl-files__meta">copy missing</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function BaselineRow({ b, projectId, onState, onCompare }: {
   b: Baseline; projectId: string; onState: (s: BaselineState) => void; onCompare: (b: Baseline) => void;
 }) {
   const [error, setError] = useState("");
+  const [showFiles, setShowFiles] = useState(false);
   const approve = async () => {
     setError("");
     try { onState((await baselinesClient.approve(projectId, b.id)).state); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -138,7 +173,11 @@ function BaselineRow({ b, projectId, onState, onCompare }: {
       <div className="bl-row">
         {b.status === "review" && <button type="button" className="bl-btn bl-btn--primary" onClick={approve}>Approve</button>}
         <button type="button" className="bl-btn" onClick={() => onCompare(b)}>Compare with the draft</button>
+        <button type="button" className="bl-btn" aria-expanded={showFiles} onClick={() => setShowFiles((v) => !v)}>
+          {showFiles ? "Hide frozen files" : "Frozen files"}
+        </button>
       </div>
+      {showFiles && <FrozenFiles projectId={projectId} baselineId={b.id} />}
       {error && <p className="bl-error" role="alert">{error}</p>}
     </li>
   );

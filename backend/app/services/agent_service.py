@@ -318,7 +318,8 @@ class _Run:
     def t_project_overview(self) -> str:
         from app.services import chat_service
 
-        facts = chat_service.project_facts(self.pid) or "(the project has no board or K-Stack project yet)"
+        facts = chat_service.project_facts(self.pid, None, self.run.get("note") or self.run.get("task") or "") \
+            or "(the project has no board or K-Stack project yet)"
         roots = "\n".join(f"- {k}: {v}" for k, v in _roots(self.pid).items())
         return f"{facts}\n\nRoots the agent can read:\n{roots}"
 
@@ -381,8 +382,16 @@ class _Run:
     def t_run_parameter_check(self) -> str:
         return check_summary(self.pid)
 
+    @staticmethod
+    def _frozen(root: str, path: str) -> None:
+        """A System Engineering baseline is read-only: the agent edits the live draft, never a baseline's copy."""
+        if root == "studio_data" and re.match(r"(\./)?baselines(/|$)", (path or "").replace("\\", "/").lstrip("/")):
+            raise AgentError("Baselines are frozen and read-only. Propose the change to the live System Engineering "
+                             "file instead (it reaches the stages with the next baseline).")
+
     def t_propose_edit(self, root: str, path: str, old_text: str, new_text: str, reason: str) -> str:
         key = f"{root}:{path}"
+        self._frozen(root, path)
         p = _resolve(self.pid, root, path)
         if p.is_dir():
             raise AgentError("That is a folder.")
@@ -400,6 +409,7 @@ class _Run:
 
     def t_propose_new_file(self, root: str, path: str, content: str, reason: str) -> str:
         key = f"{root}:{path}"
+        self._frozen(root, path)
         p = _resolve(self.pid, root, path, must_exist=False)
         if p.exists() or key in self.staged:
             raise AgentError(f"{key} already exists; use propose_edit.")
@@ -464,8 +474,15 @@ def _block_text(b) -> str:
     return getattr(b, "text", "") if getattr(b, "type", "") == "text" else ""
 
 
-def _context(project_id: str, cfg: dict, s: dict) -> str:
+def _context(project_id: str, cfg: dict, s: dict, task: str = "") -> str:
     parts = []
+    try:   # which System Engineering baseline each stage works on; a task about one stage uses its frozen data
+        from app.services.baseline_service import baseline_context, stage_of
+        ctx = baseline_context(project_id, stage_of(None, task))
+        if ctx:
+            parts.append(ctx)
+    except Exception:  # noqa: BLE001
+        pass
     if cfg["globalInstructions"].strip():
         parts.append("Instructions from the administrator for every project:\n" + cfg["globalInstructions"].strip())
     if s["instructions"].strip():
@@ -559,7 +576,7 @@ def _loop(project_id: str, run: dict, prev: dict | None) -> None:
     cap = cfg["spendCapPerRunUsd"] if left_month is None else min(cfg["spendCapPerRunUsd"], left_month)
     tools = tool_defs(cfg, s["memoryEnabled"])
     system = SYSTEM
-    ctx = _context(project_id, cfg, s)
+    ctx = _context(project_id, cfg, s, run.get("note") or run.get("task") or "")
     if ctx:
         system += "\n\n" + ctx
     first = f"Task: {run['task']}"

@@ -27,6 +27,8 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     projectId: Optional[str] = None
     question: str
+    # the project area the engineer has open (e.g. "pcb", "kstack", "testenv"): its stage's baseline is used
+    area: Optional[str] = None
 
 
 class ChatReply(BaseModel):

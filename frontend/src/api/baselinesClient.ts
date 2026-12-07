@@ -14,6 +14,12 @@ export interface Milestone {
   why: string;
 }
 
+/** A requirement document or network / diagnostic file a baseline froze (a read-only copy). */
+export interface FrozenFile {
+  kind: "document" | "network"; name: string; sha256: string; size: number; detail?: string;
+  version?: number; fileKind?: string; channel?: string; available: boolean;
+}
+
 export interface Gate { area: string; label: string; percent: number; ok: boolean; text: string }
 
 export interface Baseline {
@@ -93,6 +99,10 @@ export const baselinesClient = {
     send(`${base(id)}/${encodeURIComponent(bid)}/approve`, "POST", { comment }).then((r) => json<{ baseline: Baseline; state: BaselineState }>(r)),
   compare: (id: string, from: string, to = "draft") =>
     fetch(`${base(id)}/compare?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`).then((r) => json<Diff>(r)),
+  files: (id: string, bid: string) => fetch(`${base(id)}/${encodeURIComponent(bid)}/files`).then((r) => json<FrozenFile[]>(r)),
+  /** the read-only copy of one frozen file: a download, or shown in the browser (inline) */
+  fileUrl: (id: string, bid: string, sha: string, inline = false) =>
+    `${base(id)}/${encodeURIComponent(bid)}/files/${sha}${inline ? "?inline=1" : ""}`,
   selectStage: (id: string, stage: StageId, baselineId: string, reason: string) =>
     send(`${base(id)}/stages/${stage}`, "PUT", { baselineId, reason }).then((r) => json<{ cr: ChangeRequest; state: BaselineState }>(r)),
 };

@@ -185,3 +185,64 @@ describe("Stage baseline bar", () => {
     expect(await screen.findByTestId("stage-baseline-chip")).toHaveTextContent("Working on SYS-BL v1.2");
   });
 });
+
+describe("Frozen files of a baseline", () => {
+  it("lists the frozen documents and network files with open and download links", async () => {
+    const sha = "a".repeat(64);
+    serve({
+      "GET /baselines": () => state({ baselines: [bl("BL-001", "1.0", { latest: true })] }),
+      "GET /baselines/BL-001/files": () => [
+        { kind: "document", name: "VCU_FS.docx", sha256: sha, size: 2048, version: 2, detail: "version 2", available: true },
+        { kind: "network", name: "Body.dbc", sha256: "b".repeat(64), size: 100, fileKind: "dbc", channel: "CAN0", detail: "DBC CAN0", available: false },
+      ],
+    });
+    const u = userEvent.setup();
+    render(<BaselinePanel projectId="p1" />);
+    await u.click(await screen.findByRole("button", { name: "Frozen files" }));
+    const list = await screen.findByRole("list", { name: "Frozen files of BL-001" });
+    expect(list).toHaveTextContent("VCU_FS.docx");
+    expect(list).toHaveTextContent("version 2 · 2 kB");
+    expect(within(list).getByRole("link", { name: "Download" })).toHaveAttribute("href", `/api/projects/p1/baselines/BL-001/files/${sha}`);
+    expect(within(list).getByRole("link", { name: "Open" })).toHaveAttribute("href", `/api/projects/p1/baselines/BL-001/files/${sha}?inline=1`);
+    expect(list).toHaveTextContent("Body.dbc");
+    expect(list).toHaveTextContent("copy missing");
+  });
+});
+
+describe("Milestones in Project Status Report", () => {
+  it("shows each milestone with its date, time left, baselines, the stages on them and open adoptions", async () => {
+    const { MilestonesOverview, daysTo, timeText } = await import("../Tabs/MilestonesOverview");
+    const today = new Date(2026, 11, 8);
+    expect(daysTo("2026-12-18", today)).toBe(10);
+    expect(timeText(ms("SOP", 3, { date: "2026-12-01" }), today)).toBe("7 days overdue");
+    const st = state({
+      milestones: [ms("A-sample", 0, { status: "closed", date: "2026-10-01", baselines: 1 }),
+        ms("B-sample", 1, { status: "active", date: "2026-12-18", baselines: 2, locked: true }), ms("SOP", 2, { date: "2026-12-01" })],
+      baselines: [bl("BL-003", "1.2", { latest: true, approvedAt: "", status: "review" }),
+        bl("BL-002", "1.1", { usedBy: ["swdesign"] }), bl("BL-001", "1.0", { milestoneId: "m0", milestone: "A-sample", usedBy: ["hwdesign"] })],
+      crs: [{ id: "CR-001", stage: "swdesign", from: "", fromLabel: "", to: "BL-002", toLabel: "SYS-BL v1.1", reason: "First baseline for this stage", by: "Asha", at: "2026-12-08T10:00:00Z" }],
+    });
+    st.stages.swdesign = { label: "Software Design", baselineId: "BL-002", baselineLabel: "SYS-BL v1.1", milestone: "B-sample", at: "", newer: null, newerLabel: "" };
+    st.stages.hwdesign = { label: "Hardware Design", baselineId: "BL-001", baselineLabel: "SYS-BL v1.0", milestone: "A-sample", at: "", newer: "BL-002", newerLabel: "SYS-BL v1.1" };
+    serve({ "GET /baselines": () => st });
+    const open = vi.fn();
+    const u = userEvent.setup();
+    render(<MilestonesOverview projectId="p1" onOpen={open} today={today} />);
+    const b = await screen.findByTestId("ms-B-sample");
+    expect(b).toHaveTextContent("2026-12-18");
+    expect(b).toHaveTextContent("10 days left");
+    const table = within(b).getByRole("table", { name: "Baselines in B-sample" });
+    expect(table).toHaveTextContent("SYS-BL v1.2");
+    expect(table).toHaveTextContent("In review");
+    expect(table).toHaveTextContent("2026-12-08");          // v1.1 approved
+    expect(table).toHaveTextContent("Software Design");
+    expect(b).toHaveTextContent("Working on this milestone: Software Design (SYS-BL v1.1)");
+    expect(within(b).getByRole("status")).toHaveTextContent("Hardware Design still on SYS-BL v1.0, SYS-BL v1.1 not adopted");
+    expect(b).toHaveTextContent("CR-001");
+    expect(screen.getByTestId("ms-A-sample")).toHaveTextContent("Closed · target was 2026-10-01");
+    expect(screen.getByTestId("ms-SOP")).toHaveTextContent("7 days overdue");
+    expect(screen.getByTestId("ms-SOP")).toHaveTextContent("No baseline in this milestone yet.");
+    await u.click(screen.getByRole("button", { name: "Edit milestones in Project setup" }));
+    expect(open).toHaveBeenCalledWith("setup");
+  });
+});

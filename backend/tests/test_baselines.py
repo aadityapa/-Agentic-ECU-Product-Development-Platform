@@ -252,3 +252,126 @@ def test_api_round_trip(site):
     assert c.get("/api/projects/nope/baselines").status_code == 404
     # the test specification works on V&V's baseline: no features or signals were frozen, so none come
     assert c.get(f"/api/projects/{pid}/test-spec").status_code == 200
+
+
+# ----------------------------------------------------------------------------- frozen files, downstream readers
+_DBC = 'VERSION ""\n\nBU_: VCU BCM\n\nBO_ 256 BCM_Status: 8 BCM\n SG_ BCM_Horn : 0|8@1+ (1,0) [0|255] "" VCU\n'
+
+
+def _with_files(d, dbc_text=_DBC, doc=b"VCU feature spec v1"):
+    """documents.json's original in blobs/ and one DBC in the K-Stack set-up's list."""
+    (d / "blobs").mkdir(parents=True, exist_ok=True)
+    (d / "blobs" / "d1__VCU_FS.docx").write_bytes(doc)
+    net = d / "net" / "Body.dbc"
+    net.parent.mkdir(parents=True, exist_ok=True)
+    net.write_text(dbc_text, encoding="utf-8")
+    _w(d / "workspace.json", {"dbcFiles": [{"name": "Body.dbc", "kind": "dbc", "path": str(net), "channel": "CAN0", "node": "VCU"}]})
+    return net
+
+
+def test_documents_and_network_files_are_frozen_once_per_content(svc, tmp_path):
+    d = tmp_path / "p1"
+    net = _with_files(d)
+    b1 = _approved(svc, "A-sample")
+    rows = {r["name"]: r for r in svc.frozen_files("p1", b1["id"])}
+    assert set(rows) == {"VCU_FS.docx", "Body.dbc"}
+    assert rows["VCU_FS.docx"]["kind"] == "document" and rows["Body.dbc"]["kind"] == "network"
+    assert all(r["available"] for r in rows.values())
+    path, name = svc.frozen_path("p1", b1["id"], rows["Body.dbc"]["sha256"])
+    assert name == "Body.dbc" and path.read_text(encoding="utf-8") == _DBC
+    # the live file changes: the frozen copy does not; an unchanged document is kept once (same content, same copy)
+    net.write_text(_DBC.replace("BCM_Horn", "BCM_Horn2"), encoding="utf-8")
+    b2 = _approved(svc, "A-sample")
+    rows2 = {r["name"]: r for r in svc.frozen_files("p1", b2["id"])}
+    assert rows2["VCU_FS.docx"]["sha256"] == rows["VCU_FS.docx"]["sha256"]
+    assert rows2["Body.dbc"]["sha256"] != rows["Body.dbc"]["sha256"]
+    assert path.read_text(encoding="utf-8") == _DBC
+    assert len(list((d / "baselines" / "_files").iterdir())) == 3
+    with pytest.raises(BaselineError):
+        svc.frozen_path("p1", b1["id"], rows2["Body.dbc"]["sha256"])      # a file of another baseline
+    with pytest.raises(BaselineError):
+        svc.frozen_path("p1", b1["id"], "../../secret")
+
+
+def test_the_bench_reads_v_and_vs_frozen_network_files(svc, tmp_path):
+    from types import SimpleNamespace
+
+    from app.services.ecu_select_service import EcuSelectService
+    from app.services.test_env_service import TestEnvService
+    d = tmp_path / "p1"
+    net = _with_files(d)
+    b = _approved(svc, "A-sample")
+    net.write_text(_DBC.replace("BCM_Status", "BCM_Live"), encoding="utf-8")
+    live = EcuSelectService(data_dir=tmp_path)
+    ws = SimpleNamespace(dbcFiles=[SimpleNamespace(name="Body.dbc", kind="dbc", path=str(net), kstackPath="",
+                                                   channel="CAN0", node="VCU")])
+    workspaces = SimpleNamespace(get=lambda pid: ws, selections=live, data_dir=tmp_path, projects=None)
+    bench = TestEnvService(workspaces=workspaces, data_dir=tmp_path, client=None, tests_provider=lambda *a: {})
+
+    def names():
+        return [m["name"] for db in bench.databases("p1") for m in db["parsed"]["messages"]]
+    assert names() == ["BCM_Live"]                       # no baseline for V&V yet: the live draft
+    svc.select_stage("p1", "vv", b["id"], "")
+    assert names() == ["BCM_Status"]                     # V&V's baseline: the frozen file
+    _w(d / "ecu_selection.json", _sel(signals=("HW_KL15_In", "HW_Horn", "HW_Wiper")))
+    assert [s.name for s in bench.selections.get("p1").hardware.signals] == ["HW_KL15_In", "HW_Horn"]
+
+
+def test_ide_required_modules_read_software_designs_baseline(svc, tmp_path):
+    from app.services import bsw_modules
+    from app.services.ide_workspace_service import IdeWorkspaceService
+    from app.services.project_service import ProjectService
+    from app.services.workspace_service import WorkspaceService
+    from app.store.file_store import FileStore
+    b = _approved(svc, "A-sample")
+    live = _sel(signals=("HW_KL15_In", "HW_Horn", "HW_Pedal"))
+    live["hardware"]["signals"][2]["kind"] = "ai"
+    _w(tmp_path / "p1" / "ecu_selection.json", live)
+    ide = IdeWorkspaceService(WorkspaceService(ProjectService(FileStore(tmp_path)), tmp_path), tmp_path)
+    assert "Adc" in bsw_modules.derived(ide.workspaces.selections.get("p1"), [])
+    svc.select_stage("p1", "swdesign", b["id"], "")
+    assert "Adc" not in bsw_modules.derived(ide.workspaces.selections.get("p1"), [])
+
+
+def test_chat_and_agent_get_the_baseline_context(svc, tmp_path, monkeypatch):
+    from app.core.config import settings
+    from app.services import agent_service, chat_service
+    from app.services.baseline_service import baseline_context, stage_of
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    assert baseline_context("p1") == ""                  # no baseline: nothing added
+    b = _approved(svc, "A-sample")
+    svc.select_stage("p1", "hwdesign", b["id"], "")
+    _w(tmp_path / "p1" / "ecu_selection.json", _sel(signals=("HW_KL15_In", "HW_Horn", "HW_Wiper")))
+    assert stage_of("pcb") == "hwdesign" and stage_of(None, "check the K-Stack Port pins") == "swdesign"
+    assert stage_of(None, "hello") is None
+    general = chat_service.project_facts("p1")
+    assert "Hardware Design works on SYS-BL v1.0" in general and "Software Design has no baseline" in general
+    in_pcb = chat_service.project_facts("p1", "pcb", "")
+    assert "This question is about Hardware Design, which works on SYS-BL v1.0" in in_pcb
+    assert "Frozen H/W signals: HW_KL15_In (di), HW_Horn (hsOut)." in in_pcb
+    ctx = agent_service._context("p1", {"globalInstructions": ""}, {"instructions": "", "memoryEnabled": False},
+                                 "Review the schematic of the horn driver")
+    assert "studio_data:baselines/BL-001/" in ctx
+    with pytest.raises(agent_service.AgentError, match="read-only"):
+        agent_service._Run._frozen("studio_data", "baselines/BL-001/ecu_selection.json")
+    agent_service._Run._frozen("studio_data", "ecu_selection.json")       # the live draft stays editable
+
+
+def test_api_lists_and_serves_frozen_files(site):
+    from app.main import app
+    c = TestClient(app)
+    pid = c.post("/api/projects", json={"name": "VCU"}).json()["id"]
+    _with_files(site / pid)
+    _w(site / pid / "documents.json", [{"id": "d1", "filename": "VCU_FS.docx", "sha256": "aa", "version": 1}])
+    st = c.post(f"/api/projects/{pid}/baselines/milestones/defaults").json()
+    bid = c.post(f"/api/projects/{pid}/baselines", json={"milestoneId": st["milestones"][0]["id"], "reason": "r",
+                                                          "waiver": "w"}).json()["baseline"]["id"]
+    rows = c.get(f"/api/projects/{pid}/baselines/{bid}/files").json()
+    doc = next(r for r in rows if r["name"] == "VCU_FS.docx")
+    r = c.get(f"/api/projects/{pid}/baselines/{bid}/files/{doc['sha256']}")
+    assert r.status_code == 200 and r.content == b"VCU feature spec v1"
+    assert "attachment" in r.headers["content-disposition"] and "VCU_FS.docx" in r.headers["content-disposition"]
+    inline = c.get(f"/api/projects/{pid}/baselines/{bid}/files/{doc['sha256']}", params={"inline": 1})
+    assert "inline" in inline.headers["content-disposition"]
+    assert c.get(f"/api/projects/{pid}/baselines/{bid}/files/{'0' * 64}").status_code == 400
+    assert c.get(f"/api/projects/{pid}/baselines/BL-999/files").status_code == 400

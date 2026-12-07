@@ -128,9 +128,9 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
   it("shows a new area as not available yet, without data", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/Project Status Report/));
-    await openCard("Milestones");
+    await openCard("Risks & issues");
     const area = screen.getByTestId("area-new");
-    expect(area).toHaveTextContent("Milestones");
+    expect(area).toHaveTextContent("Risks & issues");
     expect(area).toHaveTextContent("Not available yet");
   });
 

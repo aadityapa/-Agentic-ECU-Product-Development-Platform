@@ -33,6 +33,7 @@ import { HwDesignArea } from "../HwDesign/HwDesignArea";
 import { BaselinePanel } from "./BaselinePanel";
 import { MilestonesSection } from "./MilestonesSection";
 import { StageBaselineBar } from "./StageBaselineBar";
+import { MilestonesOverview } from "./MilestonesOverview";
 import "./phases.css";
 
 // The project view: a row of six phase tabs (a phase opens its overview: one card per area), a small "‹ Phase
@@ -115,6 +116,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     );
     case "sysarch": return <ArchitecturePage project={project} />;
     case "baseline": return <BaselinePanel key={project.id} projectId={project.id} />;
+    case "milestones": return <MilestonesOverview key={project.id} projectId={project.id} onOpen={open} />;
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /></>);
     case "ide": return <IdeWorkspacePage key={project.id} project={project} onOpenTab={open} />;
     case "build": return <BuildPage project={project} />;

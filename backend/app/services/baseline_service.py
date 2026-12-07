@@ -36,6 +36,7 @@ from app.core.config import settings
 
 FILE = "baselines.json"
 FOLDER = "baselines"
+STORE = "_files"            # baselines/_files/<sha256>: one read-only copy per frozen document or network file
 STAGES = ("hwdesign", "swdesign", "vv")
 STAGE_LABEL = {"hwdesign": "Hardware Design", "swdesign": "Software Design", "vv": "Validation & Verification"}
 MILESTONE_STATUS = ("planned", "active", "closed")
@@ -177,7 +178,7 @@ def _networks(project_dir: Path) -> list[dict]:
         except OSError:
             pass
         out.append({"name": f["name"], "kind": f.get("kind", ""), "channel": f.get("channel", ""), "sha256": sha,
-                    "path": f.get("path") or ""})
+                    "node": f.get("node", ""), "path": f.get("path") or ""})
     inputs = project_dir / "inputs"
     if inputs.is_dir():
         for p in sorted(inputs.iterdir()):
@@ -435,12 +436,12 @@ class BaselineService:
             ver = version
         nums = [int(b["id"][3:]) for b in state["baselines"] if re.fullmatch(r"BL-\d+", b.get("id", ""))]
         bid = f"BL-{(max(nums) + 1) if nums else 1:03d}"
-        files = self._freeze(project_id, bid)
+        files, frozen = self._freeze(project_id, bid)
         items = items_of(self.snapshot_dir(project_id, bid))
         b = {"id": bid, "version": ver, "label": f"SYS-BL v{ver}", "milestoneId": milestone_id, "status": "review",
              "kind": kind, "reason": reason, "reviewer": (reviewer or "").strip()[:80], "createdBy": (by or "")[:80],
              "createdAt": _now(), "approvedBy": "", "approvedAt": "", "comment": "",
-             "waiver": waiver if failing else "", "gates": gates, "files": files, "items": items}
+             "waiver": waiver if failing else "", "gates": gates, "files": files, "frozen": frozen, "items": items}
         state["baselines"].append(b)
         # the milestone is now the active one; planned milestones before it close (forward only)
         for x in state["milestones"]:
@@ -449,35 +450,101 @@ class BaselineService:
         self._save(project_id, state)
         return b
 
-    def _freeze(self, project_id: str, bid: str) -> dict[str, str]:
+    def _store_file(self, project_id: str, src: Path) -> tuple[str, int] | None:
+        """Keep one read-only copy of a file per content (``baselines/_files/<sha256>``); (sha256, size) or None."""
+        try:
+            if not src.is_file() or src.stat().st_size > MAX_COPY:
+                return None
+            data = src.read_bytes()
+        except OSError:
+            return None
+        sha = _sha(data)
+        store = self._dir(project_id) / FOLDER / STORE
+        store.mkdir(parents=True, exist_ok=True)
+        target = store / sha
+        if not target.is_file():
+            tmp = store / (sha + ".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(target)
+        return sha, len(data)
+
+    def _freeze(self, project_id: str, bid: str) -> tuple[dict[str, str], list[dict]]:
+        """Copy the System Engineering inputs into the baseline's folder; also keep the requirement documents and the
+        network / diagnostic files themselves. -> (file -> sha256, frozen files [{kind, name, sha256, size, ...}])."""
         src = self._dir(project_id)
         dst = self.snapshot_dir(project_id, bid)
         if dst.exists():
             shutil.rmtree(dst, ignore_errors=True)
         dst.mkdir(parents=True)
         files: dict[str, str] = {}
+        frozen: list[dict] = []
         for name in SNAP_FILES:
             p = src / name
             if p.is_file():
                 data = p.read_bytes()
                 (dst / name).write_bytes(data)
                 files[name] = _sha(data)
+        # the requirement documents as imported (their untouched originals in blobs/)
+        for doc in _list(_read(src / "documents.json")):
+            if not isinstance(doc, dict) or not doc.get("id") or not doc.get("filename"):
+                continue
+            got = self._store_file(project_id, src / "blobs" / f"{doc['id']}__{doc['filename']}")
+            if got:
+                frozen.append({"kind": "document", "name": doc["filename"], "sha256": got[0], "size": got[1],
+                               "version": doc.get("version", 1), "detail": f"version {doc.get('version', 1)}"})
         nets = _networks(src)
         if nets:
-            (dst / "networks").mkdir()
             for n in nets:
                 p = Path(n.pop("path", "") or "")
-                try:
-                    if p.is_file() and p.stat().st_size <= MAX_COPY:
-                        safe = re.sub(r"[^A-Za-z0-9._-]", "_", f"{n.get('kind', '')}__{n['name']}")
-                        shutil.copyfile(p, dst / "networks" / safe)
-                        n["copy"] = f"networks/{safe}"
-                        files[n["copy"]] = n["sha256"]
-                except OSError:
-                    pass
+                got = self._store_file(project_id, p) if str(p) not in ("", ".") else None
+                if got:
+                    n["sha256"], n["store"] = got[0], got[0]
+                    files[f"{STORE}/{got[0]}"] = got[0]
+                    frozen.append({"kind": "network", "name": n["name"], "sha256": got[0], "size": got[1],
+                                   "fileKind": n.get("kind", ""), "channel": n.get("channel", ""),
+                                   "detail": " ".join(x for x in (n.get("kind", "").upper(), n.get("channel", "")) if x)})
             (dst / "networks.json").write_text(json.dumps(nets, indent=1), encoding="utf-8")
             files["networks.json"] = _sha((dst / "networks.json").read_bytes())
-        return files
+        (dst / "frozen.json").write_text(json.dumps(frozen, indent=1), encoding="utf-8")
+        return files, frozen
+
+    def frozen_files(self, project_id: str, baseline_id: str) -> list[dict]:
+        """The documents and network files a baseline froze (read-only copies), with their sha256."""
+        state = self.load(project_id)
+        b = next((x for x in state["baselines"] if x["id"] == baseline_id), None)
+        if not b:
+            raise BaselineError("Unknown baseline.")
+        rows = b.get("frozen")
+        if rows is None:                 # a baseline taken before the files were kept: what its folder has
+            rows = _list(_read(self.snapshot_dir(project_id, baseline_id) / "frozen.json"))
+        store = self._dir(project_id) / FOLDER / STORE
+        return [{**r, "available": (store / r["sha256"]).is_file()} for r in rows if isinstance(r, dict) and r.get("sha256")]
+
+    def frozen_path(self, project_id: str, baseline_id: str, sha: str) -> tuple[Path, str]:
+        """The read-only copy of one frozen file of the baseline -> (path, file name). Only files of that baseline."""
+        if not re.fullmatch(r"[0-9a-f]{64}", sha or ""):
+            raise BaselineError("Unknown file.")
+        row = next((r for r in self.frozen_files(project_id, baseline_id) if r["sha256"] == sha), None)
+        p = self._dir(project_id) / FOLDER / STORE / sha
+        if not row or not p.is_file():
+            raise BaselineError("That file is not kept in this baseline.")
+        return p, row["name"]
+
+    def network_files(self, project_id: str, baseline_id: str) -> list[dict]:
+        """The network files frozen in a baseline: [{name, kind, channel, node, path}] (path = the read-only copy)."""
+        d = self.snapshot_dir(project_id, baseline_id)
+        out = []
+        for n in _list(_read(d / "networks.json")):
+            if not isinstance(n, dict) or not n.get("name"):
+                continue
+            path = ""
+            if n.get("store") and (self._dir(project_id) / FOLDER / STORE / n["store"]).is_file():
+                path = str(self._dir(project_id) / FOLDER / STORE / n["store"])
+            elif n.get("copy") and (d / n["copy"]).is_file():          # baselines of the first version
+                path = str(d / n["copy"])
+            out.append({"name": n["name"], "kind": n.get("kind", ""), "channel": n.get("channel", ""),
+                        "node": n.get("node", ""), "path": path})
+        return out
 
     def approve(self, project_id: str, baseline_id: str, user: dict | None = None, comment: str = "") -> dict:
         state = self.load(project_id)
@@ -665,6 +732,73 @@ class BaselineService:
         changed = self.draft_changed(project_id, state) or {}
         return {"count": len(state["baselines"]), "latest": last["label"], "status": last.get("status"),
                 "draftChanged": bool(changed.get("any"))}
+
+
+# words that say which downstream stage a question or task is about
+_STAGE_WORDS = {
+    "hwdesign": r"hardware design|hardware architecture|circuit|schematic|pcb|layout|\bbom\b|bill of materials",
+    "swdesign": r"software design|k-?stack|\bide\b|workspace|\bbuild\b|\bbsw\b|\bswc\b|mcal|autosar|flash(ing)?\b|release",
+    "vv": r"\bv&v\b|validation|verification|test (bench|environment|spec)|\bbench\b|\bhil\b|canoe|veh-?sim|automation",
+}
+AREA_STAGE = {"hwarch": "hwdesign", "circuit": "hwdesign", "schematic": "hwdesign", "pcb": "hwdesign", "pcblayout": "hwdesign",
+              "bom": "hwdesign", "kstack": "swdesign", "ide": "swdesign", "build": "swdesign", "release": "swdesign",
+              "flashing": "swdesign", "testenv": "vv", "testspec": "vv", "flash": "vv", "automation": "vv",
+              "reportanalysis": "vv", "delivery": "vv"}
+
+
+def stage_of(area: str | None = None, text: str = "") -> str | None:
+    """The downstream stage an open area (or, failing that, a question / task) is about; None: none of them."""
+    if area:
+        if area in STAGES:
+            return area
+        if area in AREA_STAGE:
+            return AREA_STAGE[area]
+        if area.startswith("phase:") and area[6:] in STAGES:
+            return area[6:]
+    low = (text or "").lower()
+    hits = [s for s, pat in _STAGE_WORDS.items() if re.search(pat, low)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def baseline_context(project_id: str, stage: str | None = None, data_dir: Path | None = None) -> str:
+    """For the project chat and the AI agent: which baseline each downstream stage works on, and - when the question is
+    about one stage that has a baseline - that the answer must use its frozen System Engineering data. '' without
+    baselines."""
+    svc = BaselineService(data_dir)
+    try:
+        state = svc.load(project_id)
+    except BaselineError:
+        return ""
+    if not state["baselines"]:
+        return ""
+    label = {b["id"]: b["label"] for b in state["baselines"]}
+    lines = ["System Engineering baselines (a baseline is a frozen, read-only copy of System Engineering; the live "
+             "System Engineering is the draft):"]
+    for s in STAGES:
+        bid = (state["stages"].get(s) or {}).get("baselineId")
+        lines.append(f"- {STAGE_LABEL[s]} works on {label.get(bid, bid)}." if bid else
+                     f"- {STAGE_LABEL[s]} has no baseline selected: it works on the live draft.")
+    last = svc.latest(state)
+    if last:
+        ch = svc.draft_changed(project_id, state) or {}
+        lines.append(f"Latest baseline: {last['label']} ({'approved' if last.get('status') == 'approved' else 'in review'})"
+                     + ("; the live draft has changed since." if ch.get("any") else "; the live draft is the same."))
+    bid = (state["stages"].get(stage) or {}).get("baselineId") if stage else None
+    if bid:
+        sel, asil = svc.selection_for(project_id, bid)
+        lines.append(f"This question is about {STAGE_LABEL[stage]}, which works on {label.get(bid, bid)}. Use that "
+                     f"baseline's frozen data, not the live draft. Its frozen files are in studio_data:{FOLDER}/{bid}/ "
+                     f"(ecu_selection.json, requirements.json, applications.json, networks.json …). Changes to System "
+                     f"Engineering itself still go to the live draft files, never into {FOLDER}/.")
+        if sel is not None:
+            hw = sel.hardware
+            lines.append(f"Frozen in {label.get(bid, bid)}: ECU {sel.ecuName}, board {sel.variantName or '-'}, MCU {sel.mcu or '-'}"
+                         + (f", ASIL {asil}" if asil else "") + f"; {len(hw.signals)} H/W signals, "
+                         f"{len(hw.canChannels)} CAN, {len(hw.linChannels)} LIN.")
+            if hw.signals:
+                lines.append("Frozen H/W signals: " + ", ".join(
+                    f"{x.name} ({x.kind})" for x in hw.signals[:60]) + ".")
+    return "\n".join(lines)
 
 
 class StageSelections:

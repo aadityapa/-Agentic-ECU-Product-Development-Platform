@@ -51,6 +51,11 @@ class TestEnvService:
         self.data_dir = Path(data_dir or getattr(self.workspaces, "data_dir", None) or settings.data_dir)
         self.client = client
         self.tests_provider = tests_provider or self._tests
+        # V&V reads System Engineering from its baseline when it has one (else the live draft, as before)
+        from app.services.baseline_service import BaselineService, StageSelections
+        self.baselines = BaselineService(self.data_dir)
+        self.selections = StageSelections(getattr(self.workspaces.selections, "_live", self.workspaces.selections), "vv",
+                                          self.baselines)
 
     # ------------------------------------------------------------ tools (step 1)
     def tools(self) -> dict:
@@ -85,9 +90,17 @@ class TestEnvService:
     def databases(self, project_id: str) -> list[dict]:
         """Every DBC / LDF of the project, read: [{name, kind, channel, node, text, parsed}]."""
         ws = self._ws(project_id)
-        sel = self.workspaces.selections.get(project_id)
+        sel = self.selections.get(project_id)
         out = []
-        for d in (ws.dbcFiles if ws else []):
+        files = list(ws.dbcFiles if ws else [])
+        bid = self.selections.baseline(project_id)
+        if bid:
+            # the network files frozen in V&V's baseline (read-only copies), not the live set-up's
+            from types import SimpleNamespace
+            files = [SimpleNamespace(name=n["name"], kind=n["kind"], channel=n["channel"], node=n["node"],
+                                     path=n["path"], kstackPath="")
+                     for n in self.baselines.network_files(project_id, bid)]
+        for d in files:
             if d.kind not in ("dbc", "ldf"):
                 continue
             data = b""
@@ -208,7 +221,7 @@ class TestEnvService:
 
     def _hil_inputs(self, project_id: str) -> tuple[list[dict], list[dict], dict | None, dict]:
         state = test_env_state.load(self.data_dir, project_id)
-        sel = self.workspaces.selections.get(project_id)
+        sel = self.selections.get(project_id)
         hw = sel.hardware if sel else None
         system = next((s for s in hil_map.catalogue(self.data_dir)["systems"] if s["id"] == state["hilSystem"]), None)
         return [s.model_dump() for s in (hw.signals if hw else [])], [p.model_dump() for p in (hw.pins if hw else [])], system, state
@@ -220,7 +233,7 @@ class TestEnvService:
 
     def view(self, project_id: str) -> dict:
         ws = self._ws(project_id)
-        sel = self.workspaces.selections.get(project_id)
+        sel = self.selections.get(project_id)
         state = test_env_state.load(self.data_dir, project_id)
         inst = self.tools()
         rows = {t["id"]: (self._tool_row(t["id"], state) or t) for t in inst.get("tools", [])}
@@ -296,10 +309,13 @@ class TestEnvService:
         from app.generate import test_spec
         from app.services import app_blocks
 
-        sel = self.workspaces.selections.get(project_id)
+        sel = self.selections.get(project_id)
         hw = sel.hardware if sel else None
         try:
-            apps = app_blocks.view(project_id, hw, base=self.data_dir, ecu_name=sel.ecuName if sel else "").applications
+            bid = self.selections.baseline(project_id)
+            frozen = self.baselines.applications_for(project_id, bid, hw) if bid else None
+            apps = ((frozen.applications if frozen is not None else []) if bid else
+                    app_blocks.view(project_id, hw, base=self.data_dir, ecu_name=sel.ecuName if sel else "").applications)
             spec = test_spec.specification([a.model_dump() for a in apps], [s.model_dump() for s in (hw.signals if hw else [])],
                                            [p.model_dump() for p in (hw.pins if hw else [])])
         except Exception:  # noqa: BLE001 - no features yet: the bench still works
@@ -319,7 +335,7 @@ class TestEnvService:
     def bench(self, project_id: str) -> dict:
         """Everything the generators need."""
         ws = self._ws(project_id)
-        sel = self.workspaces.selections.get(project_id)
+        sel = self.selections.get(project_id)
         state = test_env_state.load(self.data_dir, project_id)
         tool_row = self._tool_row(state["tool"], state)
         dbs = self.databases(project_id)

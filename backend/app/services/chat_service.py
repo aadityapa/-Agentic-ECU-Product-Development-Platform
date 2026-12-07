@@ -68,16 +68,25 @@ def _save(project_id: str | None, items: list[ChatMessage]) -> None:
     _file(project_id).write_text(json.dumps([m.model_dump() for m in items[-_KEEP:]], indent=1), encoding="utf-8")
 
 
-def project_facts(project_id: str | None) -> str:
-    """What the application knows about the open project, as plain text."""
+def project_facts(project_id: str | None, area: str | None = None, question: str = "") -> str:
+    """What the application knows about the open project, as plain text. When the engineer is in (or asks about) a
+    Hardware Design, Software Design or V&V area and that stage works on a System Engineering baseline, the hardware
+    facts come from the baseline's frozen copy, and the text says which baseline each stage works on."""
     if not project_id:
         return ""
     lines: list[str] = []
+    stage = None
     try:
+        from app.services.baseline_service import stage_of
+        stage = stage_of(area, question)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from app.services.baseline_service import BaselineService, StageSelections
         from app.services.ecu_select_service import EcuSelectService
 
         sel_svc = EcuSelectService()
-        sel = sel_svc.get(project_id)
+        sel = (StageSelections(sel_svc, stage, BaselineService()) if stage else sel_svc).get(project_id)
         if sel:
             hw = sel.hardware
             lines.append(f"ECU: {sel.ecuName} ({sel.category}). Board: {sel.variantName}. MCU: {sel.mcu}.")
@@ -119,6 +128,13 @@ def project_facts(project_id: str | None) -> str:
                              f"{', '.join(g.failed) if g.failed else 'none'}. {g.message}")
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from app.services.baseline_service import baseline_context
+        ctx = baseline_context(project_id, stage)
+        if ctx:
+            lines.append(ctx)
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(lines)
 
 
@@ -157,7 +173,7 @@ def _offline_answer(question: str, passages: list[dict]) -> str:
     return "\n".join(lines).strip()
 
 
-def ask(project_id: str | None, question: str) -> ChatReply:
+def ask(project_id: str | None, question: str, area: str | None = None) -> ChatReply:
     question = (question or "").strip()[:8000]
     if not question:
         raise ValueError("Type a question first.")
@@ -171,7 +187,7 @@ def ask(project_id: str | None, question: str) -> ChatReply:
     app_knowledge.ensure_app()
     own = ["app"] + ([s] if (s := app_knowledge.ensure_project(project_id)) else [])
     passages = knowledge_base.search(query, k=5, sources=own) + knowledge_base.search(query, k=9, sources=["s32ds"])
-    facts = project_facts(project_id)
+    facts = project_facts(project_id, area, question)
     file_path, file_text = project_file.read(project_id)
     file_updated, file_note = False, ""
     provider = get_provider()

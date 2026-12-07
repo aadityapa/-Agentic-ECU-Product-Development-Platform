@@ -7,6 +7,7 @@ reach a path that names the project; approving also needs the named reviewer, th
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.services import auth_service as auth
@@ -131,6 +132,23 @@ def approve(project_id: str, baseline_id: str, body: ApproveBody | None = None) 
     _exists(project_id)
     b = _run(_svc().approve, project_id, baseline_id, auth.current_user.get(), (body or ApproveBody()).comment)
     return {"baseline": {k: v for k, v in b.items() if k != "items"}, "state": _svc().view(project_id)}
+
+
+@router.get("/{project_id}/baselines/{baseline_id}/files")
+def frozen_files(project_id: str, baseline_id: str) -> list[dict]:
+    """The requirement documents and network / diagnostic files the baseline froze (read-only copies)."""
+    _exists(project_id)
+    return _run(_svc().frozen_files, project_id, baseline_id)
+
+
+@router.get("/{project_id}/baselines/{baseline_id}/files/{sha}")
+def frozen_file(project_id: str, baseline_id: str, sha: str, inline: bool = False):
+    """One frozen file, as it was when the baseline was taken: a download (or shown in the browser, ``inline=1``)."""
+    _exists(project_id)
+    path, name = _run(_svc().frozen_path, project_id, baseline_id, sha)
+    return FileResponse(path, filename=name, media_type="application/octet-stream" if not inline else None,
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 @router.put("/{project_id}/baselines/stages/{stage}")

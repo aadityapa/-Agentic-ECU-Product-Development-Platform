@@ -56,11 +56,12 @@ export const chatClient = {
   history(projectId?: string | null): Promise<ChatMessage[]> {
     return fetch(`${BASE}/chat${q(projectId)}`).then((r) => json<ChatMessage[]>(r));
   },
-  ask(projectId: string | null | undefined, question: string): Promise<ChatReply> {
+  /** ``area``: the project area open now (its stage's System Engineering baseline is used for the answer) */
+  ask(projectId: string | null | undefined, question: string, area?: string | null): Promise<ChatReply> {
     return fetch(`${BASE}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId: projectId ?? null, question }),
+      body: JSON.stringify({ projectId: projectId ?? null, question, area: area ?? null }),
     }).then((r) => json<ChatReply>(r));
   },
   projectFile(projectId: string): Promise<ProjectFile> {
