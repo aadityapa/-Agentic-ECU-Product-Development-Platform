@@ -26,6 +26,8 @@ export interface ReviewFinding { stage: HwStage; severity: string; finding: stri
 
 export interface HwDesign {
   projectId: string; docId: string; generatedAt: string; basedOn: string; ecu: string; boardMode: BoardMode;
+  /** the System Engineering baseline it was made from; "" = the live draft */
+  baselineId?: string; baselineLabel?: string;
   board: string; mcu: string; asilTarget: string; asilStated: boolean;
   requirements: HwRequirement[]; elements: HwElement[]; interfaces: HwInterface[]; modes: PowerMode[];
   mcuStudy: McuStudy; decisions: string[]; budgets: Budget[]; safety: SafetyMeasure[]; trace: TraceCheck[];
@@ -34,7 +36,17 @@ export interface HwDesign {
   stages: Record<HwStage, StageState>; review: ReviewFinding[]; reviewProvider: string; reviewedAt: string;
 }
 
-export interface HwDesignState { design: HwDesign | null; ready: boolean; boardFixed: boolean; board: string; reason: string }
+export interface HwDesignState {
+  design: HwDesign | null; ready: boolean; boardFixed: boolean; board: string; reason: string;
+  /** the baseline Hardware Design works on now; "" = the live draft */
+  stageBaselineId?: string; stageBaselineLabel?: string;
+}
+
+/** The design was made from another System Engineering baseline than the one Hardware Design now uses. */
+export function staleBaseline(st: HwDesignState | null): boolean {
+  const d = st?.design;
+  return !!d && !!st?.stageBaselineId && (d.baselineId ?? "") !== st.stageBaselineId;
+}
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {

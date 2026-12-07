@@ -47,6 +47,10 @@ class HwDesignState(BaseModel):
     boardFixed: bool = False       # a board was picked in Project Configuration / System Engineering
     board: str = ""
     reason: str = ""
+    # the System Engineering baseline Hardware Design works on now ("" = the live draft); when it differs from
+    # design.baselineId the design was made from an older baseline and the screen offers to regenerate
+    stageBaselineId: str = ""
+    stageBaselineLabel: str = ""
 
 
 class GenerateBody(BaseModel):
@@ -61,10 +65,10 @@ class ApproveBody(BaseModel):
 @router.get("/{project_id}/hw-design", response_model=HwDesignState)
 def get_design(project_id: str) -> HwDesignState:
     _exists(project_id)
-    sel = _system(project_id)[0]
+    sel, _, bid, label = _system(project_id)
     ready = bool(sel and sel.hardware.signals)
     return HwDesignState(
-        design=_svc().get(project_id), ready=ready,
+        design=_svc().get(project_id), ready=ready, stageBaselineId=bid, stageBaselineLabel=label or bid,
         boardFixed=bool(sel and board_fixed(sel)), board=sel.variantName if sel else "",
         reason="" if ready else "Finalize the H/W signals in System Engineering first (Analysis → H/W Signals).")
 

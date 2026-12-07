@@ -170,6 +170,30 @@ def test_api_generate_review_approve(tmp_path, monkeypatch):
     assert c.get("/api/projects/nope/hw-design").status_code == 404
 
 
+def test_api_reports_the_stage_baseline(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.api import hw_design as api
+    from app.core.config import settings
+    from app.main import app
+    from app.store import file_store
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(file_store.store, "data_dir", tmp_path / "data")
+    (tmp_path / "data").mkdir()
+    monkeypatch.setenv("ECU_AUTH", "0")
+    c = TestClient(app)
+    pid = c.post("/api/projects", json={"name": "VCU"}).json()["id"]
+    monkeypatch.setattr(api, "_system", lambda _pid: (_sel(), None, "b1", "SYS-BL v1.1"))
+    d = c.post(f"/api/projects/{pid}/hw-design/generate", json={}).json()
+    assert d["baselineId"] == "b1" and d["baselineLabel"] == "SYS-BL v1.1"
+    monkeypatch.setattr(api, "_system", lambda _pid: (_sel(), None, "b2", "SYS-BL v1.2"))
+    st = c.get(f"/api/projects/{pid}/hw-design").json()
+    assert (st["stageBaselineId"], st["stageBaselineLabel"]) == ("b2", "SYS-BL v1.2")
+    assert st["design"]["baselineId"] == "b1"          # the screen compares the two and offers to regenerate
+
+
 def test_asil_from_project_information(svc, tmp_path):
     (tmp_path / "p1").mkdir()
     (tmp_path / "p1" / "info.json").write_text('{"compliance": {"asil": "C"}}', encoding="utf-8")

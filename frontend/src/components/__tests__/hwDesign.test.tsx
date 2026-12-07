@@ -121,6 +121,32 @@ describe("Hardware Design screens", () => {
     expect(await screen.findByRole("img", { name: "Placement floorplan" })).toHaveTextContent("Power entry");
   });
 
+  it("offers to regenerate when Hardware Design moved to a newer baseline", async () => {
+    const fetch = serve({
+      "/hw-design": () => ({ design: { ...design(), baselineId: "b1", baselineLabel: "SYS-BL v1.1" }, ready: true, boardFixed: true,
+        board: "High", reason: "", stageBaselineId: "b2", stageBaselineLabel: "SYS-BL v1.2" }),
+      "/hw-design/generate": () => ({ ...design(), baselineId: "b2", baselineLabel: "SYS-BL v1.2" }),
+    });
+    render(<HwDesignArea project={project} areaId="hwarch" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Made from SYS-BL v1.1. Hardware Design now uses SYS-BL v1.2");
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate from SYS-BL v1.2" }));
+    expect(fetch.mock.calls.some(([u]) => String(u).endsWith("/generate"))).toBe(true);
+    await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  });
+
+  it("asks nothing when the design is from the baseline in use, or there are no baselines", async () => {
+    serve({ "/hw-design": () => ({ design: { ...design(), baselineId: "b2" }, ready: true, boardFixed: true, board: "", reason: "",
+      stageBaselineId: "b2", stageBaselineLabel: "SYS-BL v1.2" }) });
+    const r = render(<HwDesignArea project={project} areaId="hwarch" />);
+    await screen.findByText("HW-AS-VCU");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    r.unmount();
+    serve({ "/hw-design": () => ({ design: design(), ready: true, boardFixed: true, board: "", reason: "" }) });
+    render(<HwDesignArea project={project} areaId="hwarch" />);
+    await screen.findByText("HW-AS-VCU");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("writes CSV with quoted cells", () => {
     expect(toCsv([["a", 1], ['x,"y"', "z"]])).toBe('a,1\r\n"x,""y""",z');
   });

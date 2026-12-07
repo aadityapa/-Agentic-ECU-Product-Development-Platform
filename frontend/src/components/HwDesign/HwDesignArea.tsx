@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Project } from "../../types/project";
 import {
-  hwDesignClient, toCsv, type BoardMode, type HwDesign, type HwDesignState, type HwStage, type TraceCheck,
+  hwDesignClient, staleBaseline, toCsv, type BoardMode, type HwDesign, type HwDesignState, type HwStage, type TraceCheck,
 } from "../../api/hwDesignClient";
 import "./hwdesign.css";
 
@@ -267,6 +267,14 @@ export function HwDesignArea({ project, areaId }: { project: Project; areaId: st
 
       {err && <p className="hwd-error" role="alert">{err}</p>}
       {st && !st.ready && <p className="hwd-banner">{st.reason}</p>}
+      {staleBaseline(st) && (
+        <div className="hwd-stale" role="status">
+          <span>Made from {d?.baselineLabel || "the live System Engineering draft"}. Hardware Design now uses{" "}
+            <b>{st?.stageBaselineLabel || st?.stageBaselineId}</b>: regenerate to design from it (a new draft version).</span>
+          <button type="button" className="hwd-btn hwd-btn--primary" disabled={!!busy}
+            onClick={() => run("gen", () => hwDesignClient.generate(project.id, mode))}>Regenerate from {st?.stageBaselineLabel || st?.stageBaselineId}</button>
+        </div>
+      )}
       {d && <p className="hwd-banner">Made from {d.basedOn}. Values marked "verify" or "assumed" are for an engineer to confirm.</p>}
       {st?.ready && !d && <p className="hwd-empty">No hardware design yet. Choose whether the board is fixed, then press Design with AI: it builds all six sub-stages from the finalized signals.</p>}
 
