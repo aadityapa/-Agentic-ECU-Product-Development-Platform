@@ -124,6 +124,13 @@ class ProjectSummary(BaseModel):
     status: ProjectStatus
     ecuType: Optional[str] = None
     updatedAt: str
+    # where the work stands: the first workflow stage not done yet ("" when all are done)
+    stage: str = ""
+    stagesDone: int = 0
+    stagesTotal: int = 0
+    # the account that made the project; filled in for the administrator, who sees everyone's
+    owner: Optional[str] = None
+    ownerName: Optional[str] = None
 
 
 class CreateProjectRequest(BaseModel):

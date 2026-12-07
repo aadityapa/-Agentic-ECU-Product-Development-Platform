@@ -141,3 +141,21 @@ def test_an_engineer_signs_up_and_sees_only_their_own_projects(tmp_path, monkeyp
     monkeypatch.setenv("ECU_SIGNUP", "0")
     r = c.post("/api/auth/signup", json={"username": "ravi", "password": "long-enough-3", "name": "Ravi", "email": "ravi@example.com"})
     assert r.status_code == 400 and c.get("/api/auth/status").json()["signupOpen"] is False
+
+
+def test_the_project_list_says_where_each_project_stands_and_whose_it_is(site):
+    auth.create_admin("boss", PW, "Boss", "boss@karnex.in")
+    auth.add_user("asha", PW, "Asha", email="asha@karnex.in")
+
+    def signed(user):
+        c = _client()
+        assert c.post("/api/auth/login", json={"username": user, "password": PW}).status_code == 200
+        return c
+
+    asha, boss = signed("asha"), signed("boss")
+    asha.post("/api/projects", json={"name": "Asha BCM"})
+    row = asha.get("/api/projects").json()[0]
+    assert row["stagesTotal"] > 0 and 0 <= row["stagesDone"] < row["stagesTotal"] and row["stage"]
+    assert row["owner"] is None                       # an engineer is not told whose: they are all theirs
+    row = boss.get("/api/projects").json()[0]
+    assert (row["owner"], row["ownerName"]) == ("asha", "Asha")

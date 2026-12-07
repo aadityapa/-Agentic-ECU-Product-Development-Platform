@@ -103,6 +103,7 @@ function Workspace() {
             onOpenExisting={() => setDialog("open")}
             onImportRequirements={() => importRef.current?.click()}
             onCreateRequirementsManually={() => setDialog("manual")}
+            onOpenProject={doOpen}
           />
         )}
       </main>

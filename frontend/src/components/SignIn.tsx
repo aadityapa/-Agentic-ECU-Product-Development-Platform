@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UserMenu } from "./UserMenu";
 import { authClient, type User } from "../api/authClient";
 import { AgentAdmin } from "./Agent/AgentAdmin";
 
@@ -97,7 +98,8 @@ export function SignIn({ setup: first, signup = false, onDone, onBack }: { setup
   );
 }
 
-/** Shown on the Start screen: who is signed in, sign out, own password, and for the administrator the accounts. */
+/** Shown on the Start screen: the user menu (who is signed in, sign out, own password, and for the administrator
+ *  the accounts and AI models), with the panel the menu opened below it. */
 export function AccountBar({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [panel, setPanel] = useState<"" | "password" | "users">("");
   const [ai, setAi] = useState(false);
@@ -118,13 +120,13 @@ export function AccountBar({ user, onSignedOut }: { user: User; onSignedOut: () 
 
   return (
     <div className="acct">
-      <div className="acct__bar">
-        <span className="acct__who">Signed in as <strong>{user.name}</strong>{user.role === "admin" ? " (administrator)" : ""}</span>
-        {user.role === "admin" && <button type="button" className="acct__link" aria-expanded={panel === "users"} onClick={() => open("users")}>Accounts</button>}
-        {user.role === "admin" && <button type="button" className="acct__link" onClick={() => setAi(true)}>AI models and access</button>}
-        <button type="button" className="acct__link" aria-expanded={panel === "password"} onClick={() => open("password")}>Change password</button>
-        <button type="button" className="acct__link" onClick={() => void authClient.logout().finally(onSignedOut)}>Sign out</button>
-      </div>
+      <UserMenu user={user} onSignedOut={onSignedOut} items={[
+        ...(user.role === "admin" ? [
+          { label: "Accounts", onClick: () => open("users") },
+          { label: "AI models and access", onClick: () => setAi(true) },
+        ] : []),
+        { label: "Change password", onClick: () => open("password") },
+      ]} />
 
       {panel === "password" && (
         <form className="acct__panel" onSubmit={(e) => { e.preventDefault(); void run(async () => { await authClient.changePassword(f.current, f.next); set({ current: "", next: "" }); }, "Password changed."); }}>

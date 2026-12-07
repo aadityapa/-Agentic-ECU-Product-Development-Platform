@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SignedInUser } from "../UserMenu";
 import { createPortal } from "react-dom";
 import {
   ecuSelectClient,
@@ -2154,6 +2155,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             </li>
           ))}
         </ol>
+        <SignedInUser />
         <button className="btn btn--sm" title={!outcome && onKeep && !editing ? "The set-up is kept with the project: open it again from Open existing project" : undefined}
           onClick={outcome ? onDone ?? onCancel : editing ? onCancel : close}>{outcome ? "Close" : onKeep && !editing && (step > 0 || createdId) ? "Save and close" : "Cancel"}</button>
       </header>

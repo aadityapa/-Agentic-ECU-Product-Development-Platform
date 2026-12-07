@@ -27,7 +27,9 @@ describe("sign-in after Get started", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Create New Project")).toBeInTheDocument();
     expect(screen.getByText("Asha")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Accounts" })).not.toBeInTheDocument();   // not an administrator
+    await userEvent.click(screen.getByRole("button", { name: "Signed in as Asha" }));
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Accounts" })).not.toBeInTheDocument();   // not an administrator
     expect(login).toHaveBeenCalledWith("asha", "wrong-one");
   });
 
@@ -55,7 +57,8 @@ describe("sign-in after Get started", () => {
     await userEvent.type(screen.getByLabelText("Password again"), "long-enough-1");
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(setup).toHaveBeenCalledWith("boss", "long-enough-1", "Boss", "boss@karnex.in");
-    await userEvent.click(await screen.findByRole("button", { name: "Accounts" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Signed in as Boss" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Accounts" }));
     await userEvent.type(screen.getByLabelText("New user's email"), "asha@karnex.in");
     await userEvent.type(screen.getByLabelText("New user name"), "asha");
     await userEvent.type(screen.getByLabelText("New user's first name"), "Asha");

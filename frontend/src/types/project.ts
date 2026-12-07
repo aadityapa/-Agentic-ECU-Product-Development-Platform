@@ -112,4 +112,11 @@ export interface ProjectSummary {
   status: ProjectStatus;
   ecuType: string | null;
   updatedAt: string;
+  /** the first workflow stage not done yet ("" when all are done) */
+  stage?: string;
+  stagesDone?: number;
+  stagesTotal?: number;
+  /** whose project it is: filled in for the administrator only */
+  owner?: string | null;
+  ownerName?: string | null;
 }
