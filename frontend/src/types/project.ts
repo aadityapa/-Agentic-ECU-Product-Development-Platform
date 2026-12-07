@@ -29,6 +29,7 @@ export type TabId =
   | "architecture"
   | "build"
   | "ide"
+  | "testenv"
   | "simulation"
   | "reports"
   | "agent"
