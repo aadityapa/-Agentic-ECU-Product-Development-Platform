@@ -30,12 +30,18 @@ def _admin() -> None:
 
 class KeyBody(BaseModel):
     key: str = ""
+    provider: str = "anthropic"            # anthropic | openai | openrouter
+
+
+class TestBody(BaseModel):
+    provider: Optional[str] = None
 
 
 @router.get("/admin/ai")
 def admin_get():
     _admin()
-    return {"config": agent_admin.config(), "key": agent_admin.key_status(), "models": agent_admin.MODELS,
+    return {"config": agent_admin.config(), "keys": agent_admin.keys_status(), "providers": agent_admin.PROVIDERS,
+            "models": [{**m, "ready": agent_admin.ready(m["id"])} for m in agent_admin.MODELS],
             "tools": agent_admin.TOOLS, "lockedTools": sorted(agent_admin.LOCKED_TOOLS), "users": agent_admin.users_table()}
 
 
@@ -50,23 +56,34 @@ def admin_put(body: dict):
 def admin_key(body: KeyBody):
     """The administrator types the key; it is kept on the server and never sent back."""
     _admin()
-    return _ok(agent_admin.set_key, body.key)
+    return _ok(agent_admin.set_key, body.key, body.provider)
 
 
 @router.post("/admin/ai/test")
-def admin_test():
-    """One tiny request with the key, to see that it works."""
+def admin_test(body: TestBody | None = None):
+    """One tiny request with a key, to see that it works: the default model of that provider (OpenRouter: the default model)."""
     _admin()
-    key, src = agent_admin.api_key()
+    cfg = agent_admin.config()
+    prov = (body.provider if body else None) or ("openrouter" if cfg["keyMode"] == "openrouter" else "anthropic")
+    if prov not in agent_admin.PROVIDERS:
+        raise HTTPException(400, "Unknown provider.")
+    key, _ = agent_admin.api_key(prov)
     if not key:
-        raise HTTPException(422, "No key is set.")
-    model = agent_admin.config()["defaultModel"]
+        raise HTTPException(422, f"No {agent_admin.PROVIDERS[prov]} key is set.")
+    on = [m for m in agent_admin.MODELS if cfg["models"].get(m["id"])]
+    pick = agent_admin.model_info(cfg["defaultModel"])
+    if prov != "openrouter" and pick["provider"] != prov:
+        pick = next((m for m in on if m["provider"] == prov), next(m for m in agent_admin.MODELS if m["provider"] == prov))
     try:
-        client = agent_service.client_factory()
-        client.messages.create(model=model, max_tokens=16, messages=[{"role": "user", "content": "Say OK."}])
+        client = agent_service.client_factory(prov)
+        if prov == "anthropic":
+            client.messages.create(model=pick["id"], max_tokens=16, messages=[{"role": "user", "content": "Say OK."}])
+        else:
+            client.chat.completions.create(model=pick["routerId"] if prov == "openrouter" else pick["id"],
+                                           max_completion_tokens=64, messages=[{"role": "user", "content": "Say OK."}])
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "message": agent_service._error_text(e)}
-    return {"ok": True, "message": f"The key works with {model}."}
+    return {"ok": True, "message": f"The {agent_admin.PROVIDERS[prov]} key works with {pick['id']}."}
 
 
 # --- the engineer ----------------------------------------------------------------------------------------

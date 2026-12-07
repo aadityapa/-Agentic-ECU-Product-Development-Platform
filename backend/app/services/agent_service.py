@@ -444,17 +444,28 @@ def check_summary(project_id: str) -> str:
 
 # --- the model -----------------------------------------------------------------------------------------
 
-def _client():
-    """The Anthropic client with the administrator's key. Tests replace this function."""
-    key, _ = agent_admin.api_key()
+KEY_MISSING = "The administrator has not set the {} key yet (AI models and access)."
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+
+def _client(via: str = "anthropic"):
+    """The client for one route (anthropic, openai, openrouter) with the administrator's key. Tests replace this."""
+    key, _ = agent_admin.api_key(via)
     if not key:
-        raise AgentError("The administrator has not set the Anthropic API key yet (Admin > AI models and access).")
-    import anthropic
+        raise AgentError(KEY_MISSING.format(agent_admin.PROVIDERS[via]))
+    if via == "anthropic":
+        import anthropic
 
-    return anthropic.Anthropic(api_key=key, timeout=600.0)
+        return anthropic.Anthropic(api_key=key, timeout=600.0)
+    from openai import OpenAI
+
+    if via == "openrouter":
+        return OpenAI(api_key=key, base_url=OPENROUTER_URL, timeout=600.0,
+                      default_headers={"X-Title": "KARNEX AI Studio"})
+    return OpenAI(api_key=key, timeout=600.0)
 
 
-client_factory: Callable[[], Any] = _client
+client_factory: Callable[..., Any] = _client
 
 
 def _block_text(b) -> str:
@@ -487,8 +498,10 @@ def start_run(project_id: str, task: str, follow_up_of: str | None = None, note:
     lim = acc["monthlyLimitUsd"]
     if lim is not None and acc["usedUsd"] >= lim:
         raise AgentError(f"You have used your monthly AI limit (${lim:.2f}). Ask your administrator.")
-    if not acc["keyConfigured"]:
-        raise AgentError("The administrator has not set the Anthropic API key yet (Admin > AI models and access).")
+    model = effective_model(project_id)
+    r = agent_admin.route(model)
+    if not r["key"]:
+        raise AgentError(KEY_MISSING.format(agent_admin.PROVIDERS[r["via"]]))
     busy = _running.get(project_id)
     if busy and busy.is_alive():
         raise AgentError("The agent is already working on a task in this project. Wait for it to finish.")
@@ -499,7 +512,7 @@ def start_run(project_id: str, task: str, follow_up_of: str | None = None, note:
             prev["status"] = "replaced"
             _save_run(project_id, prev)
     run = {"id": uuid.uuid4().hex[:12], "task": task, "note": note, "followUpOf": follow_up_of,
-           "status": "running", "model": effective_model(project_id), "user": acc["username"],
+           "status": "running", "model": model, "via": r["via"], "user": acc["username"],
            "createdAt": utcnow_iso(), "finishedAt": None, "transcript": [], "steps": [],
            "proposal": {"edits": [], "memory": []}, "usage": {"input": 0, "output": 0, "usd": 0.0},
            "answer": "", "error": "", "check": "", "applied": None}
@@ -542,6 +555,21 @@ def _error_text(e: Exception) -> str:
             return "The server could not reach the AI service."
     except ImportError:
         pass
+    try:
+        import openai
+
+        if isinstance(e, openai.AuthenticationError):
+            return "The OpenAI or OpenRouter key was refused. Ask your administrator to check it."
+        if isinstance(e, (openai.PermissionDeniedError, openai.NotFoundError)):
+            return "The key may not use this model. Ask your administrator."
+        if isinstance(e, openai.RateLimitError):
+            return "The AI service is busy or out of credit (rate limit). Try again later."
+        if isinstance(e, openai.APIStatusError):
+            return f"The AI service answered with an error ({e.status_code}): {getattr(e, 'message', e)}"
+        if isinstance(e, openai.APIConnectionError):
+            return "The server could not reach the AI service."
+    except ImportError:
+        pass
     return str(e) or e.__class__.__name__
 
 
@@ -563,54 +591,109 @@ def _loop(project_id: str, run: dict, prev: dict | None) -> None:
         first = (f"Earlier task: {prev['task']}\nYour earlier answer: {prev.get('answer', '')[:3000]}\n"
                  f"Your earlier proposal ({len(prev['proposal']['edits'])} edits) was not applied. The engineer asks for changes:\n"
                  f"{run['note'] or run['task']}\n\nWork out a new proposal from the files as they are now.")
-    messages: list[dict] = [{"role": "user", "content": first}]
     run["transcript"].append({"role": "user", "text": run["note"] or run["task"]})
-    client = client_factory()
+    r = agent_admin.route(model, cfg)
+    chat = (_Claude if r["via"] == "anthropic" else _OpenAIChat)(client_factory(r["via"]), r, system, tools, cfg, first)
     tools_by = _Run(project_id, run)
-    kw: dict = {"model": model, "max_tokens": cfg["maxOutputTokens"], "system": system, "tools": tools,
-                "output_config": {"effort": "medium"}, "cache_control": {"type": "ephemeral"}}
-    if model in ("claude-sonnet-5-5", "claude-opus-5-5"):
-        kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
     for step in range(max_steps):
         if run["usage"]["usd"] >= cap:
             run["answer"] += f"\n\nStopped: the spend limit for this run (${cap:.2f}) was reached."
             break
-        resp = client.beta.messages.create(messages=messages, **kw)
-        u = resp.usage
-        tin, tout = getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0
-        cr, cw = getattr(u, "cache_read_input_tokens", 0) or 0, getattr(u, "cache_creation_input_tokens", 0) or 0
+        text, calls, stop, (tin, tout, cr, cw) = chat.step()
         run["usage"]["input"] += tin + cr + cw
         run["usage"]["output"] += tout
         run["usage"]["usd"] = round(run["usage"]["usd"] + agent_admin.cost(model, tin, tout, cr, cw), 6)
-        text = "\n".join(t for t in (_block_text(b) for b in resp.content) if t).strip()
-        if resp.stop_reason == "refusal":
+        if stop == "refusal":
             raise AgentError("The model declined this task. Rephrase it or ask your administrator.")
         if text:
             run["transcript"].append({"role": "agent", "text": text})
-        messages.append({"role": "assistant", "content": resp.content})
-        if resp.stop_reason != "tool_use":
+        if stop != "tool":
             run["answer"] = text
-            if resp.stop_reason == "max_tokens":
+            if stop == "max":
                 run["answer"] += "\n\n(The answer was cut off at the output limit.)"
             break
         results = []
-        for b in resp.content:
-            if getattr(b, "type", "") != "tool_use":
-                continue
-            a = b.input if isinstance(b.input, dict) else {}
+        for cid, name, a in calls:
             try:
-                out, ok = tools_by.call(b.name, a), True
+                out, ok = tools_by.call(name, a), True
             except (AgentError, TypeError, OSError) as e:
                 out, ok = f"Error: {e}", False
-            run["steps"].append({"tool": b.name, "args": _short_args(a), "ok": ok, "summary": out.split("\n", 1)[0][:200]})
-            results.append({"type": "tool_result", "tool_use_id": b.id, "content": out[:60_000], **({} if ok else {"is_error": True})})
-        messages.append({"role": "user", "content": results})
+            run["steps"].append({"tool": name, "args": _short_args(a), "ok": ok, "summary": out.split("\n", 1)[0][:200]})
+            results.append((cid, out[:60_000], ok))
+        chat.results(results)
         _save_run(project_id, run)                      # the page shows the steps while the run goes on
     else:
         run["answer"] = (run["answer"] or "") + f"\n\nStopped after {max_steps} steps."
     has = run["proposal"]["edits"] or run["proposal"]["memory"]
     run["status"] = "awaiting_approval" if has else "answered"
     run["answer"] = run["answer"].strip()
+
+
+class _Claude:
+    """Anthropic Messages API: manual tool loop, effort medium, server-side refusal fallbacks on Sonnet / Opus."""
+
+    def __init__(self, client, r: dict, system: str, tools: list[dict], cfg: dict, first: str):
+        self.client = client
+        self.messages: list[dict] = [{"role": "user", "content": first}]
+        self.kw: dict = {"model": r["model"], "max_tokens": cfg["maxOutputTokens"], "system": system, "tools": tools,
+                         "output_config": {"effort": "medium"}, "cache_control": {"type": "ephemeral"}}
+        if r["model"] in ("claude-sonnet-5-5", "claude-opus-5-5"):
+            self.kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+
+    def step(self):
+        resp = self.client.beta.messages.create(messages=self.messages, **self.kw)
+        u = resp.usage
+        usage = (getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0,
+                 getattr(u, "cache_read_input_tokens", 0) or 0, getattr(u, "cache_creation_input_tokens", 0) or 0)
+        text = "\n".join(t for t in (_block_text(b) for b in resp.content) if t).strip()
+        self.messages.append({"role": "assistant", "content": resp.content})
+        calls = [(b.id, b.name, b.input if isinstance(b.input, dict) else {})
+                 for b in resp.content if getattr(b, "type", "") == "tool_use"]
+        stop = {"tool_use": "tool", "max_tokens": "max", "refusal": "refusal"}.get(resp.stop_reason, "end")
+        return text, calls, stop, usage
+
+    def results(self, results: list[tuple[str, str, bool]]) -> None:
+        self.messages.append({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": cid, "content": out, **({} if ok else {"is_error": True})}
+            for cid, out, ok in results]})
+
+
+class _OpenAIChat:
+    """OpenAI Chat Completions with function tools: OpenAI's own models, or any model through OpenRouter."""
+
+    def __init__(self, client, r: dict, system: str, tools: list[dict], cfg: dict, first: str):
+        self.client = client
+        self.messages: list[dict] = [{"role": "system", "content": system}, {"role": "user", "content": first}]
+        self.kw: dict = {"model": r["model"], "max_completion_tokens": cfg["maxOutputTokens"],
+                         "tools": [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                                     "parameters": t["input_schema"]}} for t in tools]}
+        if r["via"] == "openai":
+            self.kw["reasoning_effort"] = "medium"
+
+    def step(self):
+        resp = self.client.chat.completions.create(messages=self.messages, **self.kw)
+        ch = resp.choices[0]
+        msg = ch.message
+        u = resp.usage
+        cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", 0) or 0 if u else 0
+        usage = ((getattr(u, "prompt_tokens", 0) or 0) - cached if u else 0, getattr(u, "completion_tokens", 0) or 0 if u else 0, cached, 0)
+        calls, keep = [], []
+        for tc in (msg.tool_calls or []):
+            try:
+                a = json.loads(tc.function.arguments or "{}")
+            except ValueError:
+                a = {"__invalid__": tc.function.arguments}
+            calls.append((tc.id, tc.function.name, a if isinstance(a, dict) else {}))
+            keep.append({"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments or "{}"}})
+        self.messages.append({"role": "assistant", "content": msg.content or "", **({"tool_calls": keep} if keep else {})})
+        if getattr(msg, "refusal", None) or ch.finish_reason == "content_filter":
+            return (msg.content or "").strip(), [], "refusal", usage
+        stop = "tool" if calls else ("max" if ch.finish_reason == "length" else "end")
+        return (msg.content or "").strip(), calls, stop, usage
+
+    def results(self, results: list[tuple[str, str, bool]]) -> None:
+        for cid, out, _ok in results:
+            self.messages.append({"role": "tool", "tool_call_id": cid, "content": out})
 
 
 def _short_args(a: dict) -> dict:

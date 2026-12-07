@@ -23,12 +23,25 @@ from pathlib import Path
 from app.core.config import settings
 from app.services import auth_service
 
-# id, label, what it is for, price per million input / output tokens (USD)
+# id, provider, label, what it is for, price per million input / output tokens (USD), OpenRouter's id
 MODELS: list[dict] = [
-    {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "use": "Everyday tasks, balanced cost", "inPerM": 2.0, "outPerM": 10.0},
-    {"id": "claude-opus-5-5", "label": "Claude Opus 5.5", "use": "Hardest changes, higher cost", "inPerM": 4.0, "outPerM": 20.0},
-    {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "use": "Quick lookups, lowest cost", "inPerM": 0.10, "outPerM": 0.50},
+    {"id": "claude-sonnet-5-5", "provider": "anthropic", "label": "Claude Sonnet 5.5", "use": "Everyday tasks, balanced cost",
+     "inPerM": 2.0, "outPerM": 10.0, "routerId": "anthropic/claude-sonnet-5.5"},
+    {"id": "claude-opus-5-5", "provider": "anthropic", "label": "Claude Opus 5.5", "use": "Hardest changes, higher cost",
+     "inPerM": 4.0, "outPerM": 20.0, "routerId": "anthropic/claude-opus-5.5"},
+    {"id": "claude-haiku-5-5", "provider": "anthropic", "label": "Claude Haiku 5.5", "use": "Quick lookups, lowest cost",
+     "inPerM": 0.10, "outPerM": 0.50, "routerId": "anthropic/claude-haiku-5.5"},
+    {"id": "gpt-6.2-astra", "provider": "openai", "label": "GPT-6.2 Astra", "use": "OpenAI's most capable, highest cost",
+     "inPerM": 8.0, "outPerM": 40.0, "routerId": "openai/gpt-6.2-astra"},
+    {"id": "gpt-6.2-sol", "provider": "openai", "label": "GPT-6.2 Sol", "use": "OpenAI everyday tasks, balanced cost",
+     "inPerM": 2.0, "outPerM": 10.0, "routerId": "openai/gpt-6.2-sol"},
+    {"id": "gpt-6.1-terra", "provider": "openai", "label": "GPT-6.1 Terra", "use": "OpenAI lighter tasks, lower cost",
+     "inPerM": 1.0, "outPerM": 5.0, "routerId": "openai/gpt-6.1-terra"},
+    {"id": "gpt-6-luna", "provider": "openai", "label": "GPT-6 Luna", "use": "OpenAI quick lookups, lowest cost",
+     "inPerM": 0.10, "outPerM": 0.50, "routerId": "openai/gpt-6-luna"},
 ]
+PROVIDERS = {"anthropic": "Anthropic (Claude)", "openai": "OpenAI (GPT)", "openrouter": "OpenRouter (all models, one key)"}
+KEY_MODES = ("direct", "openrouter")      # direct: one key per provider; openrouter: one key for every model
 MODEL_IDS = [m["id"] for m in MODELS]
 TOOLS = {
     "read_project": "Read the project (requirements, HSIS, pin map, K-Stack files)",
@@ -40,6 +53,7 @@ LOCKED_TOOLS = {"read_project"}            # the agent cannot work without readi
 MEMORY_MODES = ("suggest", "manual")       # suggest: the agent proposes, the engineer approves; manual: by hand only
 
 DEFAULTS: dict = {
+    "keyMode": "direct",
     "models": {m: True for m in MODEL_IDS},
     "defaultModel": "claude-sonnet-5-5",
     "maxOutputTokens": 8000,
@@ -129,6 +143,10 @@ def _num(v, lo: float, hi: float, name: str) -> float:
 def save_config(body: dict) -> dict:
     """Keep what the administrator set. Unknown keys are ignored, values are checked."""
     c = config()
+    if "keyMode" in body:
+        if body["keyMode"] not in KEY_MODES:
+            raise ValueError("Unknown key mode.")
+        c["keyMode"] = body["keyMode"]
     if "models" in body:
         c["models"] = {m: bool(body["models"].get(m, c["models"][m])) for m in MODEL_IDS}
         if not any(c["models"].values()):
@@ -174,7 +192,14 @@ def _access(a: dict, models: dict) -> dict:
     }
 
 
-# --- the key -------------------------------------------------------------------------------------------
+# --- the keys ------------------------------------------------------------------------------------------
+# Anthropic: ANTHROPIC_API_KEY, AWS Secrets Manager (ANTHROPIC_SECRET_ID), or typed in (anthropic.key).
+# OpenAI: OPENAI_API_KEY (the key the rest of the studio already uses), or typed in (openai.key).
+# OpenRouter: OPENROUTER_API_KEY, or typed in (openrouter.key).
+
+ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+PREFIX = {"anthropic": "sk-ant-", "openai": "sk-", "openrouter": "sk-or-"}
+
 
 def _aws_key() -> str:
     sid = os.environ.get("ANTHROPIC_SECRET_ID", "").strip()
@@ -195,17 +220,26 @@ def _aws_key() -> str:
 _aws_cache: dict = {"at": 0.0, "key": ""}
 
 
-def api_key() -> tuple[str, str]:
-    """(key, source). Environment first, then AWS Secrets Manager, then the key the administrator typed in."""
-    k = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+def _check_provider(provider: str) -> None:
+    if provider not in PROVIDERS:
+        raise ValueError("Unknown provider.")
+
+
+def api_key(provider: str = "anthropic") -> tuple[str, str]:
+    """(key, source) of one provider. The environment first, then (Anthropic) AWS Secrets Manager,
+    then the key the administrator typed in."""
+    _check_provider(provider)
+    k = os.environ.get(ENV[provider], "").strip()
+    if not k and provider == "openai":
+        k = (settings.openai_api_key or "").strip()
     if k:
         return k, "env"
-    if os.environ.get("ANTHROPIC_SECRET_ID", "").strip():
+    if provider == "anthropic" and os.environ.get("ANTHROPIC_SECRET_ID", "").strip():
         if time.time() - _aws_cache["at"] > 300:
             _aws_cache.update(at=time.time(), key=_aws_key())
         if _aws_cache["key"]:
             return _aws_cache["key"], "aws"
-    p = _dir() / "anthropic.key"
+    p = _dir() / f"{provider}.key"
     try:
         k = p.read_text(encoding="utf-8").strip() if p.is_file() else ""
     except OSError:
@@ -213,26 +247,54 @@ def api_key() -> tuple[str, str]:
     return (k, "stored") if k else ("", "")
 
 
-SOURCE_TEXT = {"env": "Server environment (ANTHROPIC_API_KEY)", "aws": "AWS Secrets Manager (ANTHROPIC_SECRET_ID)",
-               "stored": "Entered here, kept on the server", "": "Not set"}
+def source_text(provider: str, src: str) -> str:
+    return {"env": f"Server environment ({ENV[provider]})", "aws": "AWS Secrets Manager (ANTHROPIC_SECRET_ID)",
+            "stored": "Entered here, kept on the server", "": "Not set"}[src]
 
 
-def key_status() -> dict:
-    k, src = api_key()
-    return {"configured": bool(k), "source": src, "sourceText": SOURCE_TEXT[src], "last4": k[-4:] if k else "",
-            "secretId": os.environ.get("ANTHROPIC_SECRET_ID", "").strip()}
+def key_status(provider: str = "anthropic") -> dict:
+    k, src = api_key(provider)
+    return {"provider": provider, "label": PROVIDERS[provider], "configured": bool(k), "source": src,
+            "sourceText": source_text(provider, src), "last4": k[-4:] if k else "",
+            "secretId": os.environ.get("ANTHROPIC_SECRET_ID", "").strip() if provider == "anthropic" else ""}
 
 
-def set_key(key: str) -> dict:
+def keys_status() -> dict:
+    return {p: key_status(p) for p in PROVIDERS}
+
+
+def set_key(key: str, provider: str = "anthropic") -> dict:
+    _check_provider(provider)
     key = (key or "").strip()
-    if key and (not key.startswith("sk-ant-") or len(key) < 20 or any(c.isspace() for c in key)):
-        raise ValueError("That does not look like an Anthropic API key (it starts with sk-ant-).")
+    if key and (not key.startswith(PREFIX[provider]) or len(key) < 20 or any(c.isspace() for c in key)):
+        raise ValueError(f"That does not look like a {PROVIDERS[provider]} key (it starts with {PREFIX[provider]}).")
+    if provider == "openai" and key.startswith(("sk-ant-", "sk-or-")):
+        raise ValueError("That is not an OpenAI key.")
     if key:
-        _write("anthropic.key", key, private=True)
+        _write(f"{provider}.key", key, private=True)
     else:
-        (_dir() / "anthropic.key").unlink(missing_ok=True)
-    _aws_cache.update(at=0.0, key="")
-    return key_status()
+        (_dir() / f"{provider}.key").unlink(missing_ok=True)
+    if provider == "anthropic":
+        _aws_cache.update(at=0.0, key="")
+    return key_status(provider)
+
+
+def model_info(model_id: str) -> dict:
+    return next((m for m in MODELS if m["id"] == model_id), MODELS[0])
+
+
+def route(model_id: str, cfg: dict | None = None) -> dict:
+    """How a model is reached: {"via": "anthropic" | "openai" | "openrouter", "model": the id to send, "key": ...}."""
+    c = cfg or config()
+    m = model_info(model_id)
+    via = "openrouter" if c["keyMode"] == "openrouter" else m["provider"]
+    key, _ = api_key(via)
+    return {"via": via, "model": m["routerId"] if via == "openrouter" else m["id"], "key": key, "provider": m["provider"]}
+
+
+def ready(model_id: str, cfg: dict | None = None) -> bool:
+    """The key this model needs is set."""
+    return bool(route(model_id, cfg)["key"])
 
 
 # --- access and usage ----------------------------------------------------------------------------------
@@ -274,8 +336,9 @@ def my_access() -> dict:
     a = access_of(u["username"], u.get("role", "engineer"), c)
     default = c["defaultModel"] if c["defaultModel"] in a["models"] else (a["models"][0] if a["models"] else "")
     return {**a, "username": u["username"], "role": u.get("role", "engineer"), "defaultModel": default,
-            "keyConfigured": key_status()["configured"],
-            "models": [m for m in MODELS if m["id"] in a["models"]],
+            "keyConfigured": any(ready(m, c) for m in a["models"]) if a["models"] else ready(c["defaultModel"], c),
+            "keyMode": c["keyMode"],
+            "models": [{**m, "ready": ready(m["id"], c)} for m in MODELS if m["id"] in a["models"]],
             "notAllowed": [m for m in MODELS if c["models"][m["id"]] and m["id"] not in a["models"]]}
 
 
@@ -292,6 +355,6 @@ def users_table() -> list[dict]:
 
 
 def cost(model: str, tokens_in: int, tokens_out: int, cache_read: int = 0, cache_write: int = 0) -> float:
-    m = next((x for x in MODELS if x["id"] == model), MODELS[0])
+    m = model_info(model)
     return (tokens_in * m["inPerM"] + cache_read * m["inPerM"] * 0.1 + cache_write * m["inPerM"] * 1.25
             + tokens_out * m["outPerM"]) / 1_000_000

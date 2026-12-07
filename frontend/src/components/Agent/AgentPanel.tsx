@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Project } from "../../types/project";
 import {
+  PROVIDER_LABEL,
   agentClient, usd,
   type AgentState, type MemoryItem, type Run, type RunStatus,
 } from "../../api/agentClient";
@@ -96,7 +97,11 @@ export function AgentPanel({ project }: { project: Project }) {
               <span className="sr-only">Model</span>
               <select aria-label="Model" value={state.model} disabled={!access.models.length || working}
                 onChange={(e) => void act(async () => { await agentClient.saveSettings(pid, { model: e.target.value }); await reload(); })}>
-                {access.models.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+                {(["anthropic", "openai"] as const).map((p) => access.models.some((m) => m.provider === p) && (
+                  <optgroup key={p} label={PROVIDER_LABEL[p]}>
+                    {access.models.filter((m) => m.provider === p).map((m) => <option key={m.id} value={m.id}>{m.id}{m.ready === false ? " · key not set" : ""}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </label>
             {access.role === "admin" && <button type="button" className="btn btn--sm" onClick={() => setAdmin(true)}>AI models and access</button>}
@@ -107,7 +112,11 @@ export function AgentPanel({ project }: { project: Project }) {
 
         {!access.agent && <p className="agent__banner" role="status">The agent is turned off for your account. Ask your administrator.</p>}
         {access.agent && !access.keyConfigured && (
-          <p className="agent__banner" role="status">The administrator has not set the Anthropic API key yet{access.role === "admin" ? ": open AI models and access above" : ". Ask your administrator"}.</p>
+          <p className="agent__banner" role="status">The administrator has not set an API key for your models yet{access.role === "admin" ? ": open AI models and access above" : ". Ask your administrator"}.</p>
+        )}
+
+        {access.agent && access.keyConfigured && access.models.find((m) => m.id === state.model)?.ready === false && (
+          <p className="agent__banner" role="status">This project's model needs a key the administrator has not set yet. Pick another model or ask your administrator.</p>
         )}
 
         <div className="agent__chat" aria-live="polite">

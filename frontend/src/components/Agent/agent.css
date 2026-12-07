@@ -93,3 +93,5 @@
 .amf { display: flex; flex-direction: column; gap: 4px; }
 .wiz__agent { margin-top: 14px; border: 1px solid rgba(79,140,255,.45); border-radius: 8px; padding: 10px 12px; }
 .wiz__agent legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
+.aadm__keybox { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.aadm__keybox:first-of-type { border-top: 0; }

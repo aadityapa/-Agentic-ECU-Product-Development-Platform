@@ -1,7 +1,8 @@
 // The project AI agent (per project) and its studio-wide settings (administrator).
 // The Anthropic key never reaches the browser: only its source and last four characters.
 
-export interface ModelInfo { id: string; label: string; use: string; inPerM: number; outPerM: number }
+export type Provider = "anthropic" | "openai" | "openrouter";
+export interface ModelInfo { id: string; provider: "anthropic" | "openai"; label: string; use: string; inPerM: number; outPerM: number; routerId: string; ready?: boolean }
 
 export interface Access {
   username: string;
@@ -13,6 +14,7 @@ export interface Access {
   monthlyLimitUsd: number | null;
   usedUsd: number;
   keyConfigured: boolean;
+  keyMode: "direct" | "openrouter";
   globalInstructions: string;
   memoryMode: "suggest" | "manual";
   maxSteps: number;
@@ -52,6 +54,7 @@ export interface RunSummary { id: string; task: string; status: RunStatus; model
 export interface AgentState { settings: ProjectAgentSettings; model: string; memory: MemoryItem[]; runs: RunSummary[]; access: Access }
 
 export interface AdminConfig {
+  keyMode: "direct" | "openrouter";
   models: Record<string, boolean>;
   defaultModel: string;
   maxOutputTokens: number;
@@ -66,9 +69,9 @@ export interface AdminConfig {
   users: Record<string, UserAccess>;
 }
 export interface UserAccess { agent: boolean; models: string[]; monthlyLimitUsd: number | null }
-export interface KeyStatus { configured: boolean; source: "" | "env" | "aws" | "stored"; sourceText: string; last4: string; secretId: string }
+export interface KeyStatus { provider: Provider; label: string; configured: boolean; source: "" | "env" | "aws" | "stored"; sourceText: string; last4: string; secretId: string }
 export interface UserRow extends UserAccess { username: string; name: string; role: "admin" | "engineer"; custom: boolean; usedUsd: number }
-export interface AdminState { config: AdminConfig; key: KeyStatus; models: ModelInfo[]; tools: Record<string, string>; lockedTools: string[]; users: UserRow[] }
+export interface AdminState { config: AdminConfig; keys: Record<Provider, KeyStatus>; providers: Record<Provider, string>; models: ModelInfo[]; tools: Record<string, string>; lockedTools: string[]; users: UserRow[] }
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
@@ -102,8 +105,11 @@ export const agentClient = {
   clearMemory: (projectId: string): Promise<void> => send("DELETE", `${P(projectId)}/memory`).then((r) => json<void>(r)),
   admin: (): Promise<AdminState> => fetch("/api/admin/ai").then((r) => json<AdminState>(r)),
   saveAdmin: (c: Partial<AdminConfig>): Promise<AdminState> => send("PUT", "/api/admin/ai", c).then((r) => json<AdminState>(r)),
-  setKey: (key: string): Promise<KeyStatus> => send("PUT", "/api/admin/ai/key", { key }).then((r) => json<KeyStatus>(r)),
-  testKey: (): Promise<{ ok: boolean; message: string }> => send("POST", "/api/admin/ai/test").then((r) => json<{ ok: boolean; message: string }>(r)),
+  setKey: (provider: Provider, key: string): Promise<KeyStatus> => send("PUT", "/api/admin/ai/key", { provider, key }).then((r) => json<KeyStatus>(r)),
+  testKey: (provider: Provider): Promise<{ ok: boolean; message: string }> =>
+    send("POST", "/api/admin/ai/test", { provider }).then((r) => json<{ ok: boolean; message: string }>(r)),
 };
+
+export const PROVIDER_LABEL: Record<"anthropic" | "openai", string> = { anthropic: "Anthropic (Claude)", openai: "OpenAI (GPT)" };
 
 export const usd = (x: number) => `$${x < 0.01 && x > 0 ? x.toFixed(3) : x.toFixed(2)}`;

@@ -8,12 +8,14 @@ import type { Project } from "../../types/project";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const sonnet = { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", use: "Everyday tasks, balanced cost", inPerM: 2, outPerM: 10 };
-const haiku = { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", use: "Quick lookups, lowest cost", inPerM: 0.1, outPerM: 0.5 };
-const opus = { id: "claude-opus-5-5", label: "Claude Opus 5.5", use: "Hardest changes, higher cost", inPerM: 4, outPerM: 20 };
+const sonnet = { provider: "anthropic", id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", use: "Everyday tasks, balanced cost", inPerM: 2, outPerM: 10 };
+const haiku = { provider: "anthropic", id: "claude-haiku-5-5", label: "Claude Haiku 5.5", use: "Quick lookups, lowest cost", inPerM: 0.1, outPerM: 0.5 };
+const opus = { provider: "anthropic", id: "claude-opus-5-5", label: "Claude Opus 5.5", use: "Hardest changes, higher cost", inPerM: 4, outPerM: 20 };
+const sol = { provider: "openai", id: "gpt-6.2-sol", label: "GPT-6.2 Sol", use: "Everyday tasks, balanced cost", inPerM: 2, outPerM: 10, ready: false };
+const astra = { provider: "openai", id: "gpt-6.2-astra", label: "GPT-6.2 Astra", use: "OpenAI's most capable, highest cost", inPerM: 8, outPerM: 40 };
 const access = {
   username: "asha", role: "engineer", agent: true, models: [sonnet, haiku], notAllowed: [opus], defaultModel: "claude-sonnet-5-5",
-  monthlyLimitUsd: 20, usedUsd: 0.8, keyConfigured: true, globalInstructions: "", memoryMode: "suggest", maxSteps: 25, tools: {},
+  monthlyLimitUsd: 20, usedUsd: 0.8, keyMode: "direct", keyConfigured: true, globalInstructions: "", memoryMode: "suggest", maxSteps: 25, tools: {},
 };
 const proposal = {
   id: "aaaaaaaaaaaa", task: "Remap PWM_OUT_M1 to eGTM", status: "awaiting_approval", model: "claude-sonnet-5-5", user: "asha",
@@ -129,7 +131,7 @@ describe("the Agent tab", () => {
 
 describe("the model dropdown when creating a project", () => {
   it("offers the allowed models, picks the default and shows the others as not allowed", async () => {
-    serve({ "GET /api/ai/access": () => access });
+    serve({ "GET /api/ai/access": () => ({ ...access, models: [sonnet, haiku, sol], notAllowed: [opus, astra] }) });
     const onChange = vi.fn();
     render(<AgentModelField value="" onChange={onChange} />);
     const sel = await screen.findByRole("combobox", { name: "AI model for this project" });
@@ -139,23 +141,34 @@ describe("the model dropdown when creating a project", () => {
       "claude-sonnet-5-5 · everyday tasks, balanced cost (default)",
       "claude-haiku-5-5 · quick lookups, lowest cost",
       "claude-opus-5-5 · not allowed for you, ask your admin",
+      "gpt-6.2-sol · everyday tasks, balanced cost · key not set",
+      "gpt-6.2-astra · not allowed for you, ask your admin",
     ]);
     expect(opts[2]).toBeDisabled();
+    expect(opts[4]).toBeDisabled();
+    expect(sel.querySelectorAll("optgroup")[1].getAttribute("label")).toBe("OpenAI (GPT)");
     expect(screen.getByText("Your limit this month: $0.80 of $20.00 used.")).toBeInTheDocument();
   });
 });
 
 describe("AI models and access (administrator)", () => {
-  it("shows the key's source and last characters only, and saves model access per user", async () => {
-    const admin = {
-      config: { models: { "claude-sonnet-5-5": true, "claude-opus-5-5": true, "claude-haiku-5-5": true }, defaultModel: "claude-sonnet-5-5",
+  const keys = {
+    anthropic: { provider: "anthropic", label: "Anthropic (Claude)", configured: true, source: "stored", sourceText: "Entered here, kept on the server", last4: "9f2a", secretId: "" },
+    openai: { provider: "openai", label: "OpenAI (GPT)", configured: true, source: "env", sourceText: "From the server's environment", last4: "77c1", secretId: "" },
+    openrouter: { provider: "openrouter", label: "OpenRouter (all models, one key)", configured: false, source: "", sourceText: "Not set", last4: "", secretId: "" },
+  };
+  const adminState = () => ({
+      config: { keyMode: "direct", models: { "claude-sonnet-5-5": true, "claude-opus-5-5": true, "claude-haiku-5-5": true }, defaultModel: "claude-sonnet-5-5",
         maxOutputTokens: 8000, maxSteps: 25, spendCapPerRunUsd: 1, tools: { read_project: true, edit_files: true }, snapshot: true,
         checkAfterApply: true, memoryMode: "suggest", globalInstructions: "", newUser: { agent: true, models: ["claude-sonnet-5-5"], monthlyLimitUsd: 20 }, users: {} },
-      key: { configured: true, source: "stored", sourceText: "Entered here, kept on the server", last4: "9f2a", secretId: "" },
-      models: [sonnet, opus, haiku], tools: { read_project: "Read the project", edit_files: "Edit project files" }, lockedTools: ["read_project"],
+      keys, providers: { anthropic: "Anthropic (Claude)", openai: "OpenAI (GPT)", openrouter: "OpenRouter (all models, one key)" },
+      models: [sonnet, opus, haiku, { ...astra, ready: true }], tools: { read_project: "Read the project", edit_files: "Edit project files" }, lockedTools: ["read_project"],
       users: [{ username: "boss", name: "Boss", role: "admin", agent: true, models: [], monthlyLimitUsd: null, usedUsd: 2.1, custom: false },
         { username: "asha", name: "Asha", role: "engineer", agent: true, models: ["claude-sonnet-5-5"], monthlyLimitUsd: 20, usedUsd: 0.8, custom: false }],
-    };
+  });
+
+  it("shows the key's source and last characters only, and saves model access per user", async () => {
+    const admin = adminState();
     const f = serve({ "GET /api/admin/ai": () => admin, "PUT /api/admin/ai": () => admin });
     render(<AgentAdmin onClose={() => {}} />);
     expect(await screen.findByText("sk-ant-••••••••9f2a")).toBeInTheDocument();
@@ -166,5 +179,34 @@ describe("AI models and access (administrator)", () => {
     const body = JSON.parse(String(put[1]!.body));
     expect(body.users.asha.models).toEqual(["claude-sonnet-5-5", "claude-opus-5-5"]);
     expect(body.users.boss).toBeUndefined();
+  });
+
+  it("shows one key per provider, and one OpenRouter key when the admin picks that mode", async () => {
+    const admin = adminState();
+    const f = serve({
+      "GET /api/admin/ai": () => admin,
+      "PUT /api/admin/ai": (i) => ({ ...admin, config: JSON.parse(String(i!.body)) }),
+      "PUT /api/admin/ai/key": () => ({ ...keys.openrouter, configured: true, source: "stored", last4: "beef" }),
+    });
+    render(<AgentAdmin onClose={() => {}} />);
+    expect(await screen.findByText("sk-••••••••77c1")).toBeInTheDocument();
+    expect(screen.getByText("sk-ant-••••••••9f2a")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "OpenAI (GPT) API key" })).toBeNull();
+    expect(screen.getByText(/environment provides this key/)).toBeInTheDocument();
+    expect(screen.getAllByText("OpenAI (GPT)").length).toBeGreaterThan(0);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Key mode" }), "openrouter");
+    expect(screen.queryByText("sk-ant-••••••••9f2a")).toBeNull();
+    await userEvent.type(screen.getByLabelText("OpenRouter (all models, one key) API key"), "sk-or-test-beef");
+    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
+    expect(await screen.findByText("sk-or-••••••••beef")).toBeInTheDocument();
+    const keyPut = f.mock.calls.find(([u]) => u === "/api/admin/ai/key")!;
+    expect(JSON.parse(String(keyPut[1]!.body))).toEqual({ provider: "openrouter", key: "sk-or-test-beef" });
+    expect(screen.getByLabelText("OpenRouter (all models, one key) API key")).toHaveValue("");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    const put = f.mock.calls.find(([u, i]) => u === "/api/admin/ai" && i?.method === "PUT")!;
+    expect(JSON.parse(String(put[1]!.body)).keyMode).toBe("openrouter");
   });
 });

@@ -50,6 +50,9 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(file_store.store, "data_dir", tmp_path / "data")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key-0000000000000abcd")
     monkeypatch.delenv("ANTHROPIC_SECRET_ID", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(settings, "openai_api_key", None)
     return tmp_path / "data"
 
 
@@ -60,7 +63,7 @@ def _project(c: TestClient, site) -> str:
 
 
 def _run(c, pid, task, fake, monkeypatch, **extra):
-    monkeypatch.setattr(agent_service, "client_factory", lambda: fake)
+    monkeypatch.setattr(agent_service, "client_factory", lambda *a: fake)
     r = c.post(f"/api/projects/{pid}/agent/runs", json={"task": task, **extra})
     assert r.status_code == 200, r.text
     agent_service.wait(pid)
@@ -170,7 +173,7 @@ def test_no_key_and_no_model_are_explained(site, monkeypatch):
     pid = _project(c, site)
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     r = c.post(f"/api/projects/{pid}/agent/runs", json={"task": "x"})
-    assert r.status_code == 422 and "API key" in r.json()["detail"]
+    assert r.status_code == 422 and "Anthropic (Claude) key" in r.json()["detail"]
 
 
 # --- administrator and engineers ---------------------------------------------------------------------
@@ -188,14 +191,15 @@ def test_admin_sets_the_key_and_model_access_engineers_pick_only_allowed_models(
     assert eng.get("/api/admin/ai").status_code == 403
     assert admin.put("/api/admin/ai/key", json={"key": "not-a-key"}).status_code == 400
     k = admin.put("/api/admin/ai/key", json={"key": "sk-ant-api03-realistic-key-9f2a"}).json()
-    assert k == {"configured": True, "source": "stored", "sourceText": "Entered here, kept on the server", "last4": "9f2a", "secretId": ""}
+    assert {x: k[x] for x in ("configured", "source", "last4")} == {"configured": True, "source": "stored", "last4": "9f2a"}
     assert "realistic" not in str(admin.get("/api/admin/ai").json())                  # never sent back
 
     # new engineers get Sonnet and Haiku; Opus is shown as not allowed
     acc = eng.get("/api/ai/access").json()
     assert [m["id"] for m in acc["models"]] == ["claude-sonnet-5-5", "claude-haiku-5-5"]
-    assert [m["id"] for m in acc["notAllowed"]] == ["claude-opus-5-5"]
+    assert [m["id"] for m in acc["notAllowed"]] == ["claude-opus-5-5", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
     assert [m["id"] for m in admin.get("/api/ai/access").json()["models"]] == agent_admin.MODEL_IDS
+    assert [m["ready"] for m in admin.get("/api/ai/access").json()["models"]] == [True] * 3 + [False] * 4   # no OpenAI key yet
 
     pid = eng.post("/api/projects", json={"name": "Asha's ECU"}).json()["id"]
     r = eng.put(f"/api/projects/{pid}/agent/settings", json={"model": "claude-opus-5-5"})
@@ -240,3 +244,81 @@ def test_haiku_runs_without_fallbacks_and_global_instructions_and_memory_reach_t
     _run(c, pid, "hi", fake, monkeypatch)
     assert "P08_4" not in fake.calls[0]["system"]
     assert all(t["name"] != "remember" for t in fake.calls[0]["tools"])
+
+
+# --- OpenAI models and the OpenRouter key mode -------------------------------------------------------------
+
+def call(i, name, **a):
+    import json as _j
+    return SimpleNamespace(id=f"call_{i}", type="function", function=SimpleNamespace(name=name, arguments=_j.dumps(a)))
+
+
+def chat(content="", calls=(), finish="tool_calls"):
+    return SimpleNamespace(choices=[SimpleNamespace(finish_reason=finish if calls else (finish if finish != "tool_calls" else "stop"),
+                                                    message=SimpleNamespace(content=content, tool_calls=list(calls) or None, refusal=None))],
+                           usage=SimpleNamespace(prompt_tokens=1200, completion_tokens=300, prompt_tokens_details=SimpleNamespace(cached_tokens=200)))
+
+
+class FakeOpenAI:
+    def __init__(self, script):
+        self.script, self.calls = list(script), []
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **kw):
+        self.calls.append({**kw, "messages": list(kw["messages"])})
+        return self.script.pop(0) if self.script else chat("Done.", finish="stop")
+
+
+def test_an_openai_model_runs_the_same_tools_and_waits_for_approval(site, monkeypatch):
+    c = TestClient(app)
+    pid = _project(c, site)
+    c.put(f"/api/projects/{pid}/agent/settings", json={"model": "gpt-6.2-sol"})
+    r = c.post(f"/api/projects/{pid}/agent/runs", json={"task": "x"})
+    assert r.status_code == 422 and "OpenAI (GPT) key" in r.json()["detail"]
+    assert c.put("/api/admin/ai/key", json={"provider": "openai", "key": "sk-ant-wrong-provider-000000"}).status_code == 400
+    assert c.put("/api/admin/ai/key", json={"provider": "openai", "key": "sk-proj-openai-test-key-77aa"}).json()["last4"] == "77aa"
+    fake = FakeOpenAI([
+        chat(calls=[call(1, "read_file", root="studio_data", path="pins.txt")]),
+        chat(calls=[call(2, "propose_edit", root="studio_data", path="pins.txt", old_text="TAUD0_TO2", new_text="GTM_TOM0_3", reason="eGTM")]),
+        chat("M1 moves to GTM_TOM0_3.", finish="stop"),
+    ])
+    got = []
+    monkeypatch.setattr(agent_service, "client_factory", lambda via: got.append(via) or fake)
+    rid = c.post(f"/api/projects/{pid}/agent/runs", json={"task": "Remap M1"}).json()["id"]
+    agent_service.wait(pid)
+    run = c.get(f"/api/projects/{pid}/agent/runs/{rid}").json()
+    assert got == ["openai"] and run["via"] == "openai"
+    assert run["status"] == "awaiting_approval" and run["answer"] == "M1 moves to GTM_TOM0_3."
+    kw = fake.calls[0]
+    assert kw["model"] == "gpt-6.2-sol" and kw["reasoning_effort"] == "medium"
+    assert kw["messages"][0]["role"] == "system" and kw["tools"][0]["type"] == "function"
+    tool_msg = fake.calls[1]["messages"][-1]
+    assert tool_msg["role"] == "tool" and tool_msg["tool_call_id"] == "call_1" and "TAUD0_TO2" in tool_msg["content"]
+    assert fake.calls[1]["messages"][-2]["tool_calls"][0]["function"]["name"] == "read_file"
+    assert run["usage"]["usd"] > 0
+    assert c.post(f"/api/projects/{pid}/agent/runs/{rid}/approve").json()["status"] == "applied"
+    assert "GTM_TOM0_3" in (site / pid / "pins.txt").read_text()
+
+
+def test_the_studios_openai_key_is_reused(site, monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "sk-proj-from-the-studio-1234")
+    assert agent_admin.key_status("openai")["configured"] and agent_admin.key_status("openai")["last4"] == "1234"
+
+
+def test_openrouter_mode_sends_every_model_through_one_key(site, monkeypatch):
+    c = TestClient(app)
+    pid = _project(c, site)
+    assert c.put("/api/admin/ai", json={"keyMode": "openrouter"}).json()["config"]["keyMode"] == "openrouter"
+    r = c.post(f"/api/projects/{pid}/agent/runs", json={"task": "x"})
+    assert r.status_code == 422 and "OpenRouter" in r.json()["detail"]                 # Anthropic key alone is not used
+    c.put("/api/admin/ai/key", json={"provider": "openrouter", "key": "sk-or-v1-router-test-key-55cc"})
+    st = c.get("/api/admin/ai").json()
+    assert st["keys"]["openrouter"]["last4"] == "55cc" and all(m["ready"] for m in st["models"])
+    for model, sent in (("claude-opus-5-5", "anthropic/claude-opus-5.5"), ("gpt-6.2-astra", "openai/gpt-6.2-astra")):
+        c.put(f"/api/projects/{pid}/agent/settings", json={"model": model})
+        fake, got = FakeOpenAI([chat("Hi.", finish="stop")]), []
+        monkeypatch.setattr(agent_service, "client_factory", lambda via: got.append(via) or fake)
+        c.post(f"/api/projects/{pid}/agent/runs", json={"task": "hi"})
+        agent_service.wait(pid)
+        assert got == ["openrouter"] and fake.calls[0]["model"] == sent and "reasoning_effort" not in fake.calls[0]
+    assert c.put("/api/admin/ai", json={"keyMode": "gateway"}).status_code == 400
