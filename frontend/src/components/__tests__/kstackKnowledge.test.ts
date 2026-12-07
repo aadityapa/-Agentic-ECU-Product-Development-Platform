@@ -49,6 +49,31 @@ describe("K-Stack device knowledge", () => {
     expect(r.notes).toEqual(["PortPin_HW_Lamp Drive_Mode STRONG: not a value of pad P00_0"]);
   });
 
+  it("routes PWM_OUT_M1 to its eGTM output and says when K-Stack's PortPinMode lacks the output's ALT slot", () => {
+    // P34_1 / U11 of K-Stack's TC4D7 BGA292 export (0209), cut to what the test uses: eGTM outputs are ALT9, PortPinMode lists ALT0..ALT7
+    const lits = ["ALT0", "ALT1", "ALT2", "ALT4", "ALT5", "ALT7"];
+    const p34: Pad = { pad: "P34_1", port: "P34", container: "PortContainer_P34", pinId: 1, functions: [
+      { signal: "ASCLIN4_TX", instance: "ASCLIN4", mode: "ALT2", dir: "OUT", portPinMode: "ALT2", muxSignal: "ASCLIN4#ASCLIN4_TX" },
+      { signal: "EGTM_TOM1_13_TOUT146", instance: "EGTM", mode: "ALT9", dir: "OUT", alt: "alt9", mux: "9", muxSignal: "EGTM#EGTM_TOM1_13_TOUT146" }],
+      fields: [{ name: "PortPinDirection", default: "PORT_PIN_IN", literals: ["PORT_PIN_IN", "PORT_PIN_OUT"] },
+        { name: "PortPinMode", default: "ALT0", literals: lits }, { name: "PortPinInitialMode", default: "ALT0", literals: lits },
+        { name: "PortPinMuxSignal", default: "", literals: ["", "ASCLIN4#ASCLIN4_TX", "EGTM#EGTM_TOM1_13_TOUT146"] }] };
+    expect(functionFor(p34, "EGTM_TOM1_13_TOUT146", "OUT")).toMatchObject({ signal: "EGTM_TOM1_13_TOUT146", mode: "ALT9" });
+    expect(functionFor(p34, "T2CCU0_1", "OUT")).toBeNull();          // the standby controller's timer: not a TriCore function
+    const at = "Port/PortConfigSet/PortPin_PWM_OUT_M1";
+    const ask = [{ name: "PortPin_PWM_OUT_M1", port: "P34_1", use: "peripheral", function: "EGTM_TOM1_13_TOUT146", direction: "OUT" }];
+    const of = (r: { operations: { path?: string; name?: string; value?: unknown }[] }) => Object.fromEntries(r.operations.filter((o) => o.path === at).map((o) => [o.name, o.value]));
+    const r = routePins([{ op: "set", path: at, name: "PortPinMode", value: "PERIPHERAL" }], ask, { ...kn, pins: { pins: [p34] } } as Knowledge);
+    expect(of(r)).toEqual({ PortPinMuxSignal: "EGTM#EGTM_TOM1_13_TOUT146", PortPinDirection: "PORT_PIN_OUT" });
+    expect(r.notes).toEqual(["PortPin_PWM_OUT_M1: EGTM_TOM1_13_TOUT146 is ALT9 on P34_1, which K-Stack's PortPinMode does not offer; the mode is left as K-Stack has it"]);
+    // once K-Stack lists ALT9 the mode is sent
+    const all = [...lits, "ALT9"];
+    const p34b: Pad = { ...p34, fields: p34.fields.map((f) => (f.name === "PortPinMode" || f.name === "PortPinInitialMode" ? { ...f, literals: all } : f)) };
+    const r2 = routePins([], ask, { ...kn, pins: { pins: [p34b] } } as Knowledge);
+    expect(of(r2)).toEqual({ PortPinMode: "ALT9", PortPinInitialMode: "ALT9", PortPinMuxSignal: "EGTM#EGTM_TOM1_13_TOUT146", PortPinDirection: "PORT_PIN_OUT" });
+    expect(r2.notes).toEqual([]);
+  });
+
   it("keeps values to the part: literals, range, fixed values, and containers per parent within the part's limit", () => {
     const U = "Adc/AdcConfigSet/AdcHwUnit_0";
     const r = keepToSchema([
