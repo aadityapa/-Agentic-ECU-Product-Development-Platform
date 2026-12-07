@@ -65,6 +65,12 @@ class FileStore:
                 stages = [w for w in data.get("workflow") or [] if isinstance(w, dict)]
                 done = sum(1 for w in stages if w.get("state") == "done")
                 setup = data.get("setup") if isinstance(data.get("setup"), dict) else {}
+                # the project information (Project setup), when there is any: the customer and the project's phase
+                try:
+                    info = json.loads((path.parent / "info.json").read_text(encoding="utf-8"))
+                    info = info if isinstance(info, dict) else {}
+                except (OSError, ValueError):
+                    info = {}
                 current = next((w.get("label", "") for w in stages if w.get("state") != "done"), "")
                 summaries.append(
                     ProjectSummary(
@@ -80,7 +86,8 @@ class FileStore:
                             WorkflowStage(id=w["id"], label=w.get("label", w["id"]), state=w["state"])
                             for w in stages if isinstance(w.get("id"), str) and w.get("state") in _STAGE_STATES
                         ],
-                        customer=setup.get("customer") or None,
+                        customer=(info.get("customer") or {}).get("oem") or setup.get("customer") or None,
+                        projectStatus=info.get("status") or "",
                         mcu=setup.get("microcontroller") or None,
                     )
                 )

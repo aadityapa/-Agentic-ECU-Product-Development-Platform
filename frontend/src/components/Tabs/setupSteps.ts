@@ -10,8 +10,9 @@ import { projectClient } from "../../api/projectClient";
 
 /** Area -> the set-up steps it shows, in order. */
 export const AREA_STEPS: Record<string, StepId[]> = {
-  // the vehicle domain is not a step here: it is asked once, in a pop-up (DomainDialog)
-  setup: ["name", "ecu"],
+  // name, folder and model come from New project, the vehicle domain from its pop-up (DomainDialog); once the
+  // ECU is set the area shows the project information instead (ProjectInfoPanel)
+  setup: ["ecu"],
   specs: ["reqs"],
   analysis: ["fns", "io"],
   board: ["board"],

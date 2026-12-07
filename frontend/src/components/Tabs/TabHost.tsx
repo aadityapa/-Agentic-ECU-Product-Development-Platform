@@ -5,7 +5,8 @@ import {
   PHASES, STATUS_TEXT, areaOpen, areaStatus, areasOf, phaseProgress, resolvePlace,
   type AreaDef, type AreaStatus, type PhaseDef,
 } from "./phaseRegistry";
-import { SetupWizard, STEP_LABEL, type StepId } from "../Wizard/SetupWizard";
+import { SetupWizard, STEP_LABEL, type SetupFacts, type StepId } from "../Wizard/SetupWizard";
+import { ProjectInfoPanel } from "./ProjectInfoPanel";
 import { ecuSelectClient } from "../../api/ecuSelectClient";
 import { DomainDialog } from "../DomainDialog";
 import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, stepsStatus, type SetupMode } from "./setupSteps";
@@ -70,7 +71,12 @@ function LockedArea({ area }: { area: AreaDef }) {
 function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project: Project; open: (id: string) => void; settingUp: boolean }) {
   const av = project.tabAvailability;
   switch (area.id) {
-    case "setup": return <ProjectSetupForm project={project} />;
+    case "setup": return (
+      <details className="pi-more">
+        <summary>Toolchain and integration settings</summary>
+        <ProjectSetupForm project={project} />
+      </details>
+    );
     case "agent": return <AgentPanel key={project.id} project={project} />;
     case "board": return null;
     case "specs": return <Requirements project={project} />;
@@ -171,9 +177,11 @@ export function TabHost() {
   const [pickedDomain, setPickedDomain] = useState<{ value: string; own: boolean } | null>(null);
   const [askDomain, setAskDomain] = useState(false);
   const [domainLater, setDomainLater] = useState(false);       // the engineer closed the pop-up: ask again only on request
+  const [facts, setFacts] = useState<SetupFacts | null>(null);
+  const [ecuEdit, setEcuEdit] = useState(false);               // "Change" the ECU from the project information
   useEffect(() => {
     setMode(null); setReady(null); setPicks({}); setLastStep(null);
-    setDomain(""); setPickedDomain(null); setAskDomain(false); setDomainLater(false);
+    setDomain(""); setPickedDomain(null); setAskDomain(false); setDomainLater(false); setFacts(null); setEcuEdit(false);
     if (!project) return;
     let alive = true;
     void loadSetupMode(project.id).then((m) => { if (alive) setMode(m); });
@@ -181,7 +189,10 @@ export function TabHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
   const areaUsable = place.kind === "area" && place.area.kind !== "new" && !!project && areaOpen(place.area, project.tabAvailability);
-  const hosted = curArea && areaUsable ? stepsIn(curArea, mode) : [];
+  // Project setup with its ECU set shows the project information, not the ECU step (unless asked to change it)
+  const infoShown = curArea === "setup" && areaUsable && !!ready?.ecu && !ecuEdit;
+  const hosted = curArea && areaUsable && !infoShown ? stepsIn(curArea, mode) : [];
+  useEffect(() => { if (curArea !== "setup") setEcuEdit(false); }, [curArea]);
   // an area opened for the first time shows its first step not filled in yet; after that the step stays put
   useEffect(() => {
     if (!curArea || hosted.length === 0 || picks[curArea] || !ready) return;
@@ -205,7 +216,11 @@ export function TabHost() {
   const statusOf = (a: AreaDef): AreaStatus => {
     const base = areaStatus(a, project);
     if (base === "new" || base === "locked") return base;
-    return stepsStatus(stepsIn(a.id, mode), ready) ?? base;
+    const st = stepsStatus(stepsIn(a.id, mode), ready);
+    // while the project is still being set up a step's "ready" only means its earlier steps are done: the areas
+    // after Project setup are at most in progress until the project is created on Review
+    if (st === "done" && mode?.kind === "new" && a.id !== "setup") return "active";
+    return st ?? base;
   };
   /** % done of a phase from its areas that track progress (set-up steps, workflow stages); null: none does. */
   const phasePct = (p: PhaseDef): number | null => {
@@ -241,7 +256,7 @@ export function TabHost() {
           onFinish={async (r) => { const out = await createConfigured(r); setActiveTab("kstack"); return out; }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
         />
       ) : (
         <SetupWizard
@@ -254,7 +269,7 @@ export function TabHost() {
           }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
         />
       )}
       {askDomain && (
@@ -300,6 +315,7 @@ export function TabHost() {
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
         {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} />}
         {wizard}
+        {project && infoShown && <ProjectInfoPanel project={project} facts={facts} onChangeEcu={() => setEcuEdit(true)} />}
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />

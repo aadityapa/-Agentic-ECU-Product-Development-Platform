@@ -128,8 +128,13 @@ interface Props {
     domain?: { value: string; own: boolean } | null;
     /** reports the project's domain as it is now */
     onDomain?: (domain: string) => void;
+    /** what the set-up knows, for Project setup's project information (shown from here, not stored twice) */
+    onFacts?: (facts: SetupFacts) => void;
   };
 }
+
+/** What the set-up steps know about the project, as Project setup shows it. */
+export interface SetupFacts { domain: string; ecu: string; ecuAbbr: string; mcu: string; networks: string[]; folder: string }
 
 export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
@@ -1185,6 +1190,16 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inline?.domain]);
   useEffect(() => { inline?.onDomain?.(domain); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [domain]);
+  const factNets = [
+    can.length ? (can.some((c) => c.canFd) ? "CAN FD" : "CAN") : "",
+    lin.length ? "LIN" : "", req?.flexray ? "FlexRay" : "", req?.ethernet ? "Ethernet" : "",
+  ].filter(Boolean);
+  const facts: SetupFacts = {
+    domain, ecu: ecu?.name ?? "", ecuAbbr: ecu?.abbr ?? "", mcu: variant?.mcu ?? "",
+    networks: req ? factNets : [], folder: pathCheck?.projectDir || setup.location.replace(/^browser:/, ""),
+  };
+  const factsKey = JSON.stringify(facts);
+  useEffect(() => { inline?.onFacts?.(facts); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [factsKey]);
   const readyKey = JSON.stringify(ready);
   useEffect(() => { inline?.onReady?.(ready); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [readyKey]);
   // the IDE step works on the created project: it opens once Review has created it

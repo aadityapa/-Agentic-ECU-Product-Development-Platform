@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 // Guard (2026-12-07): a phase overview once shipped as a bulleted list of plain buttons because its classes had
-// lost their CSS. Every ph-* class the Tabs components use must have a rule in the stylesheets.
+// lost their CSS. Every ph-* (phases) and pi-* (project information) class the Tabs components use needs a rule.
 
 // Node's fs, loaded by name: this project has no Node types, and Vitest's CSS handling would hand back empty text
 type Fs = { readFileSync(p: string, e: string): string; readdirSync(p: string): string[]; statSync(p: string): { isDirectory(): boolean } };
@@ -20,11 +20,11 @@ const walk = (fs: Fs, dir: string, ext: RegExp): string[] =>
   });
 
 describe("phase view styles", () => {
-  it("every ph-* class used by the Tabs components has a CSS rule", async () => {
+  it("every ph-* and pi-* class used by the Tabs components has a CSS rule", async () => {
     const { fs, root } = await load();
     const used = new Set<string>();
     for (const f of walk(fs, `${root}components/Tabs`, /\.tsx$/))
-      for (const m of fs.readFileSync(f, "utf8").matchAll(/\bph-[a-z0-9_-]+/g)) used.add(m[0]);
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/\b(?:ph|pi)-[a-z0-9_-]+/g)) used.add(m[0]);
     expect(used.size).toBeGreaterThan(10);
     const rules = walk(fs, root, /\.css$/).map((f) => fs.readFileSync(f, "utf8")).join("\n");
     expect(rules).toContain(".ph-card");

@@ -140,6 +140,7 @@ export function MyProjectsCard({ user, onOpen, onCreateNew, onOpenExisting }: Pr
                   </span>
                   <span className="myproj__facts">
                     {p.customer && <span>{p.customer}</span>}
+                    {p.projectStatus && <span className="myproj__phase" title="Project status">{p.projectStatus}</span>}
                     <span>{p.mcu ?? p.ecuType ?? "MCU not chosen"}</span>
                     {role && <span className="myproj__role">{role}</span>}
                     {admin && <span className="myproj__owner">{p.ownerName ?? p.owner ?? "no owner"}</span>}

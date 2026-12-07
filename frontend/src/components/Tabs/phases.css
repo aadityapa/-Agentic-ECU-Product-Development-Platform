@@ -115,10 +115,70 @@
 /* the vehicle domain pop-up (asked once per project) */
 .modal.domdlg {
   display: flex; flex-direction: column; gap: 12px; max-height: min(86vh, 760px); width: min(920px, calc(100vw - 32px)); max-width: none;
-  /* solid, so the form behind does not show through (the theme's pop-up surface, else the panel colour) */
-  background: var(--pop-bg, var(--bg-panel)); color: var(--text); border: 1px solid var(--edge, var(--border)); backdrop-filter: none;
+  /* solid, so the form behind does not show through: the app's pop-up surface (polish.css), else the page colour */
+  background: var(--pop-bg, var(--bg)); color: var(--text); border: 1px solid var(--edge, var(--border));
 }
 .domdlg__body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
 .domdlg__veil { z-index: 80; }
 .ph-domain { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
 .ph-domain strong { color: var(--text); font-weight: 600; }
+
+/* Project setup: project information (summary strip, small cards, footer). Colours from the theme's variables only. */
+.pi { display: flex; flex-direction: column; gap: 14px; margin: 0 0 20px; min-width: 0; }
+.pi-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px 16px; align-items: start;
+  padding: 14px 16px; border: 1px solid var(--edge, var(--border)); border-radius: 12px; background: var(--bg-panel);
+}
+.pi-fact { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pi-fact > span { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); }
+.pi-fact > strong { font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.pi-fact > small, .pi-field > small, .pi-note { font-size: 11.5px; color: var(--text-dim); }
+.pi-fact--status { grid-column: 1 / -1; }
+.pi-fact .pi-link { align-self: flex-start; }
+.pi-fact--code .pi-input { max-width: 260px; }
+.pi-saved { justify-self: end; align-self: center; font-size: 12px; color: var(--text-dim); min-height: 1em; }
+.pi-saved--saved { color: var(--ok); }
+.pi-saved--error { color: var(--err); }
+.pi-error { margin: 0; font-size: 12.5px; color: var(--err); }
+.pi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pi-chip {
+  padding: 4px 11px; min-height: 30px; border: 1px solid var(--edge, var(--border)); border-radius: 999px; background: var(--bg-elev);
+  color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.pi-chip:hover { border-color: var(--accent); }
+.pi-chip.is-on { background: var(--bg-elev); border-color: var(--accent); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.pi-chip:focus-visible, .pi-input:focus-visible, .pi-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pi-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pi-input {
+  width: 100%; min-width: 0; padding: 6px 9px; min-height: 32px; border: 1px solid var(--edge, var(--border)); border-radius: 7px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 13px;
+}
+.pi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 12px; align-items: start; }
+.pi-card {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 14px;
+  border: 1px solid var(--edge, var(--border)); border-radius: 10px; background: var(--bg-panel);
+}
+.pi-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pi-card__head h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.pi-card__body { display: flex; flex-direction: column; gap: 8px; }
+.pi-count { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11.5px; color: var(--text-dim); }
+.pi-bar { display: block; width: 64px; height: 3px; border-radius: 2px; background: var(--edge-soft, var(--border)); overflow: hidden; }
+.pi-bar > i { display: block; height: 100%; background: var(--brand-orange, var(--accent)); }
+.pi-bar--wide { width: min(260px, 100%); height: 4px; }
+.pi-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-dim); min-width: 0; }
+.pi-ro { display: block; padding: 6px 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.pi-ro--path { font-family: var(--mono, monospace); font-size: 12px; }
+.pi-doc { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--edge-soft, var(--border)); }
+.pi-doc:last-of-type { border-bottom: 0; }
+.pi-doc__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text); }
+.pi-upload { position: relative; overflow: hidden; }
+.pi-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pi-upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pi-doc__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.pi-doc__list li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); min-width: 0; }
+.pi-doc__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-doc__list small { color: var(--text-dim); }
+.pi-doc__confirm { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; color: var(--err); }
+.pi-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-dim); }
+.pi-more { margin-top: 8px; }
+.pi-more > summary { cursor: pointer; font-size: 13px; color: var(--accent); padding: 6px 0; }

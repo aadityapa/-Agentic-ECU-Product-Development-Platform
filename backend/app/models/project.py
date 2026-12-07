@@ -133,6 +133,8 @@ class ProjectSummary(BaseModel):
     # from the project's set-up, when known
     customer: Optional[str] = None
     mcu: Optional[str] = None
+    # the project's phase from its project information (RFI, RFQ, Nominated, Development, SOP, EOL; "" = not set)
+    projectStatus: str = ""
     # the account that made the project; filled in for the administrator, who sees everyone's
     owner: Optional[str] = None
     ownerName: Optional[str] = None

@@ -122,6 +122,8 @@ export interface ProjectSummary {
   /** from the project's set-up, when known */
   customer?: string | null;
   mcu?: string | null;
+  /** the project's phase from Project setup (RFI, RFQ, Nominated, Development, SOP, EOL; "" = not set) */
+  projectStatus?: string;
   /** whose project it is: filled in for the administrator only */
   owner?: string | null;
   ownerName?: string | null;

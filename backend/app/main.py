@@ -32,6 +32,7 @@ from app.api import (
     inputs,
     kstack,
     kstack_sync,
+    project_info,
     projects,
     questionnaire,
     requirements,
@@ -100,6 +101,7 @@ app.include_router(chat.router)
 app.include_router(agent.router)
 app.include_router(ide.router)
 app.include_router(test_env.router)
+app.include_router(project_info.router)
 
 
 def _provider_selfcheck() -> None:

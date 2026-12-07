@@ -116,16 +116,13 @@ describe("set-up steps inside their areas", () => {
   it("Project setup has no Domain step: it shows the domain read-only and opens on the ECU", async () => {
     kept = { name: "Truck BCM", step: 2, domain: "Body", createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");
-    const steps = await screen.findByRole("tablist", { name: "Set-up steps" });
-    expect(within(steps).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Project", "ECU"]);
+    // name, folder and model came from New project, the domain from its pop-up: the ECU is the only step here
     expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Set-up steps" })).not.toBeInTheDocument();
     expect(screen.getByText("Vehicle domain").closest("p")).toHaveTextContent("Vehicle domain Body");
     expect(screen.queryByText("Which vehicle domain is this ECU in?")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    // nothing to show beside a new project's first steps: no viewer, the form takes the full width
-    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Project" }));
-    expect(await screen.findByText("What is this project called?")).toBeInTheDocument();
+    // nothing to show beside the ECU list yet: no viewer, the form takes the full width
     expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
   });
 
@@ -153,5 +150,17 @@ describe("set-up steps inside their areas", () => {
     expect(await screen.findByText(/This needs/)).toHaveTextContent("This needs Domain to be filled in first.");
     await userEvent.click(screen.getByRole("button", { name: "Go to Domain" }));
     expect(await screen.findByRole("dialog", { name: /vehicle domain/ })).toBeInTheDocument();
+  });
+
+  it("once the ECU is set, Project setup shows the project information; Change brings the ECU step back", async () => {
+    kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
+    open("setup");
+    const info = await screen.findByRole("region", { name: "Project information" });
+    expect(info).toHaveTextContent("Body");
+    expect(await within(info).findByText("BCM – Body Control Module")).toBeInTheDocument();
+    // the ECU step is kept (out of sight) while the information shows
+    expect(screen.getByTestId("setup-steps")).not.toBeVisible();
+    await userEvent.click(within(info).getByRole("button", { name: "Change" }));
+    expect(await screen.findByText("Which ECU?")).toBeVisible();
   });
 });
