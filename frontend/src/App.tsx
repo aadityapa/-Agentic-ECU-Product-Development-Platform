@@ -84,7 +84,7 @@ function Workspace() {
       {/* the home page stands alone; the bars appear once a project is open */}
       {project && (
         <>
-          <TitleBar project={project} />
+          <TitleBar project={project} onOpenTab={setActiveTab} />
           <MenuBar
             onNewProject={() => setDialog("create")}
             onOpenProject={() => setDialog("open")}

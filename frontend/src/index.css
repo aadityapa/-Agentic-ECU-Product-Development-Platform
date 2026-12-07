@@ -1332,3 +1332,4 @@ body {
 .asst__input:focus-visible, .asst__open:focus-visible, .asst__starter:focus-visible, .asst__link:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px; }
 .asst__by { margin-top: 8px; font-size: 11px; color: var(--text-dim); }
+.titlebar__sync { display: inline-flex; align-items: center; gap: 6px; }

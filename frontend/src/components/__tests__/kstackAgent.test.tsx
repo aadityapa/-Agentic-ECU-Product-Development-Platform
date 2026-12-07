@@ -21,12 +21,15 @@ type Call = { url: string; method: string; body?: any; auth?: string; space?: st
 const calls: Call[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/** Sync from K-Stack on AI Studio's server: off before a push unless a test turns it on. */
+let syncState: Record<string, unknown> = { baseline: null, keep: {}, settings: { beforePush: false, onOpen: false, autoAdopt: false }, history: [], last: null };
 /** What AI Studio's own server answers in a test (the K-Stack place, the flag); undefined = the default answers. */
 let studio: ((url: string, init: RequestInit) => Response | undefined) | null = null;
 function fakeFetch(agent: (c: Call) => Response | Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit & { targetAddressSpace?: string } = {}) => {
     const own = url.startsWith("/api/") ? studio?.(url, init) : undefined;
     if (own) return own;
+    if (url.includes("/kstack-sync")) return json(syncState);                                       // Sync from K-Stack's baseline on AI Studio
     if (url.endsWith("/agent-ops")) return json(plan);
     if (url.endsWith("/agent-expect")) return json(expected);
     if (url.endsWith("/verify-hardware")) {                                                                // AI Studio's check of the hardware modules
@@ -42,7 +45,7 @@ function fakeFetch(agent: (c: Call) => Response | Promise<Response>) {
   }));
 }
 
-beforeEach(() => { plan = { modules: [], operations: [], truncated: false, linNad: "" }; calls.length = 0; studio = null; expected = { networks: [] }; hwAsked.length = 0;
+beforeEach(() => { plan = { modules: [], operations: [], truncated: false, linNad: "" }; calls.length = 0; studio = null; syncState = { baseline: null, keep: {}, settings: { beforePush: false, onOpen: false, autoAdopt: false }, history: [], last: null }; expected = { networks: [] }; hwAsked.length = 0;
   hwAnswer = () => ({ checked: 0, need: [], findings: [] }); window.localStorage.clear(); vi.unstubAllGlobals(); });
 
 // ---- K-Stack in the project's own folder (not in Documents\KStack Projects) ----
@@ -112,13 +115,13 @@ describe("K-Stack on this PC", () => {
       return json({ success: false, output: "C:\\\\K\\\\VCU\\\\gen", modules: [{ module: "Can", success: true, errors: 0, message: "", files: [] }, { module: "LinTp", success: false, errors: 1, message: "", files: [] }], log: [] });
     });
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
-    expect(calls.map((c) => `${c.method} ${c.url}`).filter((c) => !c.includes("/tree") && !c.includes("/candidates"))).toEqual(["POST /api/projects",
+    expect(calls.map((c) => `${c.method} ${c.url}`).filter((c) => !c.includes("/tree") && !c.includes("/candidates") && !c.includes("/container"))).toEqual(["POST /api/projects",
       "GET /api/hello", "POST /api/projects/k9/networks", "POST /api/projects/k9/diagnostics", "POST /api/projects/k9/validate", "POST /api/projects/k9/generate"]);
     expect(calls[0].body).toMatchObject({ name: "VCU", part: "TC4D7XP", modules: ["Mcu", "Can", "CanIf"], ecuNode: "VCU" });
     expect(calls.find((c) => c.url.endsWith("/networks"))!.body).toMatchObject({ name: "Body", channel: "CAN0", node: "VCU", database: { fileName: "Body.dbc", contentBase64: btoa("BO") } });
     expect(calls.every((c) => c.auth === "Bearer tok-1")).toBe(true);
-    expect(run.steps.map((s) => [s.name, s.ok])).toEqual([["Project", true], ["Pins and peripherals", true], ["Network CAN0", true], ["Diagnostics", true], ["Classic CAN", true], ["Verify", true], ["Validate", false], ["Generate", false]]);
-    expect(run.steps[7].detail).toContain("1 module(s) generated, 1 not: LinTp");
+    expect(run.steps.map((s) => [s.name, s.ok])).toEqual([["Project", true], ["Pins and peripherals", true], ["Network CAN0", true], ["Diagnostics", true], ["Classic CAN", true], ["Verify", true], ["Validate", false], ["Baseline", true], ["Generate", false]]);
+    expect(run.steps[8].detail).toContain("1 module(s) generated, 1 not: LinTp");
     expect(window.localStorage.getItem("kstack.agent.project.p1")).toBe("k9");      // the same K-Stack project next time
   });
 
@@ -690,8 +693,8 @@ describe("K-Stack on this PC", () => {
     const seen: { current: string; percent: number; note: string }[] = [];
     const run = await buildInKStack(new KStackAgent(), ws, (r) => { if (r.progress) seen.push({ current: r.progress.current, percent: r.progress.percent, note: r.progress.note }); });
     expect(run.progress!.stages.map((s) => [s.name, s.state])).toEqual([["Project", "done"], ["Pins and peripherals", "done"], ["Network CAN0", "done"],
-      ["Diagnostics", "done"], ["Classic CAN", "done"], ["Verify", "done"], ["Validate", "done"], ["Generate", "done"]]);
-    expect([...new Set(seen.map((s) => s.current).filter(Boolean))]).toEqual(["Project", "Pins and peripherals", "Network CAN0", "Diagnostics", "Verify", "Validate", "Generate"]);
+      ["Diagnostics", "done"], ["Classic CAN", "done"], ["Verify", "done"], ["Validate", "done"], ["Baseline", "done"], ["Generate", "done"]]);
+    expect([...new Set(seen.map((s) => s.current).filter(Boolean))]).toEqual(["Project", "Pins and peripherals", "Network CAN0", "Diagnostics", "Verify", "Validate", "Baseline", "Generate"]);
     expect(seen.some((s) => /Sending settings 1 to 1 of 1 \(Port\)/.test(s.note))).toBe(true);
     expect(seen.some((s) => /K-Stack imports Body\.dbc for node VCU/.test(s.note))).toBe(true);
     const pct = seen.map((s) => s.percent);

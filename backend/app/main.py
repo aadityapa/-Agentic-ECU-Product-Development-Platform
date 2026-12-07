@@ -31,6 +31,7 @@ from app.api import (
     ide,
     inputs,
     kstack,
+    kstack_sync,
     projects,
     questionnaire,
     requirements,
@@ -80,6 +81,7 @@ app.include_router(architecture.router)
 app.include_router(controller.router)
 app.include_router(artifacts.router)
 app.include_router(kstack.router)
+app.include_router(kstack_sync.router)
 app.include_router(codegen.router)
 app.include_router(toolchain.router)
 app.include_router(simulation.router)

@@ -8,6 +8,7 @@
 import { verifyAgainstRequirements, type SentValue, type Verification } from "./kstackVerify";
 import type { DbcFile, ProjectWorkspace } from "./workspaceClient";
 import { keepToSchema, loadKnowledge, notGenerated, routePins, type Knowledge } from "./kstackKnowledge";
+import { recordPush, restoreKept, withoutKept } from "./kstackSync";
 
 const TOKEN = "kstack.agent.token";
 const store = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
@@ -202,6 +203,8 @@ async function fileOf(projectId: string, d: DbcFile): Promise<{ fileName: string
 }
 
 const KEY = (projectId: string) => `kstack.agent.project.${projectId}`;
+/** The K-Stack project this AI Studio project was pushed to on this PC, if any. */
+export const kstackProjectOf = (projectId: string): string | null => store()?.getItem(KEY(projectId)) ?? null;
 
 interface AgentOp { op: "set" | "ref" | "insert" | "delete" | "rename"; path?: string; name?: string; value?: string; target?: string; parent?: string; type?: string }
 interface TreeNode { path: string; shortName: string; type?: string; children?: TreeNode[] }
@@ -264,8 +267,8 @@ async function readTree(k: KStackAgent, id: string, module: string, want: (n: Tr
  * PortContainer of its port. A pin whose port is not known is listed, never added somewhere.
  */
 async function placePortPins(k: KStackAgent, id: string, ops: AgentOp[], pins: PortPinAsk[], onPart?: (note: string) => void):
-  Promise<{ operations: AgentOp[]; renamed: number; matched: number; added: number; unplaced: PortPinAsk[]; created: boolean; origin: Map<string, string> }> {
-  const same = { operations: ops, renamed: 0, matched: 0, added: 0, unplaced: [] as PortPinAsk[], created: true, origin: new Map<string, string>() };
+  Promise<{ operations: AgentOp[]; renamed: number; matched: number; added: number; unplaced: PortPinAsk[]; created: boolean; origin: Map<string, string>; placed: Map<string, string> }> {
+  const same = { operations: ops, renamed: 0, matched: 0, added: 0, unplaced: [] as PortPinAsk[], created: true, origin: new Map<string, string>(), placed: new Map<string, string>() };
   if (!pins.length) return same;
   const kindOf = (n: TreeNode) => (n.type ?? "").split("/").pop() ?? "";
   const isPin = (n: TreeNode, up?: TreeNode) => kindOf(n) === "PortPin" || /^PortPin_/i.test(n.shortName) || up?.shortName === "PortPins";
@@ -361,7 +364,7 @@ async function placePortPins(k: KStackAgent, id: string, ops: AgentOp[], pins: P
     operations.push({ ...op, path: path + op.path!.slice(`Port/PortConfigSet/${pin}`.length) });
   }
   const origin = new Map([...place].map(([name, n]) => [name, n.shortName]));
-  return { operations, renamed, matched: where.size, added, unplaced: pins.filter((p) => !where.has(p.name)), created: false, origin };
+  return { operations, renamed, matched: where.size, added, unplaced: pins.filter((p) => !where.has(p.name)), created: false, origin, placed: where };
 }
 
 interface DioAsk { name: string; pad: string; portPin: string; port: [number, number, string] | null; keys: string[] }
@@ -381,8 +384,9 @@ function portOf(text: string): [number, number, string] | null {
  * never put into some other port.
  */
 async function placeDioChannels(k: KStackAgent, id: string, ops: AgentOp[], asks: DioAsk[], origin: Map<string, string>, onPart?: (note: string) => void):
-  Promise<{ operations: AgentOp[]; renamed: number; created: number; ports: number; unplaced: DioAsk[]; done: boolean }> {
-  const same = { operations: ops, renamed: 0, created: 0, ports: 0, unplaced: [] as DioAsk[], done: false };
+  Promise<{ operations: AgentOp[]; renamed: number; created: number; ports: number; unplaced: DioAsk[]; done: boolean; placed: Map<string, string> }> {
+  const placed = new Map<string, string>();                  // channel -> its path in K-Stack
+  const same = { operations: ops, renamed: 0, created: 0, ports: 0, unplaced: [] as DioAsk[], done: false, placed };
   if (!asks.length) return same;
   let tree: TreeNode[] | TreeNode;
   try { tree = await k.get<TreeNode[] | TreeNode>(`/api/projects/${id}/tree?path=Dio&depth=0`); } catch { return same; }
@@ -421,8 +425,12 @@ async function placeDioChannels(k: KStackAgent, id: string, ops: AgentOp[], asks
   for (const a of asks) {
     const n = found.get(a.name);
     if (n) {
+      placed.set(a.name, n.path);
       if (n.shortName !== a.name) {
-        try { const out = await k.post<{ ok?: boolean }>(`/api/projects/${id}/rename`, { path: n.path, name: a.name }); if (out?.ok !== false) renamed += 1; } catch { /* keeps K-Stack's name */ }
+        try {
+          const out = await k.post<{ ok?: boolean; path?: string }>(`/api/projects/${id}/rename`, { path: n.path, name: a.name });
+          if (out?.ok !== false) { renamed += 1; placed.set(a.name, out?.path ?? n.path.replace(/[^/]+$/, a.name)); }
+        } catch { /* keeps K-Stack's name */ }
       }
       continue;
     }
@@ -445,13 +453,14 @@ async function placeDioChannels(k: KStackAgent, id: string, ops: AgentOp[], asks
       const res = out.results ?? [];
       if (res.length && res.every((r) => r.ok)) {
         created += 1;
+        placed.set(a.name, `${parent}/${a.name}`);
         if (!home) { madePorts += 1; const made = { path: parent, shortName: parent.split("/").pop()!, type: "DioPort" }; ports.push(made); }
       } else unplaced.push(a);
     } catch { unplaced.push(a); }
   }
   // the channels are placed here: the Dio ports and channels of AI Studio's own file are not sent as well
   const operations = ops.filter((op) => !/^Dio\/DioConfig(\/|$)/.test(op.path ?? op.parent ?? "") && !(op.op === "insert" && op.parent === "Dio" && op.name === "DioConfig"));
-  return { operations, renamed, created, ports: madePorts, unplaced, done: true };
+  return { operations, renamed, created, ports: madePorts, unplaced, done: true, placed };
 }
 
 interface AdcAsk { signal: string; pad: string; mux: string; portPin: string; name: string; unit: string; keys: string[] }
@@ -520,8 +529,32 @@ async function placeAdcChannels(k: KStackAgent, id: string, ops: AgentOp[], asks
   return { found: [...found].map(([sig, n]) => `${sig} -> ${n.shortName}`), created, unplaced, done: true, operations, remapped };
 }
 
+/**
+ * Where AI Studio's Port pins and Dio channels went in K-Stack (renamed or K-Stack's own): AI Studio's container
+ * path -> K-Stack's. Sync from K-Stack compares the studio's plan under K-Stack's names with it.
+ */
+export function placedAliases(raw: AgentOp[], pins: Map<string, string>, chans: Map<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, path] of pins) if (`Port/PortConfigSet/${name}` !== path) out[`Port/PortConfigSet/${name}`] = path;
+  if (chans.size) {
+    const paths = new Set<string>();
+    for (const o of raw) {
+      const p = o.path ?? (o.parent && o.name ? `${o.parent}/${o.name}` : "");
+      if (/^Dio\/DioConfig\//.test(p)) paths.add(p);
+    }
+    for (const p of paths) {
+      const segs = p.split("/");
+      for (let i = segs.length; i > 2; i--) {
+        const to = chans.get(segs[i - 1]);
+        if (to) { const from = segs.slice(0, i).join("/"); if (from !== to) out[from] = to; break; }
+      }
+    }
+  }
+  return out;
+}
+
 async function sendHardware(k: KStackAgent, id: string, projectId: string,
-  onPart?: (fraction: number, note: string) => void, kn: Knowledge | null = null): Promise<{ detail: string; ok: boolean; linNad: string; canFd: string[] | null; sent: SentValue[] }> {
+  onPart?: (fraction: number, note: string) => void, kn: Knowledge | null = null, keep?: Record<string, string>): Promise<{ detail: string; ok: boolean; linNad: string; canFd: string[] | null; sent: SentValue[]; aliases: Record<string, string> }> {
   const r = await fetch(`/api/projects/${projectId}/workspace/agent-ops`);
   if (!r.ok) throw new Error(`The pin and peripheral setup could not be read from the project (${r.status}).`);
   const plan = (await r.json()) as { modules: string[]; operations: AgentOp[]; truncated: boolean; linNad: string; canFd?: string[]; skipped?: string[]; portPins?: PortPinAsk[]; dioChannels?: DioAsk[]; adcChannels?: AdcAsk[] };
@@ -536,12 +569,18 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
     knowNote = ` Device knowledge: ${routed.routed} pin(s) routed from their pad's functions`
       + (left.length ? `; ${left.length} value(s) not sent because the part does not allow them (first: ${left[0]}).` : ".");
   }
+  const raw = plan.operations;                              // AI Studio's own paths, before the pins and channels are placed
   const port = await placePortPins(k, id, plan.operations, plan.portPins ?? [], (note) => onPart?.(0.04, note));
   plan.operations = port.operations;
   const dio = await placeDioChannels(k, id, plan.operations, plan.dioChannels ?? [], port.origin, (note) => onPart?.(0.05, note));
   plan.operations = dio.operations;
   const adc = await placeAdcChannels(k, id, plan.operations, plan.adcChannels ?? [], port.origin, (note) => onPart?.(0.05, note));
   plan.operations = adc.operations;
+  const aliases = placedAliases(raw, port.placed, dio.placed);
+  // values the engineer adopted from K-Stack (Sync from K-Stack) are K-Stack's: not sent over
+  const kept = withoutKept(plan.operations, keep);
+  plan.operations = kept.operations;
+  const keptNote = kept.kept.length ? ` ${kept.kept.length} value(s) adopted from your K-Stack edits were left as K-Stack has them (first: ${kept.kept[0].replace("#", " / ")}).` : "";
   let set = 0, refusedCount = 0;
   const refused: string[] = [];
   const sent: SentValue[] = [];
@@ -578,9 +617,9 @@ async function sendHardware(k: KStackAgent, id: string, projectId: string,
   const adcNote = !adc.done ? "" : ` Adc: ${adc.found.length} analog input(s) on K-Stack's own channels, ${adc.created.length} channel(s) added${adc.created.length ? ` (${adc.created.slice(0, 3).join(", ")}${adc.created.length > 3 ? " …" : ""}; their channel id is K-Stack's to set, check it)` : ""}${adc.remapped ? `, ${adc.remapped} IoHwAb channel reference(s) pointed at K-Stack's channel names` : ""}`
     + (adc.unplaced.length ? `; ${adc.unplaced.length} not added (first: ${adc.unplaced[0].ask.signal}: ${adc.unplaced[0].why}).` : ".");
   const skipped = plan.skipped?.length ? ` ${plan.skipped.length} value(s) that are not AUTOSAR parameters were not sent (first: ${plan.skipped[0]}).` : "";
-  const detail = plan.operations.length === 0 ? `${port.matched || dio.done || adc.done ? "No values to send." : "Nothing to send: the project has no pin or peripheral setup yet."}${knowNote}${pinNote}${dioNote}${adcNote}${skipped}`
-    : `${plan.modules.join(", ")}: ${set} value(s) set${refusedCount ? `, ${refusedCount} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.${knowNote}${pinNote}${dioNote}${adcNote}${skipped}`;
-  return { detail, ok: refusedCount === 0 && port.unplaced.length === 0 && dio.unplaced.length === 0 && adc.unplaced.length === 0, linNad: plan.linNad, canFd: plan.canFd ?? null, sent };
+  const detail = plan.operations.length === 0 ? `${port.matched || dio.done || adc.done || kept.kept.length ? "No values to send." : "Nothing to send: the project has no pin or peripheral setup yet."}${knowNote}${pinNote}${dioNote}${adcNote}${skipped}${keptNote}`
+    : `${plan.modules.join(", ")}: ${set} value(s) set${refusedCount ? `, ${refusedCount} refused by K-Stack (first: ${refused[0]})` : ""}${plan.truncated ? ". The setup is larger than one run sends; the rest is left as K-Stack made it" : ""}.${knowNote}${pinNote}${dioNote}${adcNote}${skipped}${keptNote}`;
+  return { detail, ok: refusedCount === 0 && port.unplaced.length === 0 && dio.unplaced.length === 0 && adc.unplaced.length === 0, linNad: plan.linNad, canFd: plan.canFd ?? null, sent, aliases };
 }
 
 /** What K-Stack's import leaves open and can be completed without a choice: names that repeat, an address the
@@ -1091,8 +1130,17 @@ export async function addSwcs(k: KStackAgent, project: AgentProject, plan: SwcPl
  * network with its database and node, the diagnostic description; then validate and generate.
  * `tell` is called after every step, so the page shows the progress.
  */
+export interface PushOptions {
+  /** Values adopted from the engineer's K-Stack edits (Sync from K-Stack): not sent over, not corrected. */
+  keep?: Record<string, string>;
+  /** Read the project back afterwards as the baseline of the next sync (default true). */
+  baseline?: boolean;
+}
+
 export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: (run: AgentRun) => void, generate = true, device?: DeviceChoice,
-  place?: KStackPlace): Promise<AgentRun> {
+  place?: KStackPlace, opts: PushOptions = {}): Promise<AgentRun> {
+  const keep = opts.keep ?? {};
+  const baseline = opts.baseline !== false;
   const run: AgentRun = { project: null, steps: [], validation: null, generated: null };
   // every stage is known before the work starts, so the page can show what is done, what runs and what comes
   const netFiles = ws.dbcFiles.filter((d) => d.kind === "dbc" || d.kind === "ldf").sort((a, b) => a.channel.localeCompare(b.channel));
@@ -1113,8 +1161,10 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     ...(swcs ? [{ name: "Application SWCs", what: `Add ${swcs.components.length} SWC(s), one per feature, with their ports (IoHwAb client ports, network and feature-to-feature ports) and their Init and cyclic MainFunction runnables`
       + (swcAgent ? ", connect them to IoHwAb and to each other" : "") + (swcKnow ? ", kept to K-Stack's SWC rules, with the RTE buckets and OS tasks checked" : "")
       + (swcCan.signals ? ", network signals mapped to their ports" : "") + "; read them back from K-Stack", state: "wait" as const, note: "" }] : []),
+    ...(Object.keys(keep).length ? [{ name: "Your K-Stack edits", what: `Put back the ${Object.keys(keep).length} value(s) you adopted from K-Stack where the network, diagnostics or SWC imports changed them`, state: "wait" as const, note: "" }] : []),
     { name: "Verify", what: "Read every parameter back from K-Stack and compare it with the requirements (databases, LIN description, pin set-up); correct what differs", state: "wait", note: "" },
     { name: "Validate", what: "Check the whole configuration, complete what needs no decision, check again", state: "wait", note: "" },
+    ...(baseline ? [{ name: "Baseline", what: "Read the configuration back as it is now, so Sync from K-Stack can tell your own K-Stack edits from this push", state: "wait" as const, note: "" }] : []),
     ...(generate ? [{ name: "Generate", what: "Generate the code of every module", state: "wait" as const, note: "" }] : []),
   ];
   let part = 0;                                             // how far the running stage is, 0..1
@@ -1215,6 +1265,7 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   let sent: SentValue[] = [];                               // what was sent for pins and peripherals, with K-Stack's answer
   let canFd: string[] | null = null;                        // the channels the set-up has as CAN FD; null: not known
   let kn: Knowledge | null = null;                          // K-Stack's device knowledge of the part, when the agent offers it
+  let aliases: Record<string, string> = {};                  // AI Studio's pin and channel paths -> K-Stack's
   if (device?.noMcal) {
     const left = ws.modules.filter((m) => MCAL_HARDWARE.includes(m));
     step("Pins and peripherals", true, `Not configured by K-Stack: it has no data for package ${device.package}. Left out: ${left.join(", ") || "no MCAL module"}. Configure the MCAL with the vendor's tool.`);
@@ -1223,10 +1274,11 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     try {
       doing("Pins and peripherals", `Reading K-Stack's device knowledge of ${run.project.part}${run.project.package ? ` (${run.project.package})` : ""}: pads, their functions, allowed values and limits.`, 0.01);
       kn = await loadKnowledge(k, run.project.part, run.project.package);
-      const hw = await sendHardware(k, id, ws.projectId, (f, note) => doing("Pins and peripherals", note, f), kn);
+      const hw = await sendHardware(k, id, ws.projectId, (f, note) => doing("Pins and peripherals", note, f), kn, keep);
       linNad = hw.linNad;
       sent = hw.sent;
       canFd = hw.canFd;
+      aliases = hw.aliases;
       step("Pins and peripherals", hw.ok, hw.detail);
     } catch (e) { fail("Pins and peripherals", e); }
   }
@@ -1286,10 +1338,22 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
       }
     } catch (e) { fail("Application SWCs", e); stop(); return run; }
   }
+  // 4b'. the engineer's adopted K-Stack values: the network, diagnostics and SWC imports above may have replaced them
+  if (Object.keys(keep).length) {
+    doing("Your K-Stack edits", "Reading the values you adopted from K-Stack.", 0.1);
+    try {
+      const r = await restoreKept(k, id, keep, (note, f) => doing("Your K-Stack edits", note, f));
+      step("Your K-Stack edits", r.refused.length === 0, r.restored.length === 0 && r.refused.length === 0
+        ? `All ${r.checked} adopted value(s) are still as you left them in K-Stack.`
+        : `${r.restored.length} adopted value(s) put back after the imports (first: ${r.restored[0] ?? "none"})`
+          + (r.refused.length ? `; ${r.refused.length} could not be put back (first: ${r.refused[0]}).` : ".")
+          + (r.skipped.length ? ` Not put back automatically: ${r.skipped.join(", ")}.` : ""));
+    } catch (e) { fail("Your K-Stack edits", e); }
+  }
   // 4c. every parameter against the requirements: corrected where K-Stack takes the value, listed where not
   doing("Verify", "Reading the requirements from the project files.", 0.02);
   try {
-    const v = await verifyAgainstRequirements(k, id, ws.projectId, sent, (note, fraction) => doing("Verify", note, fraction));
+    const v = await verifyAgainstRequirements(k, id, ws.projectId, sent, (note, fraction) => doing("Verify", note, fraction), keep);
     run.verification = v;
     const n = (sev: string) => v.findings.filter((f) => f.severity === sev).length;
     step("Verify", n("error") === 0, `${v.checked} value(s) compared with the requirements: ${n("fixed")} corrected, ${n("error")} could not be corrected, ${n("warning")} to check${n("refused") ? `; ${n("refused")} value(s) K-Stack refused are listed on their own` : ""}.`);
@@ -1312,6 +1376,16 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
     const v = stages.find((s) => s.name === "Validate");
     if (v && fixed.length) { v.note = `${v.note} Completed: ${fixed.join(" ")}`; show(); }
   } catch (e) { fail("Validate", e); }
+  // 5b. the baseline of Sync from K-Stack: K-Stack as this push left it
+  if (baseline) {
+    doing("Baseline", "Reading the configuration back from K-Stack.", 0.02);
+    try {
+      const n = await recordPush(k, ws.projectId, id, run.project.modules.length ? run.project.modules : ws.modules, swcAgent,
+        run.validation, (note, f) => doing("Baseline", note, f), aliases);
+      step("Baseline", true, `${n} value(s) read back and kept as the baseline. Edits you make in K-Stack from now on show up in Sync from K-Stack.`
+        + (Object.keys(keep).length ? ` ${Object.keys(keep).length} value(s) you adopted from K-Stack stay K-Stack's.` : ""));
+    } catch (e) { fail("Baseline", e); }
+  }
   // 6. generate (K-Stack leaves out a module that still has errors, and says so)
   if (generate) {
     doing("Generate", `K-Stack generates the code of ${run.project.modules.length || ws.modules.length} modules. A module that still has errors is left out.`, 0.2);
