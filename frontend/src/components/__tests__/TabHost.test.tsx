@@ -108,12 +108,14 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     expect(screen.queryByRole("navigation", { name: "Where you are" })).not.toBeInTheDocument();
   });
 
-  it("renders the setup form for Project setup", async () => {
+  it("Project setup no longer shows the old setup form", async () => {
     renderWith({ dashboard: true, settings: true });
     await userEvent.click(phaseTab(/Project Configuration/));
     await openCard("Project setup");
+    expect(screen.getByRole("navigation", { name: "Where you are" })).toHaveTextContent("Project setup");
     const panel = screen.getByTestId("tabpanel");
-    expect(within(panel).getByText("Project setup")).toBeInTheDocument();
+    for (const old of ["Save setup", "Integration & Storage", "Standard & Platform", "Toolchain and integration settings"])
+      expect(within(panel).queryByText(old)).not.toBeInTheDocument();
   });
 
   it("keeps an area locked while the workflow has not reached it", async () => {

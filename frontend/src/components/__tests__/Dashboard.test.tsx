@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { Dashboard } from "../Tabs/Dashboard";
 import { ProjectProvider } from "../../state/projectStore";
 import { projectClient } from "../../api/projectClient";
+import { projectInfoClient } from "../../api/projectInfoClient";
 import type { Project, ProjectSnapshot } from "../../types/project";
 
 const project: Project = {
@@ -78,5 +79,15 @@ describe("Dashboard", () => {
     expect(
       screen.getByRole("button", { name: "Complete project setup" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the customer from Project setup's Customer card", async () => {
+    vi.spyOn(projectInfoClient, "get").mockResolvedValue({ customer: { oem: "Acme Trucks" } } as never);
+    render(
+      <ProjectProvider initialProject={project}>
+        <Dashboard project={project} />
+      </ProjectProvider>,
+    );
+    expect(await screen.findByText(/Acme Trucks/)).toBeInTheDocument();
   });
 });

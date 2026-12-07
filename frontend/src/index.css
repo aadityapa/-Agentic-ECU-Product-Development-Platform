@@ -268,21 +268,7 @@ button { font-family: inherit; cursor: pointer; }
 .dash__hint { margin: 0; color: var(--text-dim); font-size: 12px; text-transform: capitalize; }
 .dash__activity { margin: 0; font-size: 14px; }
 
-/* ---------- Setup form ---------- */
-.setup { max-width: 900px; margin: 0 auto; }
-.setup__head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
-.setup__title { margin: 0 0 4px; font-size: 20px; }
-.setup__sub { margin: 0; color: var(--text-dim); font-size: 13px; max-width: 520px; }
-.setup__actions { display: flex; align-items: center; gap: 10px; }
-.setup__section {
-  border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 16px; margin: 0 0 16px;
-}
-.setup__section legend {
-  padding: 0 8px; font-size: 12px; text-transform: uppercase;
-  letter-spacing: .6px; color: var(--accent-2);
-}
-.setup__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 4px; }
+/* ---------- Form fields ---------- */
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .field__label { font-size: 12px; color: var(--text-dim); }
 .field__input {
@@ -295,7 +281,6 @@ button { font-family: inherit; cursor: pointer; }
 
 @media (max-width: 860px) {
   .cards { grid-template-columns: repeat(2, 1fr); }
-  .setup__grid { grid-template-columns: repeat(2, 1fr); }
   .dash__row { grid-template-columns: 1fr; }
   .nextstep { flex-direction: column; align-items: stretch; }
   .empty__grid { grid-template-columns: 1fr; }

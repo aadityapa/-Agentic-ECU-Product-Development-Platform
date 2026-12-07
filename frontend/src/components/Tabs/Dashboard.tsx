@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Project, ProjectSnapshot } from "../../types/project";
 import { projectClient } from "../../api/projectClient";
+import { projectInfoClient } from "../../api/projectInfoClient";
 import { useProject } from "../../state/projectStore";
 import { AnalysisPanel } from "./AnalysisPanel";
 import { EcuSelectPanel } from "./EcuSelectPanel";
@@ -38,7 +39,15 @@ export function Dashboard({ project }: { project: Project }) {
     };
   }, [project.id, project.updatedAt]);
 
-  const setupDone = !!(project.setup.customer || project.setup.vehiclePlatform);
+  // the customer from Project setup's Customer card; an older project's set-up value until the card is filled
+  const [oem, setOem] = useState("");
+  useEffect(() => {
+    let alive = true;
+    projectInfoClient.get(project.id).then((i) => { if (alive) setOem(i.customer.oem); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [project.id, project.updatedAt]);
+  const customer = oem || project.setup.customer || "";
+  const setupDone = !!(customer || project.setup.vehiclePlatform);
   const canValidate = snap?.analysisStatus === "complete";
   const hasFiles = (snap?.importedFiles ?? 0) > 0;
   const canAnalyze = hasFiles && snap?.analysisStatus !== "complete";
@@ -87,7 +96,7 @@ export function Dashboard({ project }: { project: Project }) {
       return {
         title: "Next: complete project setup",
         body: "Add customer and vehicle platform so downstream steps stay contextual.",
-        actionLabel: "Open Settings",
+        actionLabel: "Open Project setup",
         run: () => setActiveTab("settings"),
       };
     }
@@ -127,7 +136,7 @@ export function Dashboard({ project }: { project: Project }) {
         <div>
           <h2 className="dash__title">{project.name}</h2>
           <p className="dash__sub">
-            {project.setup.customer ?? "No customer set"} ·{" "}
+            {customer || "No customer set"} ·{" "}
             {project.setup.vehiclePlatform ?? "platform TBD"}
           </p>
         </div>

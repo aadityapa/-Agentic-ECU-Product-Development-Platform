@@ -6,6 +6,7 @@ import { projectInfoClient, type ProjectDocuments, type ProjectInfo } from "../.
 import { EmptyWorkspace } from "../EmptyWorkspace";
 import { authClient } from "../../api/authClient";
 import { projectClient } from "../../api/projectClient";
+import type { ProjectSetup } from "../../types/project";
 
 const blank = (): ProjectInfo => ({
   projectCode: "", status: "",
@@ -105,5 +106,43 @@ describe("My projects card", () => {
     const card = await screen.findByRole("button", { name: /Truck ABS/ });
     expect(card).toHaveTextContent("Acme Trucks");
     expect(within(card).getByTitle("Project status")).toHaveTextContent("Nominated");
+  });
+});
+
+const oldSetup = (): ProjectSetup => ({
+  customer: "Old Customer Ltd", vehiclePlatform: "EV-1", ecuName: null, ecuType: null, description: null, vehicleSegment: null,
+  developmentStandard: "unknown", targetOS: null, microcontroller: null, compiler: null, ide: null, kstackLocation: null,
+  outputDir: null, sourceDir: null, simulationTool: null, vcsRepo: null, confidentiality: "internal",
+});
+
+describe("the old setup form's fields, in the cards", () => {
+  it("saves the toolchain and studio fields to the project's set-up, which the build and K-Stack read", async () => {
+    vi.spyOn(projectInfoClient, "get").mockResolvedValue(blank());
+    vi.spyOn(projectInfoClient, "save").mockImplementation(async (_id, i) => i);
+    const saveSetup = vi.fn(async (_s: ProjectSetup) => undefined);
+    render(<ProjectInfoPanel project={{ id: "p1", name: "Truck ABS", setup: oldSetup() }} facts={facts} onSaveSetup={saveSetup} />);
+    await screen.findByRole("region", { name: "Project information" });
+    const tool = screen.getByRole("region", { name: "Toolchain" });
+    await userEvent.type(within(tool).getByLabelText("Preferred compiler"), "TASKING");
+    await userEvent.selectOptions(within(tool).getByLabelText("Development standard"), "autosar_classic");
+    await userEvent.type(within(screen.getByRole("region", { name: "Studio settings" })).getByLabelText("K-Stack install / service location"), "C:\KStack");
+    await vi.waitFor(() => expect(saveSetup.mock.calls[saveSetup.mock.calls.length - 1]?.[0]).toMatchObject(
+      { compiler: "TASKING", developmentStandard: "autosar_classic", kstackLocation: "C:\KStack", vehiclePlatform: "EV-1" }), { timeout: 3000 });
+    expect(screen.queryByText("Save setup")).not.toBeInTheDocument();
+  });
+
+  it("shows an older project's customer until the card has one, and keeps both the same when it is typed", async () => {
+    vi.spyOn(projectInfoClient, "get").mockResolvedValue(blank());
+    const save = vi.spyOn(projectInfoClient, "save").mockImplementation(async (_id, i) => i);
+    const saveSetup = vi.fn(async (_s: ProjectSetup) => undefined);
+    render(<ProjectInfoPanel project={{ id: "p1", name: "Truck ABS", setup: oldSetup() }} facts={facts} onSaveSetup={saveSetup} />);
+    await screen.findByRole("region", { name: "Project information" });
+    const oem = screen.getByLabelText("OEM / customer");
+    expect(oem).toHaveValue("Old Customer Ltd");
+    expect(screen.getByLabelText("Vehicle platform")).toHaveValue("EV-1");
+    await userEvent.clear(oem);
+    await userEvent.type(oem, "Acme");
+    await vi.waitFor(() => expect(save.mock.calls[save.mock.calls.length - 1]?.[1].customer.oem).toBe("Acme"), { timeout: 3000 });
+    expect(saveSetup.mock.calls[saveSetup.mock.calls.length - 1]?.[0]).toMatchObject({ customer: "Acme" });
   });
 });

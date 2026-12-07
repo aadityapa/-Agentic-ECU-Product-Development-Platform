@@ -12,7 +12,6 @@ import { DomainDialog } from "../DomainDialog";
 import { STEP_AREA, keepSetup, loadSetupMode, stepsIn, stepsStatus, type SetupMode } from "./setupSteps";
 import { Icon } from "../Icon";
 import { Dashboard } from "../Tabs/Dashboard";
-import { ProjectSetupForm } from "../Tabs/ProjectSetupForm";
 import { Requirements } from "../Tabs/Requirements";
 import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
@@ -71,12 +70,8 @@ function LockedArea({ area }: { area: AreaDef }) {
 function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project: Project; open: (id: string) => void; settingUp: boolean }) {
   const av = project.tabAvailability;
   switch (area.id) {
-    case "setup": return (
-      <details className="pi-more">
-        <summary>Toolchain and integration settings</summary>
-        <ProjectSetupForm project={project} />
-      </details>
-    );
+    // the project information (or, before the ECU is set, the ECU step) is the whole area; the old setup form is gone
+    case "setup": return null;
     case "agent": return <AgentPanel key={project.id} project={project} />;
     case "board": return null;
     case "specs": return <Requirements project={project} />;
@@ -160,7 +155,7 @@ function PhaseOverview({ phase, open, statusOf }: { phase: PhaseDef; open: (id: 
 }
 
 export function TabHost() {
-  const { project, activeTab, setActiveTab, createConfigured, refreshProject } = useProject();
+  const { project, activeTab, setActiveTab, createConfigured, refreshProject, updateSetup } = useProject();
   const place = resolvePlace(activeTab);
   const curPhase = place.phase.id;
   const curArea = place.kind === "area" ? place.area.id : null;
@@ -315,7 +310,7 @@ export function TabHost() {
       <div className="tabpanel" role="tabpanel" data-testid="tabpanel">
         {project && place.kind === "phase" && <PhaseOverview phase={place.phase} open={setActiveTab} statusOf={statusOf} />}
         {wizard}
-        {project && infoShown && <ProjectInfoPanel project={project} facts={facts} onChangeEcu={() => setEcuEdit(true)} />}
+        {project && infoShown && <ProjectInfoPanel project={project} facts={facts} onChangeEcu={() => setEcuEdit(true)} onSaveSetup={updateSetup} />}
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
