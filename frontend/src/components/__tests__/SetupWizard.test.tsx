@@ -379,13 +379,14 @@ describe("SetupWizard", () => {
     render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
     await userEvent.type(screen.getByLabelText("Project name"), "X");
     await cont();
-    expect(screen.getByText("No board yet")).toBeInTheDocument();
+    // nothing to show yet: no viewer beside the form, the step takes the full width
+    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    // before the inputs and outputs only the function views are offered
+    // an ECU but no function ticked and no board yet: still no viewer
+    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Pin map" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Flow diagram" })).toHaveAttribute("aria-selected", "true");
     await toBoard();
     expect(await screen.findByText("Fits")).toBeInTheDocument();
     // from the inputs and outputs on, 3D is the default view; the test browser has no WebGL, so it says so
@@ -1274,10 +1275,10 @@ describe("network nodes", () => {
     await cont();
     await analyse([new File(["a"], "m.xlsx")]);
     await cont(true);
-    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
     // a document function is never asked about; an AI suggestion is, with the document's signals passed along
     await userEvent.click(screen.getByLabelText("Include Power window"));
     expect(io).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
     await userEvent.click(screen.getByLabelText("Include Wiper control"));
     expect(io).toHaveBeenCalledWith(expect.any(Number), "Wiper control", [
       { name: "Window switch", via: "hw", info: "Switch on the door", dir: "in" }, { name: "Window motor", via: "hw", info: "", dir: "out" }], null);
@@ -1311,11 +1312,16 @@ describe("network nodes", () => {
     await cont();
     await analyse([new File(["a"], "m.xlsx")]);
     await cont();
-    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
-    // nothing ticked: nothing drawn; a ticked function appears
-    expect(screen.getByText(/No functions are ticked yet/)).toBeInTheDocument();
+    // nothing ticked: no viewer at all; a ticked function brings it with the function views
+    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText("Include Power window"));
     await userEvent.click(screen.getByLabelText("Include Wiper control"));
+    expect(screen.getByLabelText("Live hardware view")).toBeInTheDocument();
+    // more room on request: the viewer hides and comes back
+    await userEvent.click(screen.getByRole("button", { name: "Hide viewer" }));
+    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show viewer" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
     const blocks = screen.getByLabelText(/Function block diagram of/);
     // one function at a time, chosen in a list of the ticked ones
     const pick = within(blocks).getByLabelText("Function for the block diagram");

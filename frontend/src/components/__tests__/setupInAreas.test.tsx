@@ -95,6 +95,12 @@ describe("set-up steps inside their areas", () => {
     expect(within(steps).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Project", "Domain", "ECU"]);
     expect(await screen.findByText("Which vehicle domain is this ECU in?")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();      // in the page, not over it
+    // nothing to show beside a new project's first steps: no viewer, the form takes the full width
+    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Project" }));
+    expect(await screen.findByText("What is this project called?")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /viewer/ })).not.toBeInTheDocument();
   });
 
   it("a step that needs an earlier one says which, and goes there", async () => {

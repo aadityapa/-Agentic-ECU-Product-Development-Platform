@@ -85,8 +85,13 @@ export function BoardStage(props: StageProps) {
   const { variant, match, view, onView, pins } = props;
   const [hover, setHover] = useState<AssignedPin | null>(null);
   const hwTabs = props.hardwareTabs ?? true;
-  const shown: StageView = FN_VIEWS.includes(view) ? view : !hwTabs ? "fnflow" : variant ? view : "ecu";
   const allApps = props.apps ?? [];
+  // only views with something in them get a tab (engineer, 2026-12-07): the functions views once there are
+  // functions, the pin map once the counts are known, the board views once there is a board
+  const tabs = VIEWS.filter((v) => (hwTabs || FN_VIEWS.includes(v.id))
+    && (FN_VIEWS.includes(v.id) ? allApps.length > 0 : v.id === "ecu" ? !!variant || !!props.req : !!variant));
+  const wanted: StageView = FN_VIEWS.includes(view) ? view : !hwTabs ? "fnflow" : variant ? view : "ecu";
+  const shown: StageView = tabs.some((v) => v.id === wanted) ? wanted : tabs[0]?.id ?? wanted;
   const focused = allApps.find((a) => a.name === props.focus);
   const fnApps = focused ? [focused] : allApps;
   const [chartPick, setChartPick] = useState("");
@@ -124,13 +129,12 @@ export function BoardStage(props: StageProps) {
     <section className="stage" aria-label="Live hardware view">
       <header className="stage__bar">
         <div className="stage__tabs" role="tablist" aria-label="Hardware view">
-          {VIEWS.filter((v) => hwTabs || FN_VIEWS.includes(v.id)).map((v) => (
+          {tabs.map((v) => (
             <button
               key={v.id}
               role="tab"
               aria-selected={shown === v.id}
               className={`stage__tab ${shown === v.id ? "is-on" : ""}`}
-              disabled={!variant && v.id !== "ecu" && !FN_VIEWS.includes(v.id)}
               onClick={() => onView(v.id)}
             >
               {v.label}
@@ -147,9 +151,7 @@ export function BoardStage(props: StageProps) {
               </span>
             )}
           </div>
-        ) : (
-          <div className="stage__board stage__board--idle">No board yet</div>
-        )}
+        ) : null}
       </header>
 
       <div className={`stage__canvas ${in3d && variant ? "stage__canvas--3d" : ""}`}>
@@ -231,9 +233,7 @@ export function BoardStage(props: StageProps) {
               : in3d ? "Drag to turn it, scroll to zoom, point at a pin to see what it does."
               : "Point at a pin to see what it does."}
           </span>
-        ) : (
-          <span className="stage__muted">The board appears here once you pick an ECU.</span>
-        )}
+        ) : null}
       </footer>
     </section>
   );

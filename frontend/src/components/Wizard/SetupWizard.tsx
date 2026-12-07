@@ -356,7 +356,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     return () => clearTimeout(t);
   });
   const close = () => { void keepNow().finally(onCancel); };
-  const [made, setMade] = useState(false);                 // "Create project" ran once: after Back it reads "Update project"
+  const [made, setMade] = useState(false);
+  const [viewerOff, setViewerOff] = useState(false);       // the engineer hid the viewer for more room                 // "Create project" ran once: after Back it reads "Update project"
   const sentDocs = useRef(new Set<string>());
   const docKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
   const matchSeq = useRef(0);
@@ -1161,6 +1162,14 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     review: !!variant && !!ecu,
     ide: true,
   };
+  // The viewer beside the form (board, pin map, functions, flow) shows only when it has something for this step
+  // (engineer, 2026-12-07: "comes only when it is needed"); otherwise the form takes the full width.
+  // board views from Inputs and outputs on (as the viewer offers them), function views once functions are ticked
+  const hwNow = editing || steps.indexOf(stepId) >= steps.indexOf("io");
+  const boardSteps: StepId[] = ["board", "io", "net", "pins", "tools", "review"];
+  const fnSteps: StepId[] = ["ecu", "fns", "reqs", "io", "board", "net", "pins", "tools", "review"];
+  const stageHas = (hwNow && boardSteps.includes(stepId) && (!!variant || !!req)) || (fnSteps.includes(stepId) && fnApps.length > 0);
+  const showStage = !wide && stageHas && !viewerOff;
   const readyKey = JSON.stringify(ready);
   useEffect(() => { inline?.onReady?.(ready); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [readyKey]);
   // the IDE step works on the created project: it opens once Review has created it
@@ -2183,7 +2192,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       </header>}
 
       <ErrorBoundary what="The setup screen" onClose={onCancel}>
-      <div className={`wiz__main ${wide ? "is-wide" : ""}`}>
+      <div className={`wiz__main ${showStage ? "" : "is-wide"}`}>
         <div className="wiz__form">
           <div className="wiz__body" ref={bodyRef}>
             {loadError ? (
@@ -2240,6 +2249,11 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             {outcome && stepId !== "ide"
               ? <button className="btn" title="Back to the steps: change something and update the project" onClick={() => { setWizardOpen(true); setOutcome(null); setError(null); }}>Back</button>
               : <button className="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>}
+            {!wide && stageHas && (
+              <button type="button" className="btn btn--sm wiz__viewer" aria-pressed={!viewerOff} onClick={() => setViewerOff((v) => !v)}>
+                {viewerOff ? "Show viewer" : "Hide viewer"}
+              </button>
+            )}
             {stepId === "ide" ? (
               <button className="btn btn--primary" onClick={() => leave("dashboard")}>Go to Dashboard</button>
             ) : outcome && steps.includes("ide") ? (
@@ -2263,7 +2277,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           </footer>
         </div>
 
-        <BoardStage
+        {showStage && <BoardStage
           projectName={name}
           ecuName={ecu?.name ?? ""}
           domain={domain}
@@ -2284,7 +2298,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           focus={fnFocus}
           onFocus={setFnFocus}
           onEditFn={editing ? undefined : (id, focus) => setFnEditing({ id, focus })}
-        />
+        />}
       </div>
       </ErrorBoundary>
       {/* outside the boundary of the 3D view: these must show even when the view cannot draw */}
