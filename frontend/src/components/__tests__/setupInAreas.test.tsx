@@ -116,9 +116,10 @@ describe("set-up steps inside their areas", () => {
   it("Project setup has no Domain step: it shows the domain read-only and opens on the ECU", async () => {
     kept = { name: "Truck BCM", step: 2, domain: "Body", createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");
-    // name, folder and model came from New project, the domain from its pop-up: the ECU is the only step here
+    // name, folder and model came from New project, the domain from its pop-up: the ECU, then whether the board is fixed
     expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
-    expect(screen.queryByRole("tablist", { name: "Set-up steps" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("tablist", { name: "Set-up steps" })).getAllByRole("tab").map((t) => t.textContent))
+      .toEqual(["ECU", "Hardware board"]);
     expect(screen.getByText("Vehicle domain").closest("p")).toHaveTextContent("Vehicle domain Body");
     expect(screen.queryByText("Which vehicle domain is this ECU in?")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -144,7 +145,7 @@ describe("set-up steps inside their areas", () => {
 
   it("closing that pop-up leaves a note on the step, whose button asks again", async () => {
     kept = { name: "Truck BCM", step: 1, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
-    open("board");
+    open("setup");
     const pop = await screen.findByRole("dialog", { name: /vehicle domain/ });
     await userEvent.click(within(pop).getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText(/This needs/)).toHaveTextContent("This needs Domain to be filled in first.");
@@ -162,7 +163,7 @@ describe("set-up steps inside their areas", () => {
     const ov = screen.getByTestId("phase-overview");
     expect(within(ov).queryAllByRole("img", { name: "In progress" })).toHaveLength(0);
     expect(within(ov).getByTestId("area-progress-specs")).toHaveTextContent("0%No specification imported yet");
-    expect(within(ov).getByTestId("area-progress-board")).toHaveTextContent("No board confirmed for this project yet");
+    expect(within(ov).queryByTestId("area-progress-board")).not.toBeInTheDocument();  // no Hardware board & HSIS area any more
     expect(within(ov).queryByTestId("area-progress-sync")).not.toBeInTheDocument();     // nothing to measure
   });
 
@@ -181,8 +182,9 @@ describe("set-up steps inside their areas", () => {
       expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
     expect(within(panel).queryByText(/fields filled/)).not.toBeInTheDocument();
     expect(within(panel).queryByText("Save setup")).not.toBeInTheDocument();
-    // the ECU step is kept (out of sight) while the summary shows
-    expect(screen.getByTestId("setup-steps")).not.toBeVisible();
+    // under the summary: only "Is the hardware board already fixed?"; the ECU step is kept out of sight
+    expect(await screen.findByText("Is the hardware board already fixed?")).toBeVisible();
+    expect(screen.queryByText("Which ECU?")).not.toBeInTheDocument();
     await userEvent.click(within(info).getByRole("button", { name: "Change" }));
     expect(await screen.findByText("Which ECU?")).toBeVisible();
   });

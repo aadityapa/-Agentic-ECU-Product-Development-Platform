@@ -63,6 +63,25 @@ def test_gates_pass_for_a_complete_project(svc, tmp_path):
     assert all(g["ok"] for g in gates), gates
 
 
+def test_board_gate_is_the_project_setup_board_question(tmp_path):
+    """The Hardware board & HSIS area is gone (aa8fa83): the gate asks for the board question answered in Project
+    setup: "decide" (Hardware Design picks the board) passes, "fixed" needs a board."""
+    d = tmp_path / "p1"
+    _complete(d)
+
+    def board_gate():
+        return next(g for g in progress.syseng_gates(d) if g["area"] == "board")
+    sel = _sel()
+    sel.update(boardMode="decide", variantId="", variantName="", mcu="")
+    _w(d / "ecu_selection.json", sel)
+    assert board_gate()["ok"] and board_gate()["text"] == "Board left to Hardware Design"
+    sel["boardMode"] = "fixed"
+    _w(d / "ecu_selection.json", sel)
+    assert not board_gate()["ok"]
+    _w(d / "ecu_selection.json", _sel())          # older project: no answer, a board chosen = fixed
+    assert board_gate()["ok"] and board_gate()["label"] == "Board (Project setup)"
+
+
 def test_gate_refused_without_waiver_and_recorded_with_one(tmp_path):
     d = tmp_path / "p2"
     _w(d / "project.json", {"id": "p2", "name": "x", "workflow": []})

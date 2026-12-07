@@ -18,7 +18,7 @@ const bl = (id: string, version: string, extra: Partial<Baseline> = {}): Baselin
 });
 
 const gates = (ok: boolean) => [
-  { area: "board", label: "Hardware board & HSIS", percent: 100, ok: true, text: "Board confirmed" },
+  { area: "board", label: "Board (Project setup)", percent: 100, ok: true, text: "Board fixed and chosen" },
   { area: "analysis", label: "Analysis", percent: ok ? 100 : 75, ok, text: ok ? "No open points" : "3 of 4 points closed" },
 ];
 

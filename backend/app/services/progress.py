@@ -35,7 +35,8 @@ def gather(project_dir: Path) -> dict:
     draft = _read(d / "wizard_draft.json")
     sel = _read(d / "ecu_selection.json")
     setup: dict = {"mode": "none", "steps": [], "domain": False, "ecu": False, "board": False,
-                   "functions": 0, "signals": 0, "signalsPlaced": 0, "syncedDocs": 0, "issues": 0, "answered": 0}
+                   "functions": 0, "signals": 0, "signalsPlaced": 0, "syncedDocs": 0, "issues": 0, "answered": 0,
+                   "boardMode": ""}
 
     def _issues(items: Any) -> None:
         found = [i for i in _list(items) if isinstance(i, dict)]
@@ -58,6 +59,7 @@ def gather(project_dir: Path) -> dict:
             # through Review (every pin confirmed or set aside), so count the pins it wired, at most one per signal
             placed = min(len(signals), len([x for x in labels if x]))
         setup.update(mode="edit", domain=bool(hw.get("domain")), ecu=True, board=bool(sel.get("variantId")),
+                     boardMode=str(sel.get("boardMode") or hw.get("boardMode") or ""),
                      functions=len(_list(hw.get("functions"))), signals=len(signals), signalsPlaced=placed)
         _issues(hw.get("issues"))
     elif isinstance(draft, dict):
@@ -131,7 +133,7 @@ def _baseline(d: Path) -> dict:
 # ----------------------------------------------------------------------------- System Engineering gates
 # The same measures as the page's (frontend/src/components/Tabs/areaMeasures.ts) for the System Engineering areas
 # before Baseline: a baseline is taken only when each is at 100 % (or with a waiver). Keep the two in step.
-GATE_AREAS = (("board", "Hardware board & HSIS"), ("specs", "Collect system specifications"), ("analysis", "Analysis"),
+GATE_AREAS = (("board", "Board (Project setup)"), ("specs", "Collect system specifications"), ("analysis", "Analysis"),
               ("sysconfig", "System-level configuration"), ("sysarch", "System architecture"))
 
 
@@ -147,8 +149,16 @@ def measures(data: dict, workflow: list | None = None) -> dict[str, tuple[int, i
     ecu = True if mode == "edit" else bool(s.get("ecu"))
     out: dict[str, tuple[int, int, str]] = {}
 
-    ok = bool(s.get("board")) if mode == "edit" else "board" in steps
-    out["board"] = (int(ok), 1, "Board confirmed for this project" if ok else "No board confirmed for this project yet")
+    # the board question of Project setup ("Is the hardware board already fixed?", 2026-12-08): answered "decide"
+    # (Hardware Design picks or designs it), or fixed with a board chosen; "" = an older project, counted as fixed
+    bm = str(s.get("boardMode") or "")
+    if mode == "edit":
+        ok = bm == "decide" or bool(s.get("board"))
+        text = ("Board left to Hardware Design" if bm == "decide" else "Board fixed and chosen") if ok else "Board fixed, but none chosen yet"
+    else:
+        ok = "board" in steps
+        text = "Board question answered" if ok else "Board question not answered yet"
+    out["board"] = (int(ok), 1, text)
 
     docs = _dict(data.get("documents"))
     synced = int(s.get("syncedDocs") or 0)

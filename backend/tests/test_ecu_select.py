@@ -111,6 +111,22 @@ def test_confirm_manual_override_is_flagged(wired):
     assert sel.variantId == "high" and sel.overridden
 
 
+def test_board_answer_is_saved_and_kept(wired):
+    """"Is the hardware board already fixed?" (KARNEX, 2026-12-08): saved as boardMode, kept when not resent."""
+    from app.models.ecu_select import HardwareSetup
+    projects, svc = wired
+    p = projects.create("Body")
+    assert svc.confirm(p.id, _no(svc, "BCM")).boardMode == ""            # older projects: not asked
+    sel = svc.confirm(p.id, _no(svc, "BCM"), hardware=HardwareSetup(domain="Body", boardMode="decide"))
+    assert sel.boardMode == "decide" and sel.hardware.boardMode == "decide"
+    assert svc.get(p.id).boardMode == "decide"
+    # saved again without an answer: the earlier one stays
+    assert svc.confirm(p.id, _no(svc, "BCM"), hardware=HardwareSetup(domain="Body")).boardMode == "decide"
+    assert svc.confirm(p.id, _no(svc, "BCM"), hardware=HardwareSetup(domain="Body", boardMode="fixed")).boardMode == "fixed"
+    with pytest.raises(ValueError):
+        HardwareSetup(boardMode="maybe")
+
+
 def test_connector_pinouts_match_board_resources(wired):
     _, svc = wired
     for v in svc.variants():

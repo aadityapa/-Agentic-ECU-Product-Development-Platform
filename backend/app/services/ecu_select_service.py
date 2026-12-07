@@ -292,7 +292,8 @@ class EcuSelectService:
             mcuPackage=prev.mcuPackage if prev and prev.variantId == variant["id"] else "",
             overridden=chosen_id != result.recommendedVariantId,
             hardware=hardware or HardwareSetup(domain=result.ecu.category),
-            custom=custom if result.ecu.no == 0 else None)
+            custom=custom if result.ecu.no == 0 else None,
+            boardMode=(hardware.boardMode if hardware and hardware.boardMode else (prev.boardMode if prev else "")))
         self._path(project_id).write_text(sel.model_dump_json(indent=2), encoding="utf-8")
 
         project.ecuType = result.ecu.name

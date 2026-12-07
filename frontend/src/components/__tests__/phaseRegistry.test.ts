@@ -14,7 +14,7 @@ describe("phaseRegistry", () => {
   it("lists each phase's areas in the agreed order", () => {
     expect(ids("config")).toEqual(["Project setup", "AI agent & access"]);
     expect(ids("syseng")).toEqual([
-      "Hardware board & HSIS", "Collect system specifications", "Analysis", "Sync",
+      "Collect system specifications", "Analysis", "Sync",
       "System-level configuration", "System architecture", "Baseline",
     ]);
     expect(ids("swdesign")).toEqual(["K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
@@ -23,10 +23,11 @@ describe("phaseRegistry", () => {
     expect(ids("status")).toEqual(["Status summary", "Milestones", "Risks & issues", "Report export"]);
   });
 
-  it("marks the new areas and the global board", () => {
+  it("marks the new areas; the board is asked in Project setup and Collect system specifications, not an area", () => {
     const fresh = AREAS.filter((a) => a.kind === "new").map((a) => a.id);
     expect(fresh).toEqual(["release", "reportanalysis", "milestones", "risks", "export"]);
-    expect(AREAS.find((a) => a.id === "board")?.global).toBe(true);
+    expect(AREAS.find((a) => a.id === "board")).toBeUndefined();
+    expect(resolvePlace("board")).toMatchObject({ kind: "area", area: { id: "specs" } });
     expect(new Set(AREAS.map((a) => a.id)).size).toBe(AREAS.length);
   });
 
@@ -54,7 +55,6 @@ describe("phaseRegistry", () => {
     expect(areaStatus(AREAS.find((a) => a.id === "specs")!, project)).toBe("done");
     expect(areaStatus(sysarch, project)).toBe("locked");
     expect(areaStatus(AREAS.find((a) => a.id === "milestones")!, project)).toBe("new");
-    expect(areaStatus(AREAS.find((a) => a.id === "board")!, project)).toBe("ready");
   });
 
   it("opens K-Flash's Flashing page in every project: after Release software and after Test specification", () => {

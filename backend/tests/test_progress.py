@@ -52,7 +52,8 @@ def test_saved_hardware_documents_analysis_and_tools(tmp_path):
     _write(d / "testenv" / "state.json", {"createdAt": {"vehsim": "t"}})
     got = progress.gather(d)
     assert got["setup"] == {"mode": "edit", "steps": [], "domain": True, "ecu": True, "board": True,
-                            "functions": 2, "signals": 2, "signalsPlaced": 1, "syncedDocs": 0, "issues": 0, "answered": 0}
+                            "functions": 2, "signals": 2, "signalsPlaced": 1, "syncedDocs": 0, "issues": 0, "answered": 0,
+                            "boardMode": ""}
     assert got["documents"] == {"total": 3, "analysed": 2}
     assert got["analysis"] == {"statements": 2, "flagged": 1, "clarifications": 2, "answered": 1, "ecuQuestions": 1}
     assert got["issues"] == {"total": 2, "open": 1}
