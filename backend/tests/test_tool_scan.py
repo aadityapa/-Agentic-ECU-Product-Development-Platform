@@ -151,6 +151,12 @@ def test_scan_endpoint_runs_the_scan_and_serves_the_script(tmp_path, monkeypatch
         # the checker download and the folder-search list are gone
         assert c.get("/api/workspace/find-tools.bat").status_code in (404, 405)
         assert c.get("/api/workspace/tool-names").status_code in (404, 405)
+        # an agent without the scan: Check-this-PC.bat writes the scan to Downloads\ECU-Tools.json for the page
+        b = c.get("/api/workspace/check-this-pc.bat")
+        assert b.status_code == 200 and "Check-this-PC.bat" in b.headers["content-disposition"]
+        head = b.text[: len(b.text) - len(tool_scan.ps_script())]
+        assert b.text.endswith(tool_scan.ps_script()) and "\r\n" in head and "\n" not in head.replace("\r\n", "")
+        assert "Downloads\\ECU-Tools.json" in head and '-ExecutionPolicy Bypass -File "%PS1%" > "%OUT%"' in head
         # the hosted site cannot see the PC: the agent on the PC scans it
         monkeypatch.setenv("ECU_HOSTED", "1")
         r = c.post("/api/workspace/scan-tools")

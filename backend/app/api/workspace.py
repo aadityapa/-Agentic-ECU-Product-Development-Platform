@@ -61,6 +61,17 @@ def scan_tools_script():
                     headers={"Content-Disposition": 'attachment; filename="Scan-ECU-Tools.ps1"'})
 
 
+@router.get("/workspace/check-this-pc.bat")
+def check_this_pc_bat():
+    """Check this PC on the hosted site when the K-Stack agent cannot scan (no `tools-scan`): the engineer runs this
+    .bat, which writes Downloads\\ECU-Tools.json, and picks that file on the page."""
+    from fastapi.responses import Response
+    from app.services import tool_scan
+
+    return Response(tool_scan.bat_script(), media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="Check-this-PC.bat"'})
+
+
 @router.post("/workspace/browse", response_model=BrowseResult)
 def browse(body: BrowseRequest, request: Request, svc: WorkspaceService = Depends(get_service)):
     if is_remote(request):

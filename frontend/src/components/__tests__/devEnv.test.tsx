@@ -8,6 +8,12 @@ import type { Project } from "../../types/project";
 
 afterEach(() => vi.unstubAllGlobals());
 
+// a K-Stack agent without the scan (2.0.50.0 has no `tools-scan`)
+vi.mock("../../api/pcTools", async (orig) => {
+  const real = await orig<typeof import("../../api/pcTools")>();
+  return { ...real, scanWithAgent: vi.fn(async () => { throw new real.PcScanError("old-agent", "The K-Stack agent on this PC (2.0.50.0) cannot check the PC yet."); }) };
+});
+
 const project = { id: "p1", name: "BCM_Front" } as unknown as Project;
 
 const view = (over: Partial<DevEnvView> = {}): DevEnvView => ({
@@ -154,6 +160,22 @@ describe("Development Environment Setup", () => {
     expect(await screen.findByDisplayValue("C:\\KSTACK 2.0.50\\KstackConfigurator.exe")).toBeInTheDocument();
     expect(screen.getByLabelText("K-Stack version")).toHaveValue("2.0.50");
     expect(calls.some((c) => c.key === "POST /api/ide/installations/scan")).toBe(true);
+  });
+
+  it("on the hosted site with an agent that cannot scan, checks the PC through Check-this-PC.bat and its result file", async () => {
+    serve({ ...base, "GET /api/projects/p1/dev-env": () => view({ hosted: true, configured: { configured: false, at: "", by: "", how: "" } }) });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    await user.click(await screen.findByRole("button", { name: "Check this PC" }));
+    const box = await screen.findByRole("group", { name: "Check this PC without the agent" });
+    expect(box).toHaveTextContent("The K-Stack agent on this PC (2.0.50.0) cannot check the PC yet.");
+    expect(within(box).getByRole("link", { name: "Download Check-this-PC.bat" })).toHaveAttribute("href", "/api/workspace/check-this-pc.bat");
+    const json = JSON.stringify({ computer: "KARNEX-PC", at: "2026-12-08T20:40:00", complete: true,
+      tools: [{ kind: "kstack", id: "kstack", label: "K-Stack", path: "C:\\KSTACK 2.0.50\\KstackConfigurator.exe", version: "2.0.50.0" }] });
+    await user.upload(within(box).getByLabelText("Result file"), new File([json], "ECU-Tools.json", { type: "application/json" }));
+    expect(await screen.findByDisplayValue("C:\\KSTACK 2.0.50\\KstackConfigurator.exe")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Check this PC without the agent" })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/KARNEX-PC/).length).toBeGreaterThan(0);
   });
 
   it("is set up once: a project not configured confirms it, then it is read-only", async () => {

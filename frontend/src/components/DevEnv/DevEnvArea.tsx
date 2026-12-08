@@ -4,7 +4,7 @@ import { devEnvClient, type DevEnvView, type EnvDraft } from "../../api/devEnvCl
 import { checkKStack, ideClient, type KStackStatus } from "../../api/ideClient";
 import { KStackAgent } from "../../api/kstackAgent";
 import {
-  PcScanError, checkThisComputer, keepScan, savedScan, scanSummary, scanWithAgent, versionOf, type ToolScan,
+  PcScanError, checkThisComputer, keepScan, parseScan, savedScan, scanSummary, scanWithAgent, versionOf, type ToolScan,
 } from "../../api/pcTools";
 import { workspaceClient } from "../../api/workspaceClient";
 import { COMPILER_VERSIONS, WORKSPACE_VERSIONS } from "../Wizard/toolVersions";
@@ -48,6 +48,8 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
   const [wsElsewhere, setWsElsewhere] = useState(false);
   const [wsLocation, setWsLocation] = useState("");
   const [editing, setEditing] = useState(false);
+  // the K-Stack agent on this PC has no scan (no `tools-scan`): run Check-this-PC.bat and pick the file it writes
+  const [byFile, setByFile] = useState<string | null>(null);
   const agent = useRef<KStackAgent | null>(null);
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
@@ -176,6 +178,14 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
     setNotice({ text: `Project folder made: ${v.project.root}.` });
   });
 
+  /** What a scan found: shown, and K-Stack taken when nothing is chosen yet. */
+  const took = (found: ToolScan | null) => {
+    setScan(found);
+    setNotice({ text: found ? scanSummary(found) : "Checked this PC." });
+    const k = found?.tools.find((t) => t.kind === "kstack");
+    if (k && !cur.kstackExe && !locked) set({ kstackExe: k.path, ...(cur.kstackVersion ? {} : { kstackVersion: versionOf(k) }) });
+  };
+
   /** One click: the PC app scans itself; on the hosted site the KStack Local Agent on this PC scans it. */
   const checkPc = () => act("scan", async () => {
     let found: ToolScan | null = null;
@@ -185,20 +195,32 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
       } catch (e) {
         if (e instanceof PcScanError && e.reason === "no-agent")
           throw new Error("The KStack Local Agent is not running on this PC: start it (tray icon) and check again.");
+        if (e instanceof PcScanError && e.reason === "old-agent") { setByFile(e.message); return; }
         throw e;
       }
       keepScan(found);
+      setByFile(null);
     } else {
       const [inst, o] = await Promise.all([ideClient.scan(), checkThisComputer().catch(() => null)]);
       setView((v) => (v ? { ...v, installations: inst } : v));
       found = (o?.scanned as ToolScan | null | undefined) ?? null;
       if (o) setKstackPaths(o.kstack.map((k) => k.path).filter(Boolean));
     }
-    setScan(found);
-    setNotice({ text: found ? scanSummary(found) : "Checked this PC." });
-    // nothing chosen yet: take what was found
-    const k = found?.tools.find((t) => t.kind === "kstack");
-    if (k && !cur.kstackExe && !locked) set({ kstackExe: k.path, ...(cur.kstackVersion ? {} : { kstackVersion: versionOf(k) }) });
+    took(found);
+  });
+
+  /** The ECU-Tools.json Check-this-PC.bat wrote: read in the browser, kept like the agent's scan. */
+  const fromFile = (file: File | undefined) => file && act("scan", async () => {
+    const text = await new Promise<string>((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result ?? ""));
+      r.onerror = () => no(new Error("The result file could not be read."));
+      r.readAsText(file);
+    });
+    const found = parseScan(text);
+    keepScan(found);
+    setByFile(null);
+    took(found);
   });
 
   const issues = view.checks.filter((c) => c.level !== "ok").length;
@@ -246,6 +268,20 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
         </div>
 
         {error && <div className="ideb__error" role="alert">{error}</div>}
+        {byFile && (
+          <div className="ideb__error denv__byfile" role="group" aria-label="Check this PC without the agent">
+            <div><strong>{byFile}</strong> Its scan (<code>tools-scan</code>) is not in this K-Stack agent. Check this PC another way, in two steps:</div>
+            <ol>
+              <li><a href={`/api/workspace/check-this-pc.bat`} download="Check-this-PC.bat">Download Check-this-PC.bat</a> and run it
+                (double-click; it only reads what is installed and writes <code>ECU-Tools.json</code> to your Downloads folder).</li>
+              <li><label className="ideb__btn">Choose the result file
+                <input type="file" accept=".json,application/json" aria-label="Result file" hidden
+                  onChange={(e) => { void fromFile(e.target.files?.[0]); e.target.value = ""; }} /></label></li>
+            </ol>
+            <div className="ideb__small">For one click again, update the agent with <code>tools\setup-kstack-agent.bat</code> once K-Stack ships the scan,
+              or use AI Studio as the PC app, which checks the PC itself.</div>
+          </div>
+        )}
         {notice && (
           <div className="ideb__notice" role="status">
             {notice.text} <button type="button" className="ideb__link" onClick={() => setNotice(null)}>Close</button>

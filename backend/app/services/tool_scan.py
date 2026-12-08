@@ -231,6 +231,33 @@ def ps_script() -> str:
     return text.replace("\r\n", "\n").replace("\n", "\r\n")
 
 
+BAT_OUT = "ECU-Tools.json"
+
+
+def bat_script() -> str:
+    """Check this PC without the K-Stack agent's scan: one .bat (the PowerShell scan after a marker line) that writes
+    the scan's JSON to Downloads\\ECU-Tools.json, for the page to read (a K-Stack agent without `tools-scan`)."""
+    head = (
+        "@echo off\n"
+        "rem AI Studio: Check this PC. Reads only what is installed (the uninstall list, the usual install folders,\n"
+        "rem PATH); changes nothing. Writes the list to your Downloads folder as " + BAT_OUT + ".\n"
+        "set \"OUT=%USERPROFILE%\\Downloads\\" + BAT_OUT + "\"\n"
+        "echo Checking this PC for K-Stack, IDEs and compilers (about a minute)...\n"
+        "set \"PS1=%TEMP%\\Scan-ECU-Tools.ps1\"\n"
+        "powershell -NoProfile -Command \"$s = [IO.File]::ReadAllText('%~f0'); "
+        "[IO.File]::WriteAllText($env:PS1, $s.Substring($s.LastIndexOf('#PS-SCAN-START')), [Text.Encoding]::UTF8)\"\n"
+        "powershell -NoProfile -ExecutionPolicy Bypass -File \"%PS1%\" > \"%OUT%\"\n"
+        "if errorlevel 1 (echo The check failed. & pause & exit /b 1)\n"
+        "echo.\n"
+        "echo Done: %OUT%\n"
+        "echo Back in AI Studio, click \"Choose the result file\" and pick " + BAT_OUT + ".\n"
+        "pause\n"
+        "exit /b 0\n"
+        "#PS-SCAN-START\n"
+    )
+    return head.replace("\n", "\r\n") + ps_script()     # the same scan the agent and the PC app run
+
+
 def parse(text: str) -> dict:
     """The scan's JSON, cleaned as the page reads it; ValueError when it is not a scan."""
     v = json.loads(text.lstrip("\ufeff").strip() or "null")
