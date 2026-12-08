@@ -118,6 +118,18 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
       expect(within(panel).queryByText(old)).not.toBeInTheDocument();
   });
 
+  it("Sync holds the reprogramming procedure and the specification questions; System architecture does not", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ detail: "Not found" }), { status: 404, headers: { "Content-Type": "application/json" } }));
+    renderWith({ dashboard: true, settings: true });
+    await userEvent.click(phaseTab(/System Engineering/));
+    await openCard("Sync");
+    const reprog = () => screen.getByTestId("tabpanel").querySelector("section.rp");     // the card (loading, its error or its content)
+    expect(reprog()).not.toBeNull();
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Where you are" })).getByRole("button", { name: /System Engineering overview/ }));
+    await openCard("System architecture");
+    expect(reprog()).toBeNull();
+  });
+
   it("keeps an area locked while the workflow has not reached it", async () => {
     renderWith({ dashboard: true, settings: true, clarifications: false });
     await userEvent.click(phaseTab(/Software Design/));

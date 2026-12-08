@@ -49,7 +49,7 @@ const specSteps = [
   step("Check Memory", "31 01 02 02 ${crc32}", "71 01 02 02 00", { kind: "template" }, { forEachSegment: true }),
 ];
 
-describe("Reprogramming procedure in System Engineering → Analysis", () => {
+describe("Reprogramming procedure in System Engineering → Sync", () => {
   it("asks whether the ECU needs reprogramming when the specification has no procedure, and drafts it on yes", async () => {
     const tpl = [step("Default Session", "10 01", "50 01", { kind: "template" }), step("Programming Session", "10 02", "50 02", { kind: "template" })];
     const calls = serve({

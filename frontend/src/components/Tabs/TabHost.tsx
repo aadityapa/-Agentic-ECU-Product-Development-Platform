@@ -98,16 +98,17 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     // architecture moved to Software Design → Software architecture, Sync from K-Stack and the MCU peripherals to
     // K-Stack, the application diagram to the System architecture overview
     case "analysis": return null;
-    case "sync": return null;
-    case "sysconfig": return null;
-    // System architecture: the features (with the overview) are the set-up step above; the reprogramming procedure
-    // and the questions from Software Design and V&V sit under them
-    case "sysarch": return (
+    // Sync: under the sync step, the reprogramming procedure and the questions from Software Design and V&V
+    // (engineer, 2026-12-08)
+    case "sync": return (
       <>
         <ReprogrammingCard key={`rp-${project.id}`} projectId={project.id} onOpenBaseline={() => open("baseline")} />
         <SpecQuestionsPanel key={project.id} projectId={project.id} />
       </>
     );
+    case "sysconfig": return null;
+    // System architecture: the features (with the overview) are the set-up step above and nothing else
+    case "sysarch": return null;
     case "swarch": return (
       <>
         <AreaHead area={area} />

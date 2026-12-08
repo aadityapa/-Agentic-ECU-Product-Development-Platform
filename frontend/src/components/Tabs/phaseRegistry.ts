@@ -46,7 +46,7 @@ export const AREAS: AreaDef[] = [
   // System Engineering
   { id: "specs", label: "Collect system specifications", desc: "The project's specification files: add, keep, upload a new version or set obsolete; the networks it connects to.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
   { id: "analysis", label: "Analysis", desc: "Every specification file with its analysis status; Re-Analysis and Sync All.", phase: "syseng", kind: "existing", icon: "pulse" },
-  { id: "sync", label: "Sync", desc: "The analysed specifications synced into the project, with the ambiguities and errors to answer or skip.", phase: "syseng", kind: "existing", icon: "share" },
+  { id: "sync", label: "Sync", desc: "The analysed specifications synced into the project, with the ambiguities and errors to answer or skip; the reprogramming procedure and the specification questions.", phase: "syseng", kind: "existing", icon: "share" },
   { id: "sysconfig", label: "HW Signals", desc: "The hardware signals finalized: duplicates merged, then the connector and pin mapping.", phase: "syseng", kind: "existing", icon: "plug" },
   { id: "sysarch", label: "System architecture", desc: "Every feature with its inputs and outputs, flow diagram and flow chart, and the complete system overview.", phase: "syseng", kind: "existing", icon: "sitemap" },
   { id: "baseline", label: "Baseline", desc: "Freeze System Engineering as an approved baseline (SYS-BL vX.Y) in a milestone; the later phases work on it.", phase: "syseng", kind: "existing", icon: "check" },
