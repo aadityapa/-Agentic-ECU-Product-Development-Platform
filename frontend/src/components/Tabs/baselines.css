@@ -110,3 +110,5 @@ a.bl-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .bl-meanings { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; margin: 0; }
 .bl-meanings legend { font-size: 12px; color: var(--text-dim); padding: 0 4px; }
 .bl-meaning { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.bl-nomilestone { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.bl-nomilestone .bl-note { margin: 0; }

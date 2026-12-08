@@ -1241,6 +1241,24 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       document.getElementById(`pinrow-${key}`)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   };
 
+  /** The hardware the System Engineering stages worked out, as the project keeps it (Review and Done save it). */
+  const hardwareOut = () => ({
+    domain, functions: fns.filter((f) => f.on && f.text.trim()).map((f) => f.text.trim()),
+    canChannels: can, linChannels: lin, pins: toPinSetup(pins),
+    peripherals: toPeripheralSetup(periph, variant?.peripherals ?? []),
+    // editing keeps the deviations accepted when the project was made
+    deviations: editing ? (existing?.selection?.hardware.deviations ?? []) : deviations,
+    notConsidered: editing ? (existing?.selection?.hardware.notConsidered ?? []) : notConsidered,
+    // the board's crystal: the engineer's entry, else what the HSIS states (the clock plan starts from it)
+    ...crystalOf(),
+    // the finalized hardware signals with their requirement, for checking the configuration later
+    signals: editing ? applyMerges(existing?.selection?.hardware.signals ?? [], merges)
+      : docSignals.filter((s) => isHardware(s) && !notConsidered.includes(s.name)),
+    issues,
+    networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
+    boardMode: boardAnswer || (laterPick ? "decide" : "fixed"),
+  });
+
   const finish = async () => {
     if (!ecu || !req || !variantId) return;
     setSaving(true);
@@ -1252,22 +1270,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       }
       const out = await onFinish({
         name: name.trim(), ecuNo: ecu.no, requirement: req, variantId,
-        hardware: {
-          domain, functions: fns.filter((f) => f.on && f.text.trim()).map((f) => f.text.trim()),
-          canChannels: can, linChannels: lin, pins: toPinSetup(pins),
-          peripherals: toPeripheralSetup(periph, variant?.peripherals ?? []),
-          // editing keeps the deviations accepted when the project was made
-          deviations: editing ? (existing?.selection?.hardware.deviations ?? []) : deviations,
-          notConsidered: editing ? (existing?.selection?.hardware.notConsidered ?? []) : notConsidered,
-          // the board's crystal: the engineer's entry, else what the HSIS states (the clock plan starts from it)
-          ...crystalOf(),
-          // the finalized hardware signals with their requirement, for checking the configuration later
-          signals: editing ? applyMerges(existing?.selection?.hardware.signals ?? [], merges)
-            : docSignals.filter((s) => isHardware(s) && !notConsidered.includes(s.name)),
-          issues,
-          networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
-          boardMode: boardAnswer || (laterPick ? "decide" : "fixed"),
-        },
+        hardware: hardwareOut(),
         custom: ecu.no === 0 ? custom : null,
         setup: editing ? null : setup,
         dbc: editing ? [] : [...busFiles(dbc, req.can), ...busFiles(ldf, req.lin), ...diagFiles(cdd, req.can), ...otherFiles],
@@ -1290,6 +1293,37 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       // the project itself may exist already: the next try updates it instead of making a second one
       const made = (e as { projectId?: string })?.projectId;
       if (made) setCreatedId(made);
+      setError(errText(e));
+      setSaving(false);
+    }
+  };
+
+  /** System architecture's Done (KARNEX, 2026-12-08): saves what System Engineering worked out (signals, pins,
+   * features; in a project being set up also its in-scope specification files) to the project, so Baseline can
+   * freeze it; marks System architecture approved and opens Baseline. The set-up of a new project goes on (its
+   * later steps are in their own areas). */
+  const approveArch = async () => {
+    if (!ecu || !req || !variantId || !ready.fns || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      if (editing) {
+        await onFinish({ name: name.trim(), ecuNo: ecu.no, requirement: req, variantId, hardware: hardwareOut(),
+          custom: ecu.no === 0 ? custom : null, setup: null, dbc: [], docs: [], projectId: existing?.projectId });
+      } else {
+        const pid = createdId;
+        if (!pid) throw new Error("The project is not created yet: finish Project setup first.");
+        await ecuSelectClient.confirm(pid, ecu.no, req, variantId, hardwareOut(), ecu.no === 0 ? custom : null);
+        // the server keeps one copy per content (a file sent again is recognised) and a new version per name
+        const docs = inScope.filter((f) => !sentDocs.current.has(docKey(f)));
+        for (let i = 0; i < docs.length; i += 25) await documentClient.upload(pid, docs.slice(i, i + 25));
+        for (const f of docs) sentDocs.current.add(docKey(f));
+      }
+      confirmSteps(["fns"]);
+      setStageKeys((k) => ({ ...k, arch: archKey }));
+      setSaving(false);
+      onDone?.("baseline");
+    } catch (e) {
       setError(errText(e));
       setSaving(false);
     }
@@ -1838,6 +1872,9 @@ req && (
 
             </>)}
             {stepId === "fns" && ecu && (<>
+            {stages.sysarch.state === "done" && (
+              <p className="spec__approved" role="status">✓ System architecture approved</p>
+            )}
             <div className="wiz__tabs" role="tablist" aria-label="System architecture">
               <button type="button" role="tab" aria-selected={archTab === "features"} className={archTab === "features" ? "is-on" : ""} onClick={() => setArchTab("features")}>
                 Features
@@ -2637,7 +2674,15 @@ req && (
                 ) : stepId === "analyse" && nFiles > 0 ? (
                   <button className="btn btn--primary" disabled={stages.analysis.state !== "done" || nodesOpen > 0} onClick={syncAll}>Sync All</button>
                 ) : (
-                  <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>{stepId === "io" ? "Connector mapping" : "Continue"}</button>
+                  stepId === "fns" && inline ? (
+                    // System architecture ends System Engineering: Done approves it and opens Baseline (no Continue;
+                    // the stand-alone dialog, which walks every step in one window, keeps Continue)
+                    <button className="btn btn--primary" disabled={!ready.fns || saving || !variantId} onClick={() => void approveArch()}>
+                      {saving ? "Saving…" : "Done"}
+                    </button>
+                  ) : (
+                    <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>{stepId === "io" ? "Connector mapping" : "Continue"}</button>
+                  )
                 )}
               </div>
             )}

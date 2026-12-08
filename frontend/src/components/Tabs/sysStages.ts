@@ -22,7 +22,7 @@ export interface StageKeys {
   merged?: string;
   /** H/W Signals: pins and connectors confirmed for this signal list + pin choices */
   pinned?: string;
-  /** System Architecture: features confirmed for these hardware signals + functions */
+  /** System Architecture: approved (Done) for these hardware signals + functions */
   arch?: string;
 }
 
@@ -98,7 +98,7 @@ export function stageStates(f: StageFacts): Record<SysStageId, StageInfo> {
   const archOk = hwDone && k.arch === f.archKey;
   const sysarch = !hwDone
     ? info("pending", 0, 2, k.arch ? "H/W Signals changed · review the features again" : "Waits for HW Signals")
-    : archOk ? info("done", 2, 2, `${plural(f.functions, "feature")} confirmed`)
+    : archOk ? info("done", 2, 2, `System architecture approved · ${plural(f.functions, "feature")}`)
       : f.functions > 0 ? info("active", 1, 2, `${plural(f.functions, "feature")} · not confirmed yet`)
         : info("pending", 0, 2, "No feature ticked yet");
 

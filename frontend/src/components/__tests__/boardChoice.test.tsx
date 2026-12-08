@@ -99,3 +99,18 @@ describe("board question and H/W Signals after creation", () => {
     expect(out.hardware.boardMode).toBe("decide");
   });
 });
+
+describe("System architecture: Done instead of Continue (KARNEX, 2026-12-08)", () => {
+  it("in the project's areas, Done saves the System Engineering work and opens Baseline; there is no Continue", async () => {
+    const onFinish = vi.fn().mockResolvedValue(undefined);
+    const onDone = vi.fn();
+    render(<SetupWizard existing={{ name: "Truck BCM", selection: selection(), projectId: "p1" }} onFinish={onFinish} onCancel={vi.fn()}
+      onDone={onDone} inline={{ step: "fns", onStep: vi.fn() }} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Done" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("baseline"));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish.mock.calls[0][0].hardware.functions).toEqual(["Central locking"]);
+  });
+});
