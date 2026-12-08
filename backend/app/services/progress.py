@@ -122,6 +122,8 @@ def gather(project_dir: Path) -> dict:
         "stages": {k: v for k, v in _dict(_dict(_read(d / "syseng_stages.json")).get("stages")).items() if isinstance(v, dict)},
         "specAnalysis": {k: v for k, v in _dict(_dict(_read(d / "spec_analysis.json")).get("summary")).items()
                          if k in ("swdesign", "vv") and isinstance(v, dict)},
+        # Software requirements (Software Design): total, draft, reviewed, approved
+        "swRequirements": {k: v for k, v in _dict(_dict(_read(d / "sw_requirements.json")).get("summary")).items() if isinstance(v, int)},
         # Software validation: the latest suite approved for execution, its cases executed (pass, fail or blocked)
         "testSuites": _suites(d),
     }

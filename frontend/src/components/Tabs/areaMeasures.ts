@@ -30,6 +30,7 @@ export interface ProgressData {
   baseline?: { count?: number; latest?: string; status?: "review" | "approved"; draftChanged?: boolean };
   /** System specification analysis per stage: requirements, reviewed (accepted or set aside), done (accepted and
    *  linked, or set aside), linked, open questions */
+  swRequirements?: { total?: number; approved?: number; reviewed?: number; draft?: number };
   specAnalysis?: Partial<Record<"swdesign" | "vv", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number; pending?: number }>>;
   /** the System Engineering stages as last worked out (syseng_stages.json): Collect, Analysis, Sync, HW Signals,
    *  System architecture; absent for a project that never opened them */
@@ -191,6 +192,13 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
   // System specification analysis: every requirement accepted and linked (tests / software design) or set aside,
   // and no question open
   swspec: (inp) => specMeasure(inp, "swdesign"),
+  // Software requirements: approved of all
+  swreq: (inp) => {
+    const s = inp.data?.swRequirements ?? {};
+    const total = s.total ?? 0, ok = s.approved ?? 0;
+    if (!total) return { done: 0, total: 1, text: "No software requirement yet" };
+    return { done: ok, total, text: `${ok} of ${plural(total, "software requirement")} approved${s.reviewed ? ` · ${s.reviewed} reviewed` : ""}` };
+  },
   vvspec: (inp) => specMeasure(inp, "vv"),
   // no measure (nothing honest to count yet): agent, flashing, flash, automation, summary and every new area
 };

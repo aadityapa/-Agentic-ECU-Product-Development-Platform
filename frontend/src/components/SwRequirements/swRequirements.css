@@ -1,0 +1,16 @@
+/* Software requirements (Software Design): reuses the System specification analysis styles (specAnalysis.css) */
+.swr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.swr-bar a.ssa-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.swr-approve { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; margin: 0 0 12px; border: 1px solid var(--accent); border-radius: 6px; font-size: 13px; }
+.swr-approve input { min-height: 28px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+.swr-feat { margin: 0 0 12px; }
+.swr-feat > .ssa-src { display: block; padding: 10px 14px; }
+.swr-list { list-style: none; margin: 10px 14px 14px; padding: 0; display: grid; gap: 8px; }
+.swr-row { border: 1px solid var(--border); border-left-width: 3px; border-radius: 6px; padding: 8px 10px; display: grid; gap: 5px; }
+.swr-row.is-reviewed { border-left-color: var(--accent); }
+.swr-row.is-approved { border-left-color: var(--ok); }
+.swr-text { margin: 0; font-size: 13.5px; color: var(--text); }
+.swr-alloc { margin: 0; }
+.swr-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.swr-edit { display: grid; gap: 6px; }
+.swr-edit textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }

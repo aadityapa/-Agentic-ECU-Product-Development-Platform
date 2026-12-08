@@ -92,7 +92,7 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     expect(cardNames()).toEqual(["Collect system specifications", "Analysis", "Sync",
       "HW Signals", "System architecture", "Baseline"]);
     await userEvent.click(phaseTab(/Software Design/));
-    expect(cardNames()).toEqual(["Development Environment Setup", "System specification analysis", "Software architecture", "K-Stack", "Build", "Release software", "Flashing"]);
+    expect(cardNames()).toEqual(["Development Environment Setup", "System specification analysis", "Software requirements", "Software architecture", "K-Stack", "Build", "Release software", "Flashing"]);
     await userEvent.click(phaseTab(/Hardware Design/));
     expect(cardNames()).toEqual(["Tool and Environment Setup", "Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);
     await userEvent.click(phaseTab(/Validation & Verification/));

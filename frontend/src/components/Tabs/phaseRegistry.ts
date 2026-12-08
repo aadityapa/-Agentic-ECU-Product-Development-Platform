@@ -33,7 +33,7 @@ export interface PhaseDef {
 export const PHASES: PhaseDef[] = [
   { id: "config", label: "Project Configuration", desc: "The project itself: name, domain and ECU, and the AI agent with who may use it.", stages: [] },
   { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements"] },
-  { id: "swdesign", label: "Software Design", desc: "The development environment, the software architecture, K-Stack configuration, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
+  { id: "swdesign", label: "Software Design", desc: "The development environment, the software requirements, the software architecture, K-Stack configuration, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
   { id: "hwdesign", label: "Hardware Design", desc: "The ECU hardware: architecture, circuits, schematic, PCB and bill of materials.", stages: [] },
   { id: "vv", label: "Validation & Verification", desc: "The test bench, the test specification and its automation, runs and the delivery report.", stages: ["simulation", "reports"] },
   { id: "status", label: "Project Status Report", desc: "Where the project stands: summary, milestones, risks and issues, and the report.", stages: [] },
@@ -55,6 +55,8 @@ export const AREAS: AreaDef[] = [
   // counted in each iteration and not tied to a baseline (KARNEX, 2026-12-08 18:47 IST); IDE & Workspace and Build wait for it
   { id: "devenv", label: "Development Environment Setup", desc: "Set once for the project, not part of each iteration: the project directory, K-Stack and its version, the IDE workspace and the compiler and its version. Change it later when a tool changes.", phase: "swdesign", kind: "existing", icon: "code" },
   { id: "swspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the software requirement, SWC and ports each one is allocated to.", phase: "swdesign", kind: "existing", icon: "doc" },
+  // ASPICE SWE.1 (KARNEX, 2026-12-08 19:45 IST): the software requirements generated from the accepted requirements, and derived ones, reviewed and approved
+  { id: "swreq", label: "Software requirements", desc: "The software requirements of the baseline by feature, each traced to its system requirement, with derived ones: edited, reviewed, approved and exported as the specification.", phase: "swdesign", kind: "existing", icon: "check" },
   // the software architecture comes before K-Stack, which configures it (KARNEX, 2026-12-08 18:46 IST)
   { id: "swarch", label: "Software architecture", desc: "The ECU's layered AUTOSAR architecture: platform, software components, RTE, BSW and ARXML.", phase: "swdesign", kind: "existing", icon: "sitemap", tab: "clarifications" },
   { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },

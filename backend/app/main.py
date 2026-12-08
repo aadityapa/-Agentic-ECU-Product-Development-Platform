@@ -42,6 +42,7 @@ from app.api import (
     reprogramming,
     syseng_stages,
     spec_analysis,
+    sw_requirements,
     projects,
     questionnaire,
     requirements,
@@ -119,6 +120,7 @@ app.include_router(hw_design.router)
 app.include_router(baselines.router)
 app.include_router(releases.router)
 app.include_router(spec_analysis.router)
+app.include_router(sw_requirements.router)
 app.include_router(test_suites.router)
 app.include_router(reprogramming.router)
 app.include_router(syseng_stages.router)

@@ -96,6 +96,8 @@ describe("the measures", () => {
     expect(pctOf("build", setUp())).toBe(0);
     expect(measureArea(area("build"), setUp({ build: { status: "failed", errors: 3 } }))!.text).toBe("No IDE project yet · last build failed: 3 errors");
     expect(pctOf("build", setUp({ ide: { created: true }, build: { status: "passed" } }))).toBe(100);
+    expect(pctOf("swreq", setUp())).toBe(0);
+    expect(measureArea(area("swreq"), setUp({ swRequirements: { total: 4, approved: 1, reviewed: 2 } }))!.text).toBe("1 of 4 software requirements approved · 2 reviewed");
     expect(pctOf("testenv", setUp({ testenv: { created: true } }))).toBe(100);
     expect(pctOf("testspec", setUp())).toBe(100);
     expect(pctOf("testspec", { data: { setup: { mode: "new", steps: [] } } })).toBe(0);
@@ -106,7 +108,7 @@ describe("the measures", () => {
   it("areas with nothing honest to count have no measure", () => {
     for (const id of ["agent", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "build",
+    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "swreq", "kstack", "build",
       "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "swvalidation", "delivery"]);
   });
 
@@ -147,8 +149,8 @@ describe("phases", () => {
     const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
     // System Engineering: specs 100, analysis 100, sync (as the analysis) 100, sysconfig 100, sysarch 0, baseline 0 -> 67
     expect(phaseMeasure(phase("syseng"), inp)).toBe(67);
-    // Software Design: System specification analysis 0, K-Stack 100, build 0 -> 33
-    expect(phaseMeasure(phase("swdesign"), inp)).toBe(33);
+    // Software Design: System specification analysis 0, Software requirements 0, K-Stack 100, build 0 -> 25
+    expect(phaseMeasure(phase("swdesign"), inp)).toBe(25);
   });
 
   it("System Engineering stages: once worked out they are the measure, live over what the server kept", () => {
