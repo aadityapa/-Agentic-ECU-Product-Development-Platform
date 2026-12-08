@@ -149,7 +149,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "delivery": return <ReportsPanel project={project} />;
     case "summary": return <Dashboard project={project} />;
     case "hwarch": case "circuit": case "schematic": case "pcb": case "pcblayout": case "bom":
-      return <HwDesignArea key={`${project.id}-${area.id}`} project={project} areaId={area.id} />;
+      return <HwDesignArea key={`${project.id}-${area.id}`} project={project} areaId={area.id} onOpenTab={open} />;
     default: return <NewArea area={area} />;
   }
 }

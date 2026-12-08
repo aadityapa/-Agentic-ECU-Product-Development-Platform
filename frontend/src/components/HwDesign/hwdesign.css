@@ -85,3 +85,11 @@
   .hwd-diagram, .hwd-floor { grid-template-columns: minmax(0, 1fr); }
   .hwd-zone { grid-row: auto !important; }
 }
+/* Generate schematic in Altium (AltiumPanel.tsx) */
+.alt { display: flex; flex-direction: column; gap: 10px; }
+.alt .hwd-actions { flex-wrap: wrap; }
+.alt a.hwd-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.alt__steps { padding-left: 20px; }
+.hwd-link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
+.hwd-ok { color: var(--ok); }
+.hwd-warn { color: var(--warn); }

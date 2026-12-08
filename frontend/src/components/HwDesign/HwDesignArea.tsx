@@ -2,6 +2,7 @@
 // System Engineering outputs (finalized H/W signals, buses, board). Hardware architecture is the Hardware
 // Architecture Specification per Automotive SPICE 4.0 HWE.1 / HWE.2. Server: app/services/hw_design.py.
 
+import { AltiumPanel } from "./AltiumPanel";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Project } from "../../types/project";
 import {
@@ -208,7 +209,7 @@ function StageBody({ stage, d, projectName }: { stage: HwStage; d: HwDesign; pro
   }
 }
 
-export function HwDesignArea({ project, areaId }: { project: Project; areaId: string }) {
+export function HwDesignArea({ project, areaId, onOpenTab }: { project: Project; areaId: string; onOpenTab?: (tab: string) => void }) {
   const stage = AREA_STAGE[areaId] ?? "arch";
   const [st, setSt] = useState<HwDesignState | null>(null);
   const [busy, setBusy] = useState("");
@@ -288,6 +289,7 @@ export function HwDesignArea({ project, areaId }: { project: Project; areaId: st
       )}
 
       {d && <StageBody stage={stage} d={d} projectName={project.name.replace(/[^\w-]+/g, "_")} />}
+      {stage === "schematic" && <AltiumPanel projectId={project.id} onOpenTab={onOpenTab} />}
     </div>
   );
 }

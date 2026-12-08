@@ -24,6 +24,7 @@ from app.api import (
     delivery,
     dev_env,
     hw_env,
+    altium,
     documents,
     ecu,
     ecu_select,
@@ -111,6 +112,7 @@ app.include_router(agent.router)
 app.include_router(ide.router)
 app.include_router(dev_env.router)
 app.include_router(hw_env.router)
+app.include_router(altium.router)
 app.include_router(test_env.router)
 app.include_router(project_info.router)
 app.include_router(hw_design.router)
