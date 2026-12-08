@@ -78,6 +78,20 @@ export function MyProjectsCard({ user, onOpen, onCreateNew, onOpenExisting }: Pr
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"working" | "all">("all");
   const [q, setQ] = useState("");
+  // deleting a draft: asked once on the card, then removed from the list
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [delError, setDelError] = useState("");
+  const doDelete = async (id: string) => {
+    setBusyId(id); setDelError("");
+    try {
+      await projectClient.delete(id);
+      setItems((cur) => (cur ?? []).filter((p) => p.id !== id));
+      setConfirmId(null);
+    } catch (e) {
+      setDelError(`The draft could not be deleted. (${e instanceof Error ? e.message : String(e)})`);
+    } finally { setBusyId(null); }
+  };
   useEffect(() => {
     let alive = true;
     projectClient.list()
@@ -127,14 +141,16 @@ export function MyProjectsCard({ user, onOpen, onCreateNew, onOpenExisting }: Pr
           )}
         </div>
       )}
+      {delError && <p className="myproj__empty" role="alert">{delError}</p>}
       {shown.length > 0 && (
         <ul className="myproj__grid" aria-label={tab === "working" ? "Working list" : "Projects"}>
           {shown.map((p) => {
             const total = p.stagesTotal ?? 0;
             const done = Math.min(p.stagesDone ?? 0, total);
             const role = roleIn(p, user);
+            const draft = p.status === "draft";       // only a draft can be deleted from its card (engineer, 2026-12-08)
             return (
-              <li key={p.id}>
+              <li key={p.id} className={draft ? "myproj__item myproj__item--draft" : "myproj__item"}>
                 <button type="button" className="myproj__card" onClick={() => onOpen?.(p.id)} title={`Open ${p.name}`}>
                   <span className="myproj__top">
                     <span className="myproj__name">{p.name}</span>
@@ -153,6 +169,23 @@ export function MyProjectsCard({ user, onOpen, onCreateNew, onOpenExisting }: Pr
                     Updated {ago(p.updatedAt)}
                   </span>
                 </button>
+                {draft && (confirmId === p.id ? (
+                  <span className="myproj__confirm" role="group" aria-label={`Delete draft ${p.name}?`}>
+                    <span className="myproj__ask">Delete this draft? This cannot be undone.</span>
+                    <button type="button" className="btn btn--sm btn--danger" disabled={busyId === p.id} onClick={() => doDelete(p.id)}>
+                      {busyId === p.id ? "Deleting…" : "Delete"}
+                    </button>
+                    <button type="button" className="btn btn--sm" disabled={busyId === p.id} onClick={() => setConfirmId(null)}>Cancel</button>
+                  </span>
+                ) : (
+                  <button type="button" className="myproj__del" title="Delete this draft" aria-label={`Delete draft ${p.name}`}
+                    onClick={() => { setDelError(""); setConfirmId(p.id); }}>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5" />
+                    </svg>
+                    Delete
+                  </button>
+                ))}
               </li>
             );
           })}

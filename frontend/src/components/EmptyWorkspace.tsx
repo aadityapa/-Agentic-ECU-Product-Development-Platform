@@ -7,8 +7,9 @@ import { KarnexLogo } from "./KarnexLogo";
 interface Props {
   onCreateNew: () => void;
   onOpenExisting: () => void;
-  onImportRequirements: () => void;
-  onCreateRequirementsManually: () => void;
+  /** no longer shown on Start here (engineer, 2026-12-08); kept so callers need not change */
+  onImportRequirements?: () => void;
+  onCreateRequirementsManually?: () => void;
   /** opens one of the projects listed on the Start screen */
   onOpenProject?: (id: string) => void;
   /** back from a project: open on Start here (My projects), not on the introduction */
@@ -16,7 +17,7 @@ interface Props {
 }
 
 // Shown before a project is open. Two screens: the home page (what the studio is
-// and does), then "Start here" with the four ways to begin.
+// and does), then "Start here" with the projects and the two ways to begin.
 
 const DOES = [
   ["Reads your requirement documents", "Excel, Word, PDF and CSV. It finds the inputs, outputs and networks, and quotes the line each one came from."],
@@ -30,8 +31,6 @@ const DOES = [
 export function EmptyWorkspace({
   onCreateNew,
   onOpenExisting,
-  onImportRequirements,
-  onCreateRequirementsManually,
   onOpenProject,
   startHere,
 }: Props) {
@@ -67,7 +66,7 @@ export function EmptyWorkspace({
             {user && <AccountBar user={user} onSignedOut={() => { setAuth({ enabled: true, setupNeeded: false, user: null }); setScreen("home"); }} />}
           </div>
           <h2 id="home-start" className="home__starth">Start here</h2>
-          <p className="home__lead">{first ? `Welcome, ${first}. ` : ""}Create a project, continue one, or begin from your requirements.</p>
+          <p className="home__lead">{first ? `Welcome, ${first}. ` : ""}Create a project or continue one.</p>
 
           <MyProjectsCard user={user} onOpen={onOpenProject} onCreateNew={onCreateNew} onOpenExisting={onOpenExisting} />
 
@@ -89,21 +88,6 @@ export function EmptyWorkspace({
                 </div>
               </section>
 
-              <section className="start__group" aria-labelledby="start-req">
-                <h3 id="start-req" className="start__h"><span className="start__no">2</span> Requirements</h3>
-                <div className="empty__grid">
-                  <button className="action" onClick={onImportRequirements}>
-                    <span className="action__icon" aria-hidden>⇪</span>
-                    <span className="action__title">Import Requirements</span>
-                    <span className="action__desc">Upload a requirements document.</span>
-                  </button>
-                  <button className="action" onClick={onCreateRequirementsManually}>
-                    <span className="action__icon" aria-hidden>✎</span>
-                    <span className="action__title">Create Requirements Manually</span>
-                    <span className="action__desc">Author requirements by hand.</span>
-                  </button>
-                </div>
-              </section>
 
             </div>
           </div>

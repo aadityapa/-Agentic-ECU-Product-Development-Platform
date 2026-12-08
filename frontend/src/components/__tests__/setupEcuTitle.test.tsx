@@ -53,7 +53,7 @@ afterEach(() => { try { sessionStorage.clear(); } catch { /* none */ } });
 const openProject = async () => {
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
-  await userEvent.click(await screen.findByRole("button", { name: /Truck ABS/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Truck ABS/ }));
 };
 
 describe("title bar ECU type of a project being set up", () => {

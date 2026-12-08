@@ -6,7 +6,7 @@ import { EmptyWorkspace } from "../EmptyWorkspace";
 describe("EmptyWorkspace", () => {
   const noop = () => {};
 
-  it("shows the four primary actions on the screen after home", async () => {
+  it("shows the project actions on the screen after home, without the Requirements section", async () => {
     render(
       <EmptyWorkspace
         onCreateNew={noop}
@@ -22,8 +22,8 @@ describe("EmptyWorkspace", () => {
     await userEvent.click(screen.getByRole("button", { name: "Get started" }));
     expect(screen.getByText("Create New Project")).toBeInTheDocument();
     expect(screen.getByText("Open Existing Project")).toBeInTheDocument();
-    expect(screen.getByText("Import Requirements")).toBeInTheDocument();
-    expect(screen.getByText("Create Requirements Manually")).toBeInTheDocument();
+    expect(screen.queryByText("Import Requirements")).not.toBeInTheDocument();
+    expect(screen.queryByText("Create Requirements Manually")).not.toBeInTheDocument();
   });
 
   it("fires the create callback on click", async () => {

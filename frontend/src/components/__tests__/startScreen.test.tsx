@@ -53,7 +53,7 @@ describe("Start screen", () => {
     expect(onNew).toHaveBeenCalled();
     // the other ways to begin stay, grouped in order
     expect(screen.getByRole("heading", { name: /Project$/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Requirements$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Requirements$/ })).not.toBeInTheDocument();     // removed (engineer, 2026-12-08)
     expect(screen.queryByRole("heading", { name: /How a project goes/ })).not.toBeInTheDocument();   // removed (engineer, 2026-12-07)
   });
 
@@ -108,6 +108,31 @@ describe("Start screen", () => {
     expect(list).toHaveBeenCalled();
     expect(screen.getByText("1 project")).toBeInTheDocument();
     expect(screen.queryByText(/administrator you see every/)).not.toBeInTheDocument();
+  });
+
+  it("deletes a draft from its card after asking; other projects have no Delete button", async () => {
+    vi.spyOn(authClient, "status").mockResolvedValue({ enabled: true, setupNeeded: false, user: asha });
+    vi.spyOn(projectClient, "list").mockResolvedValue([
+      row({ id: "p1", name: "Asha BCM" }),
+      row({ id: "p2", name: "Old VCU", status: "draft", stagesDone: 0, stage: "Requirements" }),
+    ]);
+    const del = vi.spyOn(projectClient, "delete").mockResolvedValue(undefined);
+    const onOpen = vi.fn();
+    render(<EmptyWorkspace onCreateNew={noop} onOpenExisting={noop} onOpenProject={onOpen} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    expect(await screen.findByText("Old VCU")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete draft Asha BCM" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete draft Old VCU" }));
+    expect(del).not.toHaveBeenCalled();                                   // asked first
+    const ask = screen.getByRole("group", { name: "Delete draft Old VCU?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(del).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Delete draft Old VCU" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Delete draft Old VCU?" })).getByRole("button", { name: "Delete" }));
+    expect(del).toHaveBeenCalledWith("p2");
+    await vi.waitFor(() => expect(screen.queryByText("Old VCU")).not.toBeInTheDocument());
+    expect(screen.getByText("Asha BCM")).toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();                                // deleting never opens the project
   });
 });
 
