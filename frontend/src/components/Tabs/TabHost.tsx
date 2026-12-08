@@ -359,7 +359,7 @@ export function TabHost() {
         {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => { setEcuEdit(true); setPicks((p) => ({ ...p, setup: "ecu" })); }} />}
         {wizard}
         {project && infoShown && <MilestonesSection key={project.id} projectId={project.id} />}
-        {project && areaUsable && (curPhase === "hwdesign" || curPhase === "swdesign" || curPhase === "vv") && (
+        {project && areaUsable && (curPhase === "hwdesign" || curPhase === "swdesign" || curPhase === "vv") && curArea !== "devenv" && (
           <StageBaselineBar key={`${project.id}:${curPhase}`} projectId={project.id} stage={curPhase} onOpenBaseline={() => setActiveTab("baseline")}
             onChanged={() => setBaselineRev((n) => n + 1)} />
         )}

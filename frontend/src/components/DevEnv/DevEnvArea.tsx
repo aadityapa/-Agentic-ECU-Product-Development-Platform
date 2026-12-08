@@ -15,7 +15,7 @@ import "./devEnv.css";
 // Development Environment Setup (Software Design): the project directory, K-Stack and its version, the IDE
 // workspace and the compiler and its version, in one place. Layout as in the approved mock-up
 // (https://claude.ai/artifact/YXnfzARh6eCtCdvGvajG7w). K-Stack, IDE & Workspace and Build read these settings.
-// Set once for the project, in Project Configuration (KARNEX, 2026-12-08): once configured the fields are shown
+// Set once for the project, the first Software Design stage (KARNEX, 2026-12-08): once configured the fields are shown
 // read-only, with "Change environment" to change them later; IDE & Workspace and Build wait until it is configured.
 
 /** The compiler names of toolVersions.ts for the build's toolchain ids. */

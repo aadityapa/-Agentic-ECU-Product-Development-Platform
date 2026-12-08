@@ -17,7 +17,7 @@ export function EnvGate({ projectId, open, children }: { projectId: string; open
   return (
     <section className="ph-new" data-testid="env-gate">
       <h2 className="ph-new__title">Set up the development environment first</h2>
-      <p className="ph-new__desc">This project's K-Stack, IDE and compiler are not set up yet. Set them once in Project Configuration;
+      <p className="ph-new__desc">This project's K-Stack, IDE and compiler are not set up yet. Set them once in Development Environment Setup, the first Software Design stage;
         you can change them later when a tool changes.</p>
       <button type="button" className="btn btn--primary" onClick={() => open("devenv")}>Set up development environment</button>
     </section>

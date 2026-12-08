@@ -42,8 +42,6 @@ export const PHASES: PhaseDef[] = [
 export const AREAS: AreaDef[] = [
   // Project Configuration
   { id: "setup", label: "Project setup", desc: "Project name, domain and ECU.", phase: "config", kind: "existing", icon: "gear", tab: "settings" },
-  // set up once for the project, changed later when a tool changes (KARNEX, 2026-12-08); IDE & Workspace and Build wait for it
-  { id: "devenv", label: "Development Environment Setup", desc: "Set once for the project: the project directory, K-Stack and its version, the IDE workspace and the compiler and its version. Change it later when a tool changes.", phase: "config", kind: "existing", icon: "code" },
   { id: "agent", label: "AI agent & access", desc: "Give the AI agent a task and approve its changes; models and access per engineer.", phase: "config", kind: "existing", icon: "chat", tab: "agent" },
   // System Engineering
   { id: "specs", label: "Collect system specifications", desc: "The project's specification files: add, keep, upload a new version or set obsolete; the networks it connects to.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
@@ -53,6 +51,9 @@ export const AREAS: AreaDef[] = [
   { id: "sysarch", label: "System architecture", desc: "Every feature with its inputs and outputs, flow diagram and flow chart, and the complete system overview.", phase: "syseng", kind: "existing", icon: "sitemap" },
   { id: "baseline", label: "Baseline", desc: "Freeze System Engineering as an approved baseline (SYS-BL vX.Y) in a milestone; the later phases work on it.", phase: "syseng", kind: "existing", icon: "check" },
   // Software Design
+  // the very first Software Design stage, set once for the project and changed only when a tool changes; not reviewed or
+  // counted in each iteration and not tied to a baseline (KARNEX, 2026-12-08 18:47 IST); IDE & Workspace and Build wait for it
+  { id: "devenv", label: "Development Environment Setup", desc: "Set once for the project, not part of each iteration: the project directory, K-Stack and its version, the IDE workspace and the compiler and its version. Change it later when a tool changes.", phase: "swdesign", kind: "existing", icon: "code" },
   { id: "swspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the software requirement, SWC and ports each one is allocated to.", phase: "swdesign", kind: "existing", icon: "doc" },
   // the software architecture comes before K-Stack, which configures it (KARNEX, 2026-12-08 18:46 IST)
   { id: "swarch", label: "Software architecture", desc: "The ECU's layered AUTOSAR architecture: platform, software components, RTE, BSW and ARXML.", phase: "swdesign", kind: "existing", icon: "sitemap", tab: "clarifications" },
