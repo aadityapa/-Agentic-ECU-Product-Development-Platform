@@ -58,8 +58,15 @@ const analyse = async (files: File[]) => {
 };
 // from Collect system specifications without documents: Analysis and Sync have nothing to do, then H/W Signals
 const throughSpecs = async () => { await analysisBtn(); await cont(); await cont(); };
-// from the ECU list: the board question, Collect (no documents), Analysis, Sync, then H/W Signals (inputs and outputs)
-const toIo = async () => { await cont(); await cont(); await throughSpecs(); };
+// on the board question: "Yes, the board is fixed" and the board itself. Nothing is picked for the engineer (the
+// requirements are not known yet), so these tests pick the Low variant (KARNEX, 2026-12-08 20:36)
+const fixBoard = async (name: RegExp = /Low variant/) => {
+  await userEvent.click(await screen.findByRole("radio", { name: /Yes, the board is fixed/ }));
+  const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
+  await userEvent.click(within(boards).getByRole("radio", { name }));
+};
+// from the ECU list: the board question (a fixed board), Collect (no documents), Analysis, Sync, then H/W Signals
+const toIo = async () => { await cont(); await fixBoard(); await cont(); await throughSpecs(); };
 // from H/W Signals: connector mapping (every proposed pin confirmed), then the features (System architecture)
 const toFns = async () => {
   await cont();
@@ -166,11 +173,18 @@ describe("SetupWizard", () => {
     expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
     await cont();
 
-    // then "Is the hardware board already fixed?": a board that fits is taken as the fixed one
+    // then "Is the hardware board already fixed?": the requirements are not known yet, so nothing is picked for the
+    // engineer; "Yes" lists the boards plainly and waits for a pick (KARNEX, 2026-12-08 20:36)
     expect(screen.getByText("Is the hardware board already fixed?")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /No, decide from the system specification/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: /Yes, the board is fixed/ }));
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
-    expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
+    for (const r of within(boards).getAllByRole("radio")) expect(r).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByText("Pick the board first, or answer No")).toBeInTheDocument();
+    await userEvent.click(within(boards).getByRole("radio", { name: /Low variant/ }));
+    expect(within(boards).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();     // the first pick is not asked about
     // the crystal and the MCU peripherals are K-Stack inputs: not asked with the board (KARNEX, 2026-12-08)
     expect(screen.queryByLabelText("Crystal frequency in MHz")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
@@ -453,7 +467,7 @@ describe("SetupWizard", () => {
     expect(screen.queryByLabelText("Add requirement documents")).not.toBeInTheDocument();
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
 
     const files = [new File(["a"], "spec.txt", { type: "text/plain" }), new File(["b"], "scan.png", { type: "image/png" })];
     expect(screen.getByText("System specifications")).toBeInTheDocument();
@@ -510,11 +524,14 @@ describe("SetupWizard", () => {
     await toFns();
     expect(screen.getByDisplayValue("Lamp outage detection")).toBeInTheDocument();
     expect(screen.getAllByDisplayValue(/central locking/i)).toHaveLength(1);
-    // the board question, asked before the documents, now uses what they ask for
+    // the board question, asked before the documents, does not hold them against the boards: the engineer's pick
+    // stays, with no recommendation and no shortfall (KARNEX, 2026-12-08 20:36)
     await userEvent.click(screen.getByRole("button", { name: /^4\s*Hardware board$/ }));
     await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
-    expect(await screen.findByText(/Chosen from the inputs and outputs you finalized and what your requirement documents ask for/)).toBeInTheDocument();
-    expect(screen.getByText(/Using 2 counts from your requirement documents \(7 high-side outputs, 2 CAN channels\)/)).toBeInTheDocument();
+    const picked = await screen.findByRole("radiogroup", { name: "Karnex board" });
+    expect(within(picked).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+    expect(picked).not.toHaveTextContent(/recommended|closest|needs \d/);
+    expect(screen.queryByText(/Using 2 counts from your requirement documents/)).not.toBeInTheDocument();
 
     // back on Collect system specifications every file is still listed, with its state; setting one obsolete
     // sends Analysis back to Pending, and Sync after it
@@ -552,12 +569,8 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await toBoard();
 
-    // "Is the hardware board already fixed?": a board that fits outright is pre-selected; not fixed is one click
-    const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
-    expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
-    const later = screen.getByRole("radio", { name: /No, decide from the system specification/ });
-    expect(later).not.toBeChecked();
-    await userEvent.click(later);
+    // "Is the hardware board already fixed?": not answered counts as No; no board is picked for the engineer
+    const later = await screen.findByRole("radio", { name: /No, decide from the system specification/ });
     expect(later).toBeChecked();
     expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
     expect(screen.getByText(/Hardware Design → Hardware architecture picks/)).toBeInTheDocument();
@@ -592,7 +605,63 @@ describe("SetupWizard", () => {
     expect(screen.getByText("Which board?")).toBeInTheDocument();
   });
 
-  it("suggests deciding later when no board fits outright", async () => {
+  it("lists the boards plainly before the requirements are known and asks before switching from one to another", async () => {
+    // even when the typical needs of the ECU are not covered by any board, the board step holds nothing against them
+    vi.spyOn(ecuSelectClient, "match").mockImplementation(async (no, r) => {
+      const m = matchResult(catalog.find((e) => e.no === no)!, r!);
+      return { ...m, matches: m.matches.map((x) => ({ ...x, status: "partial" as const, gaps: ["Analog (PWM) outputs: needs 5, board has 4"] })) };
+    });
+    render(<SetupWizard onFinish={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Project name"), "X");
+    await cont();
+    await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
+    await cont();
+    await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
+    await toBoard();
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes, the board is fixed/ }));
+    const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
+    // a plain list: no recommendation, no shortfall, no red board, no proposal from requirements
+    expect(boards).not.toHaveTextContent(/recommended|closest|does not cover|needs 5/);
+    expect(within(boards).getByRole("radio", { name: /Low variant/ }).closest("label")).toHaveTextContent(
+      "MCU Renesas RH850/F1K (100-pin). 3 digital inputs, 1 analog inputs, 2 high-side outputs, 2 H-bridge outputs, 2 PWM outputs, 1 CAN, 1 LIN.");
+    expect(screen.queryByRole("group", { name: "Board from your requirements" })).not.toBeInTheDocument();
+    expect(screen.getByText(/no board is recommended here/)).toBeInTheDocument();
+
+    // the first pick is taken as it is
+    await userEvent.click(within(boards).getByRole("radio", { name: /Low variant/ }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(document.querySelector(".is-gap")).toBeNull();
+    // from one board to another: asked first; Cancel keeps the board
+    await userEvent.click(within(boards).getByRole("radio", { name: /Karnex high/ }));
+    let ask = screen.getByRole("alertdialog", { name: "Change the hardware board" });
+    expect(ask).toHaveTextContent("Change the board from Karnex Open ECU — Low variant to Karnex high. Are you sure?");
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(within(boards).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+    expect(within(boards).getByRole("radio", { name: /Karnex high/ })).not.toBeChecked();
+    // and the change is made when confirmed, either way
+    await userEvent.click(within(boards).getByRole("radio", { name: /Karnex high/ }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Change to Karnex high" }));
+    expect(within(boards).getByRole("radio", { name: /Karnex high/ })).toBeChecked();
+    await userEvent.click(within(boards).getByRole("radio", { name: /Low variant/ }));
+    ask = screen.getByRole("alertdialog", { name: "Change the hardware board" });
+    expect(ask).toHaveTextContent("Change the board from Karnex high to Karnex Open ECU — Low variant.");
+    await userEvent.click(within(ask).getByRole("button", { name: /^Change to .*Low variant$/ }));
+    expect(within(boards).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+    await cont();
+    // going back without changing anything keeps that board
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
+    expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await cont(); await throughSpecs();    // Collect (no documents), Analysis, Sync, then H/W Signals
+    // on the inputs and outputs, once the requirements are known, the chosen board's limits are shown
+    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/on this board/).length).toBeGreaterThan(0);
+  });
+
+  it("proposes a board from the requirements on Connector mapping, once they are known, when no board covers them", async () => {
     vi.spyOn(ecuSelectClient, "match").mockImplementation(async (no, r) => {
       const m = matchResult(catalog.find((e) => e.no === no)!, r!);
       return { ...m, matches: m.matches.map((x) => ({ ...x, status: "partial" as const, gaps: ["Wheel-speed sensor inputs: needs 4, board has 0"] })) };
@@ -603,16 +672,9 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await toBoard();
-    // no board covers the requirements: "not fixed" is the answer until the engineer says otherwise
-    await waitFor(() => expect(screen.getByRole("radio", { name: /No, decide from the system specification/ })).toBeChecked());
-    expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: /Yes, the board is fixed/ }));
-    const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
-    // a board that does not cover the requirements is not called recommended
-    expect(within(boards).queryByRole("radio", { name: /\(recommended\)/ })).not.toBeInTheDocument();
-    expect(within(boards).getByRole("radio", { name: /closest, does not cover your requirements/ })).toBeInTheDocument();
-    // and a board can be proposed from the requirements, with its HSIS document
+    await cont(); await cont(); await throughSpecs();    // the board not fixed (No), then H/W Signals
+    await cont();                                        // Connector mapping: the board is confirmed first
+    expect(await screen.findByText("Which board?")).toBeInTheDocument();
     const made = { ...board, id: "hsis_x_board", name: "X board", custom: true };
     const design = vi.spyOn(ecuSelectClient, "designBoard").mockResolvedValue({ variant: made, pins: 64, replaces: false, fileName: "X_board_HSIS.docx", document: btoa("doc") });
     vi.spyOn(ecuSelectClient, "variants").mockResolvedValue([board, made]);
@@ -622,27 +684,6 @@ describe("SetupWizard", () => {
     expect(design.mock.calls[0][0]).toMatchObject({ name: "X board", gaps: ["Wheel-speed sensor inputs: needs 4, board has 0"] });
     expect(await within(card).findByRole("status")).toHaveTextContent("X board was created (64 connector pins) and added to the list.");
     expect(within(card).getByRole("link", { name: "Download X_board_HSIS.docx" })).toBeInTheDocument();
-    // the engineer can still take a board straight away: a warning says what is missing, and does not stop them
-    await userEvent.click(within(boards).getByRole("radio", { name: /Low variant/ }));
-    const warn = screen.getByRole("alertdialog", { name: "Board does not match the recommendation" });
-    expect(warn).toHaveTextContent("This board does not cover your requirements");
-    expect(within(warn).getByRole("region", { name: "What is missing" })).toHaveTextContent("Wheel-speed sensor inputs: needs 4, board has 0");
-    await userEvent.click(within(warn).getByRole("button", { name: /^Use .*Low variant anyway$/ }));
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    const low = within(boards).getByRole("radio", { name: /Low variant/ });
-    expect(low).toBeChecked();
-    expect(low.closest("label")).toHaveClass("is-gap");                    // shown in red
-    await cont();
-    // going back without changing anything keeps that board
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
-    expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    await cont(); await throughSpecs();    // Collect (no documents), Analysis, Sync, then H/W Signals
-    // on the inputs and outputs, the chosen board's limits are shown
-    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/on this board/).length).toBeGreaterThan(0);
   });
 
   it("adds a board from an HSIS document and offers it straight away", async () => {
@@ -659,6 +700,7 @@ describe("SetupWizard", () => {
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await toBoard();
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes, the board is fixed/ }));
     await screen.findByRole("radiogroup", { name: "Karnex board" });
 
     const file = new File(["x"], "Trailer_HSIS.docx");
@@ -705,6 +747,7 @@ describe("SetupWizard", () => {
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await toBoard();
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes, the board is fixed/ }));
     await screen.findByRole("radiogroup", { name: "Karnex board" });
     await userEvent.upload(screen.getByLabelText("HSIS document"), new File(["x"], "notes.docx"), { applyAccept: false });
     expect(await screen.findByText("No connector table was found.")).toBeInTheDocument();
@@ -725,7 +768,7 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     expect(screen.getByText("System specifications")).toBeInTheDocument();
     // nothing is analysed until the engineer asks for it: Analysis is the way on
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "spec.txt"), { applyAccept: false });
@@ -772,7 +815,7 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "loads.xlsx")]);
     await cont();                       // H/W Signals (inputs and outputs)
     await cont();                       // Connector mapping
@@ -814,7 +857,7 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "loads.xlsx")]);
     await cont();                       // H/W Signals (inputs and outputs)
     await cont();                       // Connector mapping
@@ -851,7 +894,7 @@ describe("SetupWizard", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "loads.xlsx")]);
     await cont();                       // H/W Signals (inputs and outputs)
     await cont();                       // Connector mapping
@@ -913,7 +956,7 @@ describe("H/W Signals", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "VCU_2W_Signal_Matrix.xlsx")]);
     await cont();                       // H/W Signals
 
@@ -1012,7 +1055,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "VCU_2W_Signal_Matrix.xlsx"), { applyAccept: false });
     await analysisBtn();
     // part of the analysis: which node this ECU is on each network
@@ -1046,7 +1089,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "spec.docx")]);
     await syncToFns();
     const docs = screen.getByRole("region", { name: "Functions from your requirement documents" });
@@ -1085,7 +1128,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "FS.docx")]);
     await syncToFns();
     await userEvent.click(screen.getByLabelText("Include Power window"));
@@ -1187,7 +1230,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     // added on Collect system specifications: the networks under the file list take them straight away
     await userEvent.upload(screen.getByLabelText("Add requirement documents"),
       [new File(["a"], "VCU_Body_CAN.dbc"), new File(["b"], "VCU_Diagnostic_CAN.dbc"), new File(["c"], "VCU_LIN1.ldf"), new File(["d"], "VCU_UDS.kdd")], { applyAccept: false });
@@ -1224,7 +1267,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "FS.docx")]);
     await syncToFns();
     await userEvent.click(screen.getByLabelText("Include Power window"));
@@ -1265,7 +1308,7 @@ describe("network nodes", () => {
     expect(general).toEqual(["Sleep current below 1 mA"]);
   });
 
-  it("warns with the gaps when a board that does not fit is chosen, lets it be used, and keeps the choice", async () => {
+  it("takes a board that does not cover the ECU's typical needs without a warning, and keeps the choice", async () => {
     const low = { ...board, id: "tiny", name: "Small board" };
     vi.spyOn(ecuSelectClient, "variants").mockResolvedValue([board, low]);
     vi.spyOn(ecuSelectClient, "match").mockResolvedValue({
@@ -1282,15 +1325,15 @@ describe("network nodes", () => {
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont();                       // the ECU, then "Is the hardware board already fixed?"
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes, the board is fixed/ }));
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     await userEvent.click(within(boards).getByRole("radio", { name: /Small board/ }));
-    // a warning with what is missing; it does not stop the engineer
-    const warn = screen.getByRole("alertdialog", { name: "Board does not match the recommendation" });
-    expect(warn).toHaveTextContent("CAN channels: needs 3, board has 2");
-    await userEvent.click(within(warn).getByRole("button", { name: "Use Small board anyway" }));
+    // the requirements are not known yet: no warning, no shortfall, not shown in red (KARNEX, 2026-12-08 20:36)
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(boards).not.toHaveTextContent(/needs 3|recommended/);
     const picked = within(boards).getByRole("radio", { name: /Small board/ });
     expect(picked).toBeChecked();
-    expect(picked.closest("label")).toHaveClass("is-gap");               // shown in red
+    expect(picked.closest("label")).not.toHaveClass("is-gap");
     // on to the next step and back: the board is saved, shown locked with Edit; Edit keeps the same board chosen
     await cont();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -1319,7 +1362,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "m.xlsx")]);
     await syncToFns();
     // a document function is never asked about; an AI suggestion is, with the document's signals passed along
@@ -1356,7 +1399,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "m.xlsx")]);
     await syncToFns();
     // nothing ticked: no viewer at all; a ticked function brings it with the function views
@@ -1418,7 +1461,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     const many = Array.from({ length: 45 }, (_, i) => new File(["a"], `VCU2W_FS_${String(i + 1).padStart(2, "0")}.docx`));
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), many.slice(0, 30), { applyAccept: false });
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), many.slice(30), { applyAccept: false });
@@ -1437,7 +1480,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
+    await cont(); await fixBoard(); await cont(); // the ECU, then "Is the hardware board already fixed?" (Yes, Low variant)
     await analyse([new File(["a"], "m.xlsx")]);
     await syncToFns();
     expect(within(screen.getByRole("region", { name: "Functions from your requirement documents" })).getByDisplayValue("Power window")).toBeInTheDocument();

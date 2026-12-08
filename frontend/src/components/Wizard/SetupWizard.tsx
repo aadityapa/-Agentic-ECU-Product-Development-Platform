@@ -48,6 +48,7 @@ import { buildIssues } from "./requirementIssues";
 import { choicesOf, defaultNodes, netKey } from "./networkNodes";
 import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
+import { boardSummary } from "./boardText";
 import { HwSignals } from "./HwSignalsTab";
 import { RequiredModulesPanel } from "../IdeBuild/RequiredModulesPanel";
 import { applyMerges, directionOf, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
@@ -254,7 +255,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [fnEdits, setFnEdits] = useState<Record<string, FunctionEdit>>(init("fnEdits", {}));
   const [fnEditing, setFnEditing] = useState<{ id: string; focus?: string } | null>(null);
   const [editMsg, setEditMsg] = useState("");
-  const [boardWarn, setBoardWarn] = useState<string | null>(null);   // the board just picked against the recommendation
+  // switching the board from one to another asks first: { from, to } (KARNEX, 2026-12-08 20:36)
+  const [boardSwap, setBoardSwap] = useState<{ from: string; to: string } | null>(null);
   const [ecuNotes, setEcuNotes] = useState<string[]>(init("ecuNotes", []));          // requirements for the whole ECU, typed on the Functions step
   const [reqDraft, setReqDraft] = useState({ target: "", text: "" });
   const [designed, setDesigned] = useState<{ id: string; name: string; pins: number; file: File } | null>(null);
@@ -465,7 +467,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           setFnSource(sel.hardware.functions.length ? "saved" : "");
           setCan(resize(sel.hardware.canChannels, sel.requirement.can, newCan));
           setLin(resize(sel.hardware.linChannels, sel.requirement.lin, newLin));
-          setChoice(sel.overridden ? sel.variantId : null);
+          setChoice(sel.variantId);               // the saved board is the engineer's: it does not follow a later match
           setEdits(editsFromSetup(vars.find((v) => v.id === sel.variantId), sel.hardware.pins));
           setSavedPlaced(placementsFromSetup(vars.find((v) => v.id === sel.variantId), completeRequirement(sel.requirement), sel.hardware.pins));
           setPeriph(peripheralsFromSetup(sel.hardware.peripherals));
@@ -612,6 +614,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   };
   const isCustomBoard = (id: string) => variants.some((v) => v.id === id && v.custom);
   const schematicOf = (id: string) => variants.find((v) => v.id === id)?.schematic ?? "";
+  /** The board ticked on the board step: the engineer's own pick (a created project: its saved board). */
+  const boardPick = choice;
+  const pickBoard = (id: string) => { setLaterPick(false); setChoice(id); };
 
   const variantId = choice ?? result?.recommendedVariantId ?? null;
   const boardVariant = variants.find((v) => v.id === variantId) ?? null;
@@ -629,8 +634,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     setSetup((c) => (c.platformId === rec ? c : { ...c, platformId: rec, platformExe: "" }));
   }, [editing, platformTouched, variant, options]);
   const match = result?.matches.find((m) => m.variantId === variantId) ?? null;
-  const sure = result?.matches.find((m) => m.recommended)?.status === "full";
-  const later = !editing && choice === null && (laterPick ?? (result ? !sure : false));
+  // the board is the engineer's pick, never a match: before the requirements are known nothing is picked, and an
+  // unanswered "Is the hardware board already fixed?" counts as "No" (KARNEX, 2026-12-08 20:36)
+  const later = !editing && choice === null && (laterPick ?? true);
   /** "Is the hardware board already fixed?": the answer, else what the board choice says. */
   const boardFixed = boardAnswer ? boardAnswer === "fixed" : !later;
   /** The board step was saved (Continue in the set-up, or a created project): shown locked until Edit. */
@@ -642,7 +648,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     if (v === "decide") { setLaterPick(true); setChoice(null); setConfirmed(false); } else setLaterPick(false);
   };
   /** The board is still open: the networks step shows every board's fit, the pin step asks first. */
-  const pending = later && !confirmed;
+  const pending = !editing && choice === null && !confirmed;
   /** On the inputs and outputs step the board is not chosen yet (it comes next), unless the
    *  engineer already chose one and came back: every board's fit is shown, no board's limits. */
   // the board question comes before the inputs and outputs: a fixed board is known there, an open one is not
@@ -1164,7 +1170,6 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       setReq(next);
       setCan((c) => resize(c, next.can, newCan));
       setLin((l) => resize(l, next.lin, newLin));
-      setChoice(null);                          // let the board follow the documents
     }
     {
       // the documents' functions come first; an AI suggestion that repeats one is dropped
@@ -1261,7 +1266,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       : docSignals.filter((s) => isHardware(s) && !notConsidered.includes(s.name)),
     issues,
     networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
-    boardMode: boardAnswer || (laterPick ? "decide" : "fixed"),
+    boardMode: boardAnswer || (boardFixed ? "fixed" : "decide"),
   });
 
   const finish = async () => {
@@ -1471,7 +1476,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     reqs: !!ecu && !!req && (!netFrom || netOk),
     analyse: nFiles === 0 ? !(editing ? serverRun : reqPhase === "run") : stages.analysis.state === "done",
     sync: nFiles === 0 || stages.sync.state === "done",
-    board: !!ecu,
+    // "Yes, the board is fixed" asks for the board itself
+    board: !!ecu && (editing || !boardFixed || choice !== null),
     io: !!req && hwPending === 0,
     net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
@@ -2145,45 +2151,37 @@ req && (
                 </p>
               )}
             </div>
-            {scan && scan.evidence.length > 0 && reqDocs.length > 0 && (
-              <p className="wiz__hint reqdocs__used">
-                Using {scan.evidence.length} count{scan.evidence.length === 1 ? "" : "s"} from your requirement document{reqDocs.length === 1 ? "" : "s"} ({scan.evidence.map((e) => `${e.value} ${e.label}`).join(", ")}).{" "}
-                <button className="wiz__linkbtn" onClick={() => setStep(steps.indexOf("reqs"))}>Change the documents</button>
-              </p>
-            )}
             {(result?.matches ?? []).length === 0 && <p className="wiz__empty wiz__empty--gap">The boards are being matched to this ECU…</p>}
             </>)}
             {stepId === "board" && ecu && !boardLocked && boardFixed && (result?.matches ?? []).length > 0 && (
             <div className="wiz__section">
               <h3 className="wiz__h3">Board</h3>
+              {/* the requirements are not known yet: a plain list, no recommendation, no fit or shortfall (KARNEX, 2026-12-08 20:36) */}
               <p className="wiz__hint">
-                {scan && scan.evidence.length > 0 && reqDocs.length > 0
-                  ? "Chosen from the inputs and outputs you finalized and what your requirement documents ask for, with the typical needs of this ECU for the rest."
-                  : "Chosen from the inputs and outputs you entered and the networks this ECU needs."}
-                {" "}It is checked again as you change the networks in the next step.
+                Pick the board this ECU is built on. The requirements are not known yet, so no board is recommended here;
+                its inputs, outputs and networks are compared with the H/W signals later, in HW Signals.
               </p>
               <div className="wiz__boards" role="radiogroup" aria-label="Karnex board">
                 {(result?.matches ?? []).map((m) => (
-                  <label key={m.variantId} className={`wiz__boardopt ${!later && variantId === m.variantId ? "is-on" : ""} ${m.status === "not_applicable" ? "is-na" : ""}${!later && variantId === m.variantId && m.status === "partial" ? " is-gap" : ""}`}>
+                  <label key={m.variantId} className={`wiz__boardopt ${boardPick === m.variantId ? "is-on" : ""} ${m.status === "not_applicable" ? "is-na" : ""}`}>
                     <input
                       type="radio"
                       name="board"
                       disabled={m.status === "not_applicable"}
-                      checked={!later && variantId === m.variantId}
+                      checked={boardPick === m.variantId}
                       onChange={() => {
-                        // the engineer's pick is kept as it is: it does not follow a later recommendation
-                        setLaterPick(false); setChoice(m.variantId);
-                        const best = result?.matches.find((x) => x.recommended);
-                        if (m.status === "partial" || (best && best.variantId !== m.variantId && best.status === "full")) setBoardWarn(m.variantId);
+                        // from one board to another: asked first; the first pick is taken as it is
+                        if (boardPick && boardPick !== m.variantId) setBoardSwap({ from: boardPick, to: m.variantId });
+                        else pickBoard(m.variantId);
                       }}
                     />
                     <span className="wiz__boardopt-name">
-                      {m.variantName}{m.recommended ? (m.status === "full" ? " (recommended)" : " (closest, does not cover your requirements)") : ""}
+                      {m.variantName}
                       {isCustomBoard(m.variantId) && <span className="wiz__boardopt-tag">from your HSIS</span>}
                       {schematicOf(m.variantId) && <span className="wiz__boardopt-tag">schematic: {schematicOf(m.variantId)}</span>}
                     </span>
                     <span className="wiz__boardopt-why">
-                      {m.status === "partial" ? m.gaps.join("; ") : m.reason}
+                      {m.status === "not_applicable" ? m.reason : boardSummary(variants.find((v) => v.id === m.variantId), m.mcu)}
                       {isCustomBoard(m.variantId) && !editing && (
                         <>
                           {" "}
@@ -2198,7 +2196,6 @@ req && (
               </div>
               {/* the crystal and the MCU peripherals are K-Stack inputs: asked on the K-Stack and IDE step (KARNEX, 2026-12-08) */}
               <HsisBoard onAdded={(id) => boardAdded(id, true)} />
-              {designCard(true)}
             </div>
             )}
           </>
@@ -2335,7 +2332,7 @@ req && (
                     </p>
                   )}
                   <button className="btn btn--primary" disabled={!picked}
-                    onClick={() => { setChoice(picked === result.recommendedVariantId ? null : picked); setConfirmed(true); setPendingBoard(null); }}>
+                    onClick={() => { setChoice(picked); setConfirmed(true); setPendingBoard(null); }}>
                     Use this board
                   </button>
                 </>
@@ -2700,6 +2697,9 @@ req && (
                 {stepId === "sync" && openIssues > 0 && stages.sync.state !== "off" && (
                   <span className="wiz__navnote">Answer or skip the {openIssues === 1 ? "open issue" : `${openIssues} open issues`} first</span>
                 )}
+                {stepId === "board" && !boardLocked && !ready.board && !!ecu && (
+                  <span className="wiz__navnote">Pick the board first, or answer No</span>
+                )}
                 {stepId === "fns" && inline && stages.sysconfig.state !== "done" && (
                   <span className="wiz__navnote">Finish HW Signals first (merge duplicates and map the connector)</span>
                 )}
@@ -2756,33 +2756,19 @@ req && (
             {editMsg} <button type="button" className="wiz__linkbtn" onClick={() => setEditMsg("")}>Dismiss</button>
           </p>
         )}
-        {boardWarn && (() => {
-          const m = result?.matches.find((x) => x.variantId === boardWarn);
-          const best = result?.matches.find((x) => x.recommended && x.status === "full" && x.variantId !== boardWarn);
-          if (!m) return null;
+        {boardSwap && (() => {
+          const nameOf = (id: string) => variants.find((v) => v.id === id)?.name ?? result?.matches.find((x) => x.variantId === id)?.variantName ?? id;
+          const from = nameOf(boardSwap.from), to = nameOf(boardSwap.to);
           return createPortal(
             <div className="fned__veil" role="presentation">
-              <div className="fned fned--small" role="alertdialog" aria-modal="true" aria-label="Board does not match the recommendation">
-                <header><h2>{m.status === "partial" ? "This board does not cover your requirements" : "This is not the recommended board"}</h2></header>
+              <div className="fned fned--small" role="alertdialog" aria-modal="true" aria-label="Change the hardware board">
+                <header><h2>Change the hardware board?</h2></header>
                 <div className="fned__body fned__review">
-                  {m.status === "partial" ? (
-                    <section className="fned__block" aria-label="What is missing">
-                      <h3>What {m.variantName} is short on</h3>
-                      <ul>{m.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
-                    </section>
-                  ) : (
-                    <section><p>{m.variantName} covers your requirements. {m.reason}</p></section>
-                  )}
-                  <section>
-                    <p>
-                      {m.status === "partial" ? "You can still use it: what is missing has to be added off-board or reduced in the next steps. " : ""}
-                      {best ? `The recommended board is ${best.variantName}: it covers everything.` : m.status === "partial" ? "No board in the list covers everything." : ""}
-                    </p>
-                  </section>
+                  <p>Change the board from <strong>{from}</strong> to <strong>{to}</strong>. Are you sure?</p>
                 </div>
                 <footer>
-                  {best ? <button type="button" className="btn" onClick={() => { setChoice(best.variantId); setBoardWarn(null); }}>Use {best.variantName} instead</button> : <span />}
-                  <button type="button" className="btn btn--primary" onClick={() => setBoardWarn(null)}>Use {m.variantName} anyway</button>
+                  <button type="button" className="btn" onClick={() => setBoardSwap(null)}>Cancel</button>
+                  <button type="button" className="btn btn--primary" onClick={() => { pickBoard(boardSwap.to); setBoardSwap(null); }}>Change to {to}</button>
                 </footer>
               </div>
             </div>,

@@ -87,7 +87,7 @@ describe("board question and H/W Signals after creation", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     await userEvent.click(within(saved).getByRole("button", { name: "Edit" }));
     expect(await screen.findByText("Is the hardware board already fixed?")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Editing the saved board. Continue saves the change.");
+    expect(screen.getByText("Editing the saved board. Continue saves the change.")).toHaveAttribute("role", "status");
     // an older project without an answer: its board counts as fixed
     expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
     // no crystal or MCU peripherals with the board: K-Stack inputs, on the Review of a created project

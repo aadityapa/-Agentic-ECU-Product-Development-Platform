@@ -1176,8 +1176,6 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .wiz__addreq textarea { resize: vertical; }
 .wiz__reqlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .wiz__reqlist li { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-.wiz__boardopt.is-gap { border-color: #e5484d !important; background: color-mix(in srgb, #e5484d 9%, transparent); }
-.wiz__boardopt.is-gap .wiz__boardopt-why { color: #ff8a8e; }
 .fned--small { width: min(620px, 100%); }
 
 /* ---- K-Stack on this PC (Local Agent) ---- */

@@ -1,15 +1,10 @@
 import { useRef, useState } from "react";
 import { ecuSelectClient, type HsisImport } from "../../api/ecuSelectClient";
+import { RESOURCE_LABEL } from "./boardText";
 
 // Add a new hardware board: its HSIS document (read into the board: connectors, pins, MCU pins) and its
 // schematic (kept with the board; not read yet). The HSIS is read first and shown; only "Add this board"
 // stores it, after which it is offered for every project (KARNEX, 2026-12-08).
-
-const LABEL: Record<string, string> = {
-  di: "digital inputs", ai: "analog inputs", wss: "wheel-speed inputs", hsOut: "high-side outputs",
-  lsOut: "low-side outputs", hbridge: "H-bridge outputs", pwmOut: "PWM outputs", can: "CAN", lin: "LIN",
-  ethernet: "Ethernet", flexray: "FlexRay", kline: "K-Line",
-};
 
 const SCHEMATIC = ".pdf,.net,.asc,.xml,.edif,.edn,.sch,.kicad_sch,.schdoc,.dsn,.zip";
 
@@ -118,7 +113,7 @@ export function HsisBoard({ onAdded, open: openFirst = false }: { onAdded: (vari
           </div>
           <dl className="hsis__facts">
             <div><dt>Connectors</dt><dd>{found.variant.connectors.map((c) => c.id).join(", ")} ({found.pins} pins)</dd></div>
-            <div><dt>Found on the connectors</dt><dd>{res.map(([k, n]) => `${n} ${LABEL[k] ?? k}`).join(", ")}</dd></div>
+            <div><dt>Found on the connectors</dt><dd>{res.map(([k, n]) => `${n} ${RESOURCE_LABEL[k] ?? k}`).join(", ")}</dd></div>
             <div><dt>MCU pin table</dt><dd>{found.mcuPins ? `${found.mcuPins} pins, used for the K-Stack pin mapping` : "Not found in the document"}</dd></div>
             {found.variant.supply && <div><dt>Supply</dt><dd>{found.variant.supply}</dd></div>}
           </dl>
