@@ -119,3 +119,9 @@
 .hwd-points__text { flex: 1 1 280px; font-size: 13px; }
 .hwd-points__btns, .hwd-points__ask { display: flex; gap: 6px; align-items: center; }
 .hwd-points__ask input { min-height: 30px; background: var(--bg-elev); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 4px 8px; }
+.hws__table td { vertical-align: top; }
+.hws__table tr.is-excluded td { opacity: .7; }
+.hws__acts { white-space: nowrap; }
+.hws__acts .hwd-btn { margin: 0 4px 4px 0; }
+.hws__filters .hwd-actions { flex-wrap: wrap; }
+.hws__why { font-size: 12px; max-width: 420px; }

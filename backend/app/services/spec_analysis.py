@@ -77,7 +77,7 @@ def _stage_inputs(project_id: str, stage: str, base: Path | None = None) -> dict
     hw = sel.hardware if sel else None
     apps = app_blocks.view(project_id, hw, base=base, ecu_name=sel.ecuName if sel else "").applications
     return {"baselineId": "", "baselineLabel": "", "apps": apps, "hw": hw,
-            "files": app_blocks._documents(project_id, base)}  # noqa: SLF001
+            "files": app_blocks._documents(project_id, base), "sel": sel}  # noqa: SLF001
 
 
 def _inputs_for(project_id: str, bid: str, base: Path | None = None) -> dict:
@@ -89,7 +89,7 @@ def _inputs_for(project_id: str, bid: str, base: Path | None = None) -> dict:
     frozen = bs.applications_for(project_id, bid, hw)
     apps = frozen.applications if frozen is not None else []
     return {"baselineId": bid, "baselineLabel": bs.label(project_id, bid), "apps": apps, "hw": hw,
-            "files": _frozen_documents(bs, project_id, bid)}
+            "files": _frozen_documents(bs, project_id, bid), "sel": sel}
 
 
 def _frozen_documents(bs, project_id: str, bid: str) -> list[tuple[str, bytes]]:
@@ -237,6 +237,7 @@ def _features(inp: dict) -> list[dict]:
                          "hash": _hash(r["id"], r["text"])})
         for r in reqs:
             r["hw"] = hw_related(r, f)
+            r["category"] = "document"
         out.append({"code": f.code, "short": short, "name": f.name, "document": doc, "asil": f.asil,
                     "purpose": a.get("purpose", ""), "derived": derived,
                     "states": [s.get("name", "") for s in f.states if s.get("name")],
@@ -246,11 +247,96 @@ def _features(inp: dict) -> list[dict]:
     return out
 
 
+_KIND_TEXT = {"di": "digital input", "ai": "analog input", "wss": "wheel-speed input", "freq": "frequency input",
+              "hsOut": "high-side output", "lsOut": "low-side output", "pwmOut": "PWM output", "hbridge": "H-bridge output",
+              "do": "digital output", "other": "signal"}
+
+
+def _hw_facts(inp: dict) -> dict | None:
+    """The hardware the baseline itself holds, as requirements Hardware Design reviews (KARNEX, 2026-12-08: "not giving all
+    requirements related to hw … i need all in list"): every finalized H/W signal, every CAN / LIN channel, the board /
+    MCU / crystal and the features' ASIL. Read even when the baseline holds no requirement documents (one taken while the
+    project was being set up)."""
+    hw, sel = inp.get("hw"), inp.get("sel")
+    reqs: list[dict] = []
+    sigs: list[dict] = []
+
+    def add(rid: str, text: str, typ: str, source: str, signals: list[str] | None = None, asil: str = "") -> None:
+        reqs.append({"id": rid, "text": text, "asil": asil, "type": typ, "verification": "", "where": source, "derived": False,
+                     "sysRef": "", "key": f"HWF:{rid}", "signals": signals or [], "notes": [], "hash": _hash(rid, text),
+                     "hw": True, "category": source})
+
+    pins = {}
+    for p in (hw.pins if hw else []):
+        if p.label:
+            pins[p.label] = f"{p.connector}.{p.pin}".strip(".")
+    for x in (hw.signals if hw else []):
+        sp = x.spec or {}
+        out = x.kind in ("hsOut", "lsOut", "pwmOut", "hbridge", "do") or (x.direction or "").lower().startswith("out")
+        pin = pins.get(x.name) or x.pin
+        parts = [f"{x.name} is a {_KIND_TEXT.get(x.kind, x.kind)}"]
+        if sp.get("type") or x.details:
+            parts.append(sp.get("type") or x.details)
+        rng = " to ".join(v for v in (sp.get("min", ""), sp.get("max", "")) if v)
+        if rng:
+            parts.append(f"range {rng} {sp.get('unit', '')}".strip())
+        if sp.get("sampling"):
+            parts.append(f"sampling / debounce {sp['sampling']}")
+        if sp.get("init"):
+            parts.append(f"initial {sp['init']}")
+        if pin:
+            parts.append(f"on pin {pin}")
+        if x.device:
+            parts.append(f"wired to {x.device}{' (' + x.option + ')' if x.option else ''}")
+        if sp.get("description"):
+            parts.append(sp["description"])
+        add(f"SIG-{x.name}", "; ".join(parts) + ".", "Hardware", "signal", [x.name])
+        sigs.append({"name": x.name, "via": "hw", "out": out, "bus": "", "msg": "", "msgId": "", "node": "", "cycle": None,
+                     "timeout": None, "init": sp.get("init", ""), "pin": pin, "pinName": "", "unit": sp.get("unit", ""),
+                     "kind": x.kind, "desc": (sp.get("description") or x.details or "")[:240], "enum": {}, "lo": None, "hi": None,
+                     "debounce": None})
+    for c in (hw.canChannels if hw else []):
+        add(f"NET-{_safe_id(c.name or 'CAN')}", f"CAN channel {c.name or 'CAN'}: {c.bitrate}{', CAN FD' if c.canFd else ''}, "
+            f"{'120 Ω termination fitted in this ECU' if c.terminated else 'no termination in this ECU'}, protocol {c.protocol}.",
+            "Network", "network")
+    for c in (hw.linChannels if hw else []):
+        add(f"NET-{_safe_id(c.name or 'LIN')}", f"LIN channel {c.name or 'LIN'}: {c.role}, {c.bitrate}, {c.nodes} nodes "
+            f"({'master pull-up 1 kΩ in this ECU' if c.role.lower().startswith('master') else 'slave'}).", "Network", "network")
+    if sel is not None:
+        board = getattr(sel, "variantName", "") or ""
+        mcu = getattr(sel, "mcu", "") or ""
+        xtal = float(getattr(hw, "crystalHz", 0) or 0) if hw else 0
+        if board or mcu:
+            add("BRD-01", f"The ECU is built on {board or 'a board decided in Hardware Design'}"
+                f"{' with the ' + mcu + ' MCU' if mcu else ''}{f', crystal {xtal / 1e6:g} MHz' if xtal else ''}.", "Hardware", "board")
+    best = ""
+    for a in inp.get("apps") or []:
+        m = re.search(r"\b([ABCD])\b", str(getattr(a, "asil", "") or "").upper().replace("ASIL", ""))
+        if m and m.group(1) > best:
+            best = m.group(1)
+    if best:
+        add("SAF-ASIL", f"The highest ASIL of the ECU's features is ASIL {best}: the hardware meets ISO 26262-5 for it.",
+            "Safety", "safety", asil=f"ASIL {best}")
+    if not reqs:
+        return None
+    return {"code": "HWF", "short": "HW", "name": "Hardware of the baseline (signals, networks, board, safety)", "document": "",
+            "asil": f"ASIL {best}" if best else "", "purpose": "What the baseline holds about the hardware itself: the finalized "
+            "H/W signals with their pins, the CAN / LIN channels, the board and MCU, and the ASIL.", "derived": False,
+            "states": [], "transitions": [], "signals": sigs, "requirements": reqs}
+
+
+def _safe_id(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "X"
+
+
 def _stage_features(inp: dict, stage: str) -> list[dict]:
     feats = _features(inp)
     if stage != "hwdesign":
         return feats
     out = []
+    facts = _hw_facts(inp)
+    if facts:
+        out.append(facts)
     for f in feats:
         keep = [r for r in f["requirements"] if r.get("hw")]
         if keep:
@@ -355,7 +441,14 @@ def view(project_id: str, stage: str, base: Path | None = None) -> dict:
         _save(project_id, st, base)
     basis = sst.get("basis") or {}
     delta = sst.get("delta")
-    empty = _why_empty(project_id, inp, out_feats, base)
+    if stage == "hwdesign":
+        docs = [f for f in out_feats if f["code"] != "HWF"]
+        empty = _why_empty(project_id, inp, docs, base)
+        if empty and any(f["code"] == "HWF" for f in out_feats):
+            empty = ("No requirement document could be read, so the list holds what the baseline itself states about the "
+                     "hardware (signals, networks, board, safety). " + empty)
+    else:
+        empty = _why_empty(project_id, inp, out_feats, base)
     return {"empty": empty, "stage": stage, "stageLabel": STAGE_LABEL[stage], "baselineId": inp["baselineId"],
             "baselineLabel": inp["baselineLabel"], "features": out_feats, "summary": summary,
             "questions": [q for q in qs if q["stage"] == stage],

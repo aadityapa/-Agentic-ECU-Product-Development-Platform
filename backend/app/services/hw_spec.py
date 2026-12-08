@@ -106,16 +106,22 @@ class HwSpecService:
 
     def items(self, project_id: str, analysis: dict | None = None) -> list[dict]:
         """Every item with its generated text and source (before the engineer's decisions)."""
+        from app.services import spec_analysis
         v = analysis or self._analysis(project_id)
+        design = self._design(project_id)
         out = []
+        # every hardware-related requirement of the baseline, in one list with the standards (KARNEX, 2026-12-08:
+        # "i need all in list and in last accept edit exclude option in list"): the HW requirement made from it is the
+        # one generated in the analysis, else made here the same way
         for f in v["features"]:
-            for r in f["requirements"]:
+            for n, r in enumerate(f["requirements"], 1):
                 link = r.get("links") or {}
-                w = link.get("hwr")
-                if r.get("status") != "accepted" or not w or r.get("suspect"):
-                    continue
+                w = link.get("hwr") if link and not r.get("suspect") else None
+                w = w or spec_analysis._hw_design(f, r, n, design)  # noqa: SLF001
                 out.append({"id": w["id"], "kind": "requirement", "topic": f"{f['short']} · {f['name']}", "standard": "",
                             "text": w["text"], "source": f"{r['id']}" + (f" (↑ {r['sysRef']})" if r.get("sysRef") else ""),
+                            "category": r.get("category", "document"), "key": r["key"], "analysis": r.get("status", ""),
+                            "question": (r.get("question") or {}).get("id", "") if r.get("status") == "question" else "",
                             "allocation": w.get("allocation", []), "asil": w.get("asil", ""), "type": w.get("type", ""),
                             "hash": _h(w["text"] + r["hash"])})
         asil = self._asil(project_id)
@@ -145,6 +151,10 @@ class HwSpecService:
                 it["generated"], it["text"] = it["text"], d.get("text", it["text"])
             if it["state"] == "excluded":
                 it["reason"] = d.get("reason", "")
+            if not d and it["kind"] == "requirement" and it.get("analysis") in ("na", "deferred"):
+                # decided in the analysis above: not for hardware, or deferred by System Engineering
+                it.update(state="excluded", reason="Not for hardware (analysis)" if it["analysis"] == "na"
+                          else "Deferred by System Engineering: decided in a future release")
         last = st["versions"][-1] if st["versions"] else None
         current = self._content(items)
         frozen = bool(last) and last["hash"] == _h(current)
@@ -162,16 +172,21 @@ class HwSpecService:
                 if k not in now:
                     changes.append({"id": k, "kind": "removed", "text": b["text"]})
         undecided = [i["id"] for i in items if not i["state"]]
-        reqs = [i for i in items if i["kind"] == "requirement"]
+        reqs = [i for i in items if i["kind"] in ("requirement", "added")]
+        live_reqs = sum(1 for i in reqs if i["state"] in ("accepted", "edited"))
         return {"baselineLabel": analysis.get("baselineLabel", ""), "items": items,
                 "counts": {"total": len(items), "requirements": len(reqs), "undecided": len(undecided),
                            "accepted": sum(1 for i in items if i["state"] in ("accepted", "edited")),
                            "excluded": sum(1 for i in items if i["state"] == "excluded")},
                 "frozen": frozen, "version": last["version"] if last else "", "frozenAt": last["at"] if last else "",
                 "frozenBy": last["by"] if last else "", "changes": changes,
-                "canFreeze": not undecided and bool(reqs) and not frozen,
-                "why": ("" if frozen else "No hardware requirement yet: accept requirements above and generate their hardware requirements."
-                        if not reqs else "Decide every item first." if undecided else ""),
+                "canFreeze": not undecided and live_reqs > 0 and not frozen,
+                "why": ("" if frozen else
+                        "Freeze needs at least one hardware requirement: the baseline gave none (no requirement document, no "
+                        "H/W signal). Add one with Add item, or choose a baseline that holds them." if not reqs else
+                        f"Decide every item first: {len(undecided)} not decided yet ({', '.join(undecided[:5])}"
+                        f"{' …' if len(undecided) > 5 else ''})." if undecided else
+                        "Freeze needs at least one hardware requirement that is not excluded." if not live_reqs else ""),
                 "versions": [{k: v for k, v in x.items() if k != "items"} for x in reversed(st["versions"])],
                 "asil": self._asil(project_id)}
 
@@ -193,13 +208,35 @@ class HwSpecService:
                 raise HwSpecError("Say why the item is excluded.")
             if state == "edited" and not text.strip():
                 raise HwSpecError("Write the item's text.")
+            if it["kind"] == "requirement" and state in ("accepted", "edited") and it.get("analysis") == "question":
+                raise HwSpecError(f"{it['source']} has an open question to System Engineering: it is answered first (or withdraw it).")
             if not state:
                 st["decisions"].pop(iid, None)
                 continue
             st["decisions"][iid] = {"state": state, "hash": it["hash"], "text": text.strip()[:2000] if state == "edited" else "",
                                     "reason": reason.strip()[:500] if state == "excluded" else "", "by": by[:80], "at": _now()}
         self._save(project_id, st)
+        # the system requirement's review follows the decision in the list: accepted (with its hardware requirement made and
+        # allocated) or not for hardware
+        from app.services import spec_analysis as sa
+        keys = [items[i]["key"] for i in ids if items[i]["kind"] == "requirement" and items[i].get("analysis") not in ("deferred",)]
+        if keys:
+            base = self.data_dir if self.data_dir != Path(settings.data_dir) else None
+            if state in ("accepted", "edited"):
+                sa.review(project_id, "hwdesign", keys, "accepted", by, base=base)
+                sa.generate(project_id, "hwdesign", keys, by, base=base)
+            elif state == "excluded":
+                sa.review(project_id, "hwdesign", keys, "na", by, base=base)
+            else:
+                sa.review(project_id, "hwdesign", keys, "", by, base=base)
         return self.view(project_id)
+
+    def _design(self, project_id: str):
+        from app.services.hw_design import HwDesignService
+        try:
+            return HwDesignService(self.data_dir).get(project_id)
+        except Exception:  # noqa: BLE001
+            return None
 
     def add(self, project_id: str, topic: str, text: str, standard: str = "", by: str = "") -> dict:
         if not text.strip():

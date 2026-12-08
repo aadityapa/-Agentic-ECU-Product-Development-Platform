@@ -6,6 +6,9 @@ export interface HwSpecItem {
   id: string; kind: "requirement" | "standard" | "added"; topic: string; standard: string; text: string; source: string;
   allocation: HwAllocation[]; asil: string; type: string; note?: string; state: HwSpecState; changed: boolean;
   generated?: string; reason?: string; decided: { by: string; at: string } | null;
+  /** requirement items: where it comes from (document / signal / network / board / safety), its key in the analysis, the
+   *  analysis's review status and an open question's id */
+  category?: string; key?: string; analysis?: string; question?: string;
 }
 export interface HwSpecView {
   baselineLabel: string; items: HwSpecItem[];

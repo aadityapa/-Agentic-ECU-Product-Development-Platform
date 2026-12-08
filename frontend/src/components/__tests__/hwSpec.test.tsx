@@ -12,7 +12,7 @@ const SPEC = "/api/projects/p1/hw-spec";
 const item = (over: Partial<HwSpecItem>): HwSpecItem => ({
   id: "HW-REQ-PWR-001", kind: "requirement", topic: "FS_01 · Power Mode", standard: "", text: "On HW_KL15_In = 1 the VCU shall leave SLEEP.",
   source: "PWR-REQ-001", allocation: [{ signal: "HW_KL15_In", element: "HWE-04", elementName: "Digital inputs", interface: "IF-HW_KL15_In", pin: "X1.02", circuit: "", what: "Input" }],
-  asil: "QM", type: "Functional", state: "", changed: false, decided: null, ...over,
+  asil: "QM", type: "Functional", state: "", changed: false, decided: null, category: "document", key: "PWR:PWR-REQ-001", ...over,
 });
 const spec = (over: Partial<HwSpecView> = {}): HwSpecView => ({
   baselineLabel: "SYS-BL v1.0",
@@ -37,11 +37,17 @@ describe("Hardware specification", () => {
   it("lists the HW requirements with their allocation and the standards; Freeze waits until every item is decided", async () => {
     serve({ [`GET ${SPEC}`]: () => spec() });
     render(<HwSpecPanel projectId="p1" />);
-    const req = await screen.findByRole("listitem", { name: "HW-REQ-PWR-001" });
-    expect(req).toHaveTextContent("From PWR-REQ-001 → HWE-04 · IF-HW_KL15_In · pin X1.02");
-    expect(screen.getByRole("heading", { name: /Standards · EMC emissions/ })).toBeInTheDocument();
-    expect(screen.getByRole("listitem", { name: "STD-EMC-01" })).toHaveTextContent("CISPR 25");
+    const req = await screen.findByRole("row", { name: "HW-REQ-PWR-001" });
+    expect(req).toHaveTextContent("System requirement · PWR-REQ-001");
+    expect(req).toHaveTextContent("HWE-04 · IF-HW_KL15_In · pin X1.02");
+    // the actions are at the end of the row
+    const cells = within(req).getAllByRole("cell");
+    expect(within(cells[cells.length - 1]).getAllByRole("button").map((b) => b.textContent)).toEqual(["Accept", "Edit", "Exclude", "Question"]);
+    expect(screen.getByRole("row", { name: "STD-EMC-01" })).toHaveTextContent("Standard · CISPR 25");
     expect(screen.getByRole("button", { name: "Freeze" })).toBeDisabled();
+    expect(screen.getByLabelText("Why Freeze is not possible")).toHaveTextContent("Decide every item first.");
+    await userEvent.click(screen.getByRole("button", { name: /^Standards/ }));
+    expect(screen.queryByRole("row", { name: "HW-REQ-PWR-001" })).not.toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Specification state" })).toHaveTextContent("Draft: 2 of 2 items to review");
   });
 
@@ -53,11 +59,11 @@ describe("Hardware specification", () => {
     });
     const opened: string[] = [];
     render(<HwSpecPanel projectId="p1" onOpenTab={(t) => opened.push(t)} />);
-    const std = await screen.findByRole("listitem", { name: "STD-EMC-01" });
+    const std = await screen.findByRole("row", { name: "STD-EMC-01" });
     await userEvent.click(within(std).getByRole("button", { name: "Exclude" }));
     await userEvent.type(within(std).getByLabelText("Why STD-EMC-01 is excluded"), "Covered by OEM spec");
-    await userEvent.click(within(std).getByRole("button", { name: "Exclude" }));
-    const req = screen.getByRole("listitem", { name: "HW-REQ-PWR-001" });
+    await userEvent.click(within(std).getAllByRole("button", { name: "Exclude" })[0]);          // the one beside the reason
+    const req = screen.getByRole("row", { name: "HW-REQ-PWR-001" });
     await userEvent.click(within(req).getByRole("button", { name: "Edit" }));
     const box = within(req).getByLabelText("Text of HW-REQ-PWR-001");
     await userEvent.clear(box);
