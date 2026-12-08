@@ -1,0 +1,11 @@
+/* Tool and Environment Setup (Hardware Design): devEnv.css and ideBuild.css give the layout; only what is new here. */
+.hwenv__tabs { margin: 2px 0; }
+.hwenv__checks { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ib-text); }
+.hwenv__checks label { display: flex; gap: 8px; align-items: center; }
+.hwenv__checks--grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.hwenv .ideb__table .ideb__input { min-height: 30px; padding: 4px 6px; min-width: 90px; }
+.hwenv__board { width: 100%; max-width: 340px; height: auto; display: block; }
+.hwenv__pcb { fill: rgba(46, 125, 50, .25); stroke: var(--ib-ok); stroke-width: 1.5; }
+.hwenv__conn { fill: var(--ib-warn); }
+.hwenv__keep { fill: none; stroke: var(--ib-err); stroke-dasharray: 3 2; }
+.hwenv__dim { fill: var(--ib-dim); font-size: 10px; }

@@ -24,6 +24,7 @@ import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { DevEnvArea } from "../DevEnv/DevEnvArea";
+import { HwEnvArea } from "../HwEnv/HwEnvArea";
 import { EnvGate } from "../DevEnv/EnvGate";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
@@ -124,6 +125,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
+    case "hwenv": return <HwEnvArea key={project.id} project={project} onOpenTab={open} />;
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /><PeripheralSettingsPanel project={project} /></>);
     // IDE & Workspace and Build wait until the development environment is set up (Project Configuration)
     // Build holds the IDE project and its build (the IDE & Workspace tab is gone: its tools are set in Development Environment Setup)
@@ -359,7 +361,7 @@ export function TabHost() {
         {project && infoShown && <ProjectSetupSummary name={project.name} facts={facts} onChangeEcu={() => { setEcuEdit(true); setPicks((p) => ({ ...p, setup: "ecu" })); }} />}
         {wizard}
         {project && infoShown && <MilestonesSection key={project.id} projectId={project.id} />}
-        {project && areaUsable && (curPhase === "hwdesign" || curPhase === "swdesign" || curPhase === "vv") && curArea !== "devenv" && (
+        {project && areaUsable && (curPhase === "hwdesign" || curPhase === "swdesign" || curPhase === "vv") && curArea !== "devenv" && curArea !== "hwenv" && (
           <StageBaselineBar key={`${project.id}:${curPhase}`} projectId={project.id} stage={curPhase} onOpenBaseline={() => setActiveTab("baseline")}
             onChanged={() => setBaselineRev((n) => n + 1)} />
         )}

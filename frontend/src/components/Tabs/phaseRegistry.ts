@@ -62,6 +62,7 @@ export const AREAS: AreaDef[] = [
   { id: "release", label: "Release software", desc: "Make a release from a passed build, marked with its System Engineering baseline: files, hashes and release notes.", phase: "swdesign", kind: "existing", icon: "box" },
   { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU through its bootloader with K-Flash.", phase: "swdesign", kind: "existing", icon: "bolt", tab: "flash" },
   // Hardware Design
+  { id: "hwenv", label: "Tool and Environment Setup", desc: "Set once for the project, before the hardware is designed: the EDA tool and its version, libraries and parts, the board's form factor, design rules and export pack, and the bench for testing the board.", phase: "hwdesign", kind: "existing", icon: "gear" },
   { id: "hwarch", label: "Hardware architecture", desc: "AI Hardware Architecture Specification (ASPICE HWE.1 / HWE.2): MCU choice, I/O sizing, block diagram, interfaces, power modes, safety, traceability.", phase: "hwdesign", kind: "existing", icon: "cube" },
   { id: "circuit", label: "Circuit design", desc: "Input conditioning, output drivers and protection circuits per signal.", phase: "hwdesign", kind: "existing", icon: "pulse" },
   { id: "schematic", label: "Schematic design", desc: "Schematic sheets, net list and electrical rule check from the circuit blocks.", phase: "hwdesign", kind: "existing", icon: "file" },
