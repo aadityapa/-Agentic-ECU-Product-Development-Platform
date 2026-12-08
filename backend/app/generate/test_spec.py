@@ -410,7 +410,9 @@ def build_feature(f: Feature) -> list[dict]:
             steps = [step("man", t=f"Bring about: {t.get('condition', '')}")]
         timeout = re.match(r"\s*timeout\s+(.*)$", t.get("condition", ""), re.I)
         if timeout:
-            steps = [step("wait", ms=f"{re.split(r'\s+or\s+', timeout.group(1), flags=re.I)[0].strip()} + 100", why="the awaited answer never comes")]
+            # (split outside the f-string: a backslash inside an f-string expression needs Python 3.12; CI runs 3.11)
+            limit = re.split(r"\s+or\s+", timeout.group(1), flags=re.I)[0].strip()
+            steps = [step("wait", ms=f"{limit} + 100", why="the awaited answer never comes")]
         exp: list[dict] = []
         if state and tgt.upper() in state_val:
             exp.append(step("exp", s=state.name, v=state_val[tgt.upper()], ms=within(state)))

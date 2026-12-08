@@ -120,7 +120,7 @@ describe("set-up steps inside their areas", () => {
     expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
     expect(within(screen.getByRole("tablist", { name: "Set-up steps" })).getAllByRole("tab").map((t) => t.textContent))
       .toEqual(["ECU", "Hardware board"]);
-    expect(screen.getByText("Vehicle domain").closest("p")).toHaveTextContent("Vehicle domain Body");
+    expect((await screen.findByText("Vehicle domain")).closest("p")).toHaveTextContent("Vehicle domain Body");
     expect(screen.queryByText("Which vehicle domain is this ECU in?")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     // nothing to show beside the ECU list yet: no viewer, the form takes the full width
@@ -134,7 +134,7 @@ describe("set-up steps inside their areas", () => {
     await userEvent.click(await within(pop).findByRole("button", { name: /^Body/ }));
     expect(screen.queryByRole("dialog", { name: /vehicle domain/ })).not.toBeInTheDocument();
     expect(await screen.findByText("Which ECU?")).toBeInTheDocument();
-    expect(screen.getByText("Vehicle domain").closest("p")).toHaveTextContent("Body");
+    expect((await screen.findByText("Vehicle domain")).closest("p")).toHaveTextContent("Body");
     // another area, and back: no pop-up again
     await userEvent.click(within(screen.getByTestId("phasebar")).getByRole("tab", { name: /System Engineering/ }));
     await userEvent.click(within(screen.getByTestId("phasebar")).getByRole("tab", { name: /Project Configuration/ }));

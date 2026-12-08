@@ -68,7 +68,9 @@ def test_powershell_scan_reads_registry_install_folders_and_path():
 def test_the_script_installed_beside_the_agent_is_the_generated_one():
     """tools/Scan-ECU-Tools.ps1 (copied beside the K-Stack agent by setup-kstack-agent.bat) never drifts."""
     on_disk = (ROOT / "tools" / "Scan-ECU-Tools.ps1").read_bytes().decode("utf-8-sig")
-    assert on_disk == tool_scan.ps_script(), "regenerate tools/Scan-ECU-Tools.ps1 from tool_scan.ps_script()"
+    # line endings depend on the checkout (git stores the file with LF; PowerShell runs either), the content must match
+    same = on_disk.replace("\r\n", "\n") == tool_scan.ps_script().replace("\r\n", "\n")
+    assert same, "regenerate tools/Scan-ECU-Tools.ps1 from tool_scan.ps_script()"
     assert "Scan-ECU-Tools.ps1" in (ROOT / "tools" / "setup-kstack-agent.bat").read_text(encoding="utf-8")
 
 
