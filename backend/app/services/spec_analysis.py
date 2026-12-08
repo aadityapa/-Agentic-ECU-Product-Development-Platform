@@ -441,6 +441,27 @@ def view(project_id: str, stage: str, base: Path | None = None) -> dict:
         _save(project_id, st, base)
     basis = sst.get("basis") or {}
     delta = sst.get("delta")
+    first = bool(delta) and (bool(delta.get("first")) or (bool(delta["items"]) and not delta.get("unchanged")
+                                                           and all(i["kind"] == "added" for i in delta["items"])))
+    if delta and first:
+        # the earlier baseline held no requirement: no change to accept, every requirement is reviewed as it is
+        delta = {**delta, "items": [], "first": True}
+    # the register: each requirement shows what the last sync changed in it; removed ones are kept, marked removed
+    changes = {i["key"]: i for i in (delta or {}).get("items", []) if i["kind"] != "removed"}
+    here = set()
+    for f in out_feats:
+        for r in f["requirements"]:
+            here.add(r["key"])
+            c = changes.get(r["key"])
+            r["change"] = ({"kind": c["kind"], "fromLabel": delta["fromLabel"], "toLabel": delta["toLabel"], "diff": c["diff"],
+                            "status": c["status"], "by": c.get("by", "")} if c else None)
+    retired = {k: dict(v) for k, v in (sst.get("retired") or {}).items()}
+    for i in (delta or {}).get("items", []):                # a sync made before the register kept them
+        if i["kind"] == "removed" and i["key"] not in retired:
+            retired[i["key"]] = {"key": i["key"], "id": i["id"], "text": i["oldText"], "feature": i["feature"], "featureCode": i["featureCode"],
+                                 "sysRef": "", "lastStatus": "", "removedIn": delta["toLabel"], "removedInId": delta["toId"],
+                                 "lastIn": delta["fromLabel"], "at": delta.get("at", ""), "accepted": i["status"] == "accepted"}
+    retired_list = sorted((v for k, v in retired.items() if k not in here), key=lambda v: (v["featureCode"], v["id"]))
     if stage == "hwdesign":
         docs = [f for f in out_feats if f["code"] != "HWF"]
         empty = _why_empty(project_id, inp, docs, base)
@@ -454,7 +475,8 @@ def view(project_id: str, stage: str, base: Path | None = None) -> dict:
             "questions": [q for q in qs if q["stage"] == stage],
             "sync": {"basisId": basis.get("baselineId", ""), "basisLabel": basis.get("label", ""),
                      "behind": bool(inp["baselineId"]) and basis.get("baselineId") not in (None, "", inp["baselineId"])},
-            "delta": {**delta, "open": sum(1 for i in delta["items"] if i["status"] == "open")} if delta else None}
+            "delta": {**delta, "first": first, "open": sum(1 for i in delta["items"] if i["status"] == "open")} if delta else None,
+            "retired": retired_list}
 
 
 def _why_empty(project_id: str, inp: dict, feats: list[dict], base: Path | None) -> str:
@@ -563,15 +585,30 @@ def sync(project_id: str, stage: str, by: str = "", base: Path | None = None) ->
             items.append({"key": k, "id": o["id"], "feature": o["feature"], "featureCode": o["featureCode"], "kind": "removed",
                           "oldText": o["text"], "newText": "", "diff": [{"t": "del", "s": o["text"]}],
                           "tests": [t["id"] for t in (links.get(k) or {}).get("tests", [])]})
+    first = not old            # the earlier baseline held no requirement: nothing to compare, a first analysis
+    if first:
+        items = []
     for i in items:
         i.update(status="open", by="", at="")
+    # the register keeps every requirement it ever listed: one a baseline removes stays, marked removed
+    retired = sst.setdefault("retired", {})
+    for k in list(retired):
+        if k in new:
+            retired.pop(k)                     # back in this baseline
+    for i in items:
+        if i["kind"] == "removed":
+            o = old[i["key"]]
+            retired[i["key"]] = {"key": i["key"], "id": o["id"], "text": o["text"], "feature": o["feature"], "featureCode": o["featureCode"],
+                                 "sysRef": o.get("sysRef", ""), "lastStatus": (sst["reviews"].get(i["key"]) or {}).get("status", ""),
+                                 "removedIn": inp["baselineLabel"], "removedInId": inp["baselineId"], "lastIn": basis.get("label", ""),
+                                 "at": _now(), "accepted": False}
     carried = 0
     if stage == "vv" and basis.get("baselineId"):
         from app.services import test_catalogue
         carried = test_catalogue.carry_over(project_id, basis["baselineId"], inp["baselineId"], inp["baselineLabel"],
                                             basis.get("label", ""), {k: r["hash"] for k, r in new.items()}, base)
     sst["delta"] = {"fromId": basis.get("baselineId", ""), "fromLabel": basis.get("label", ""), "toId": inp["baselineId"],
-                    "toLabel": inp["baselineLabel"], "at": _now(), "by": by[:80], "items": items,
+                    "toLabel": inp["baselineLabel"], "at": _now(), "by": by[:80], "items": items, "first": first,
                     "unchanged": sum(1 for k in new if k in old and old[k]["hash"] == new[k]["hash"]), "carried": carried}
     sst["basis"] = {"baselineId": inp["baselineId"], "label": inp["baselineLabel"], "at": _now(), "by": by[:80]}
     _save(project_id, st, base)
@@ -605,6 +642,8 @@ def accept_changes(project_id: str, stage: str, keys: list[str] | None, by: str 
                 sst["reviews"][it["key"]] = {"status": "accepted", "hash": r["hash"], "by": by[:80], "at": at}
         else:
             retire += it["tests"]
+            if it["key"] in sst.get("retired", {}):
+                sst["retired"][it["key"]].update(accepted=True, acceptedBy=by[:80], acceptedAt=at)
         d = next(x for x in sst["delta"]["items"] if x["key"] == it["key"])
         d.update(status="accepted", by=by[:80], at=at)
     _save(project_id, st, base)
@@ -634,6 +673,10 @@ def review(project_id: str, stage: str, keys: list[str], status: str, by: str = 
             st["stages"][stage]["reviews"][k] = {"status": status, "hash": r["hash"], "by": by[:80], "at": _now()}
         else:
             st["stages"][stage]["reviews"].pop(k, None)
+        # reviewing a requirement the last sync added or changed is accepting that change
+        for i in (st["stages"][stage].get("delta") or {}).get("items", []):
+            if i["key"] == k and i["kind"] != "removed" and i["status"] == "open" and status:
+                i.update(status="accepted", by=by[:80], at=_now())
     _save(project_id, st, base)
     return view(project_id, stage, base)
 

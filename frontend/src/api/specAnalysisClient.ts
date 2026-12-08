@@ -40,6 +40,8 @@ export interface SpecRequirement {
   signals: string[]; notes: string[]; hash: string;
   status: ReviewStatus; by: string; at: string; changed: boolean; suspect: boolean;
   question: SpecQuestion | null; links: SpecLinks | null;
+  /** what the last sync to a newer baseline changed in it (null: unchanged); reviewing it accepts the change */
+  change?: { kind: "added" | "changed"; fromLabel: string; toLabel: string; diff: { t: "same" | "del" | "add"; s: string }[]; status: "open" | "accepted"; by: string } | null;
   /** V&V: the state of each linked test case in the baseline's test catalogue */
   testStates?: Record<string, string>;
   /** V&V: covered = an approved test case; no_tests / draft / in_review = pending test specification; na = not testable */
@@ -72,6 +74,14 @@ export interface DeltaItem {
 export interface SpecDelta {
   fromId: string; fromLabel: string; toId: string; toLabel: string; at: string; by: string;
   items: DeltaItem[]; unchanged: number; carried: number; open: number;
+  /** the earlier baseline held no requirement: a first analysis, nothing to compare */
+  first?: boolean;
+}
+
+/** A requirement a newer baseline removed: kept in the register, marked removed. */
+export interface RetiredRequirement {
+  key: string; id: string; text: string; feature: string; featureCode: string; sysRef: string; lastStatus: string;
+  removedIn: string; removedInId: string; lastIn: string; at: string; accepted: boolean;
 }
 
 export interface SpecView {
@@ -83,6 +93,8 @@ export interface SpecView {
   sync?: { basisId: string; basisLabel: string; behind: boolean };
   /** the changes found at the last sync */
   delta?: SpecDelta | null;
+  /** requirements newer baselines removed, kept in the register */
+  retired?: RetiredRequirement[];
 }
 
 async function json<T>(r: Response): Promise<T> {

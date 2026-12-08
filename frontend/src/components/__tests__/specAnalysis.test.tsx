@@ -154,30 +154,56 @@ describe("baseline sync and changes (V&V)", () => {
     ],
   });
 
-  it("syncs on its own when V&V moved to a newer baseline, shows the word changes and accepts them by hand", async () => {
+  const change = (status: "open" | "accepted") => ({ kind: "changed" as const, fromLabel: "SYS-BL v1.1", toLabel: "SYS-BL v1.2", status, by: status === "accepted" ? "Asha" : "",
+    diff: [{ t: "same" as const, s: "When Closed" }, { t: "add" as const, s: "for 50 ms" }, { t: "same" as const, s: "the VCU shall enable." }] });
+  const gone = (accepted: boolean) => [{ key: "PWR:PWR-REQ-009", id: "PWR-REQ-009", text: "Old requirement.", feature: "Power Mode Management", featureCode: "PWR",
+    sysRef: "", lastStatus: "accepted", removedIn: "SYS-BL v1.2", removedInId: "BL-002", lastIn: "SYS-BL v1.1", at: "", accepted }];
+
+  it("syncs on its own when V&V moved to a newer baseline and marks each change on its requirement in the register", async () => {
     const behind = { ...viewOf([R1(), R3()]), baselineLabel: "SYS-BL v1.2", sync: { basisId: "BL-001", basisLabel: "SYS-BL v1.1", behind: true }, delta: null };
-    const synced = { ...behind, sync: { basisId: "BL-002", basisLabel: "SYS-BL v1.2", behind: false }, delta: delta("open"),
+    const synced = { ...behind, sync: { basisId: "BL-002", basisLabel: "SYS-BL v1.2", behind: false }, delta: delta("open"), retired: gone(false),
+      features: [{ ...behind.features[0], requirements: [R1(), R3({ change: change("open") })] }],
       summary: { total: 2, reviewed: 1, done: 1, questions: 0, linked: 1, testable: 2, covered: 1, pending: 1, coverage: 50 } };
-    const accepted = { ...synced, delta: delta("accepted"),
-      features: [{ ...synced.features[0], requirements: [R1(), R3({ status: "accepted", coverage: "no_tests" })] }],
+    const accepted = { ...synced, delta: delta("accepted"), retired: gone(true),
+      features: [{ ...synced.features[0], requirements: [R1(), R3({ status: "accepted", coverage: "no_tests", change: change("accepted") })] }],
       summary: { ...synced.summary, testable: 3, pending: 2, coverage: 33 } };
-    serve((url) => (url.endsWith("/sync") ? synced : url.endsWith("/accept-changes") ? accepted : behind));
+    serve((url) => (url.endsWith("/sync") ? synced : url.endsWith("/accept-changes") || url.endsWith("/review") ? accepted : behind));
     render(<SpecAnalysisArea project={project} stage="vv" />);
     const p2 = await screen.findByRole("region", { name: "Baseline changes" });
     expect(await within(p2).findByLabelText("Change counts")).toBeInTheDocument();
     // the sync ran by itself, once; nothing was accepted without the engineer
     expect(calls.filter((c) => c.url.endsWith("/sync"))).toHaveLength(1);
     expect(calls.some((c) => c.url.endsWith("/accept-changes"))).toBe(false);
-    expect(within(p2).getByLabelText("Change counts")).toHaveTextContent("0 added · 1 changed · 1 removed · 4 unchanged · 7 reviewed or approved test cases carried over · 2 to accept");
-    const diff = within(p2).getByLabelText("Difference of PWR-REQ-003");
-    expect(diff.querySelector("ins")).toHaveTextContent("for 50 ms");
-    expect(p2).toHaveTextContent("Test cases retired on acceptance: TS_PWR_R009");
+    expect(within(p2).getByLabelText("Change counts")).toHaveTextContent("0 new · 1 changed · 1 removed · 4 unchanged · 7 reviewed or approved test cases carried over · 2 to accept");
+    // the change is on the requirement, in the register, with its own ID
+    const group = screen.getByRole("region", { name: "Requirements of Power Mode Management" });
+    const mark = within(group).getByLabelText("Change of PWR-REQ-003");
+    expect(mark).toHaveTextContent("Changed in SYS-BL v1.2");
+    expect(within(mark).getByLabelText("Difference of PWR-REQ-003").querySelector("ins")).toHaveTextContent("for 50 ms");
+    // the removed requirement stays listed
+    const removed = within(group).getByRole("list", { name: "Removed requirements" });
+    expect(removed).toHaveTextContent("PWR-REQ-009Removed in SYS-BL v1.2");
+    expect(removed.querySelector("del")).toHaveTextContent("Old requirement.");
     expect(screen.getByLabelText("Test coverage")).toHaveTextContent("Test coverage 1 / 2 accepted requirements (50 %) have an approved test case · 1 pending");
-    await userEvent.click(within(p2).getByRole("button", { name: "Accept change" }));
-    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/vv/accept-changes", body: { keys: ["PWR:PWR-REQ-003"] } });
-    expect(await screen.findByText("Every change is accepted.")).toBeInTheDocument();
+    await userEvent.click(within(removed).getByRole("button", { name: "Accept removal" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/vv/accept-changes", body: { keys: ["PWR:PWR-REQ-009"] } });
+    expect(await within(screen.getByRole("list", { name: "Removed requirements" })).findByText("Removal accepted")).toBeInTheDocument();
+    expect(screen.getByLabelText("Change of PWR-REQ-003")).toHaveTextContent("change accepted by Asha");
     expect(screen.getByLabelText("Test coverage")).toHaveTextContent("(33 %)");
-    expect(screen.getByText("Pending test specification · no test case")).toBeInTheDocument();
+    // only the changed requirements
+    await userEvent.click(screen.getByLabelText("Show only changed requirements"));
+    expect(screen.queryByText(/PWR-REQ-001/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Change of PWR-REQ-003")).toBeInTheDocument();
+  });
+
+  it("an earlier baseline without requirements is a first analysis, not a list of additions", async () => {
+    serve(() => ({ ...viewOf([R1(), R3()]), baselineLabel: "SYS-BL v2.0", sync: { basisId: "BL-002", basisLabel: "SYS-BL v2.0", behind: false },
+      delta: { ...delta("open"), fromLabel: "SYS-BL v1.0", toLabel: "SYS-BL v2.0", items: [], open: 0, unchanged: 0, first: true } }));
+    render(<SpecAnalysisArea project={project} stage="vv" />);
+    const p2 = await screen.findByRole("region", { name: "Baseline changes" });
+    expect(p2).toHaveTextContent("First analysis on SYS-BL v2.0: SYS-BL v1.0 held no requirement, so there is nothing to compare.");
+    expect(within(p2).queryByRole("button", { name: /Accept all changes/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Requirements of Power Mode Management" })).toHaveTextContent("PWR-REQ-003");
   });
 });
 

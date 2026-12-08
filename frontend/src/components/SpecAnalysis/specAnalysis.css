@@ -128,3 +128,9 @@
 .ssa-all{display:flex;flex-direction:column;gap:12px}
 .ssa-group{border:1px solid var(--border);border-radius:10px;padding:8px 10px}
 .ssa-group h4{margin:0;font-size:14px}
+/* the register: a change on its requirement, removed requirements kept (KARNEX, 2026-12-08) */
+.ssa-change{margin:4px 0 0;font-size:12.5px}
+.ssa-change .ssa-diff{margin:4px 0 0}
+.ssa-sync .ssa-card__head .ssa-delta__counts{margin:0}
+.ssa-req.is-removed{opacity:.75;box-shadow:inset 3px 0 0 var(--err)}
+.ssa-req.is-removed del{color:var(--text-dim)}

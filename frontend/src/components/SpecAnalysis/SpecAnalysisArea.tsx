@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../types/project";
 import {
-  specAnalysisClient, type DeltaItem, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
+  specAnalysisClient, type DeltaItem, type RetiredRequirement, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
 } from "../../api/specAnalysisClient";
 
 const COVERAGE_TEXT: Record<string, string> = {
@@ -15,23 +15,21 @@ const COVERAGE_TEXT: Record<string, string> = {
   in_review: "Pending test specification · test cases in review",
 };
 const TEST_STATE: Record<string, string> = { draft: "draft", changed: "changed", reviewed: "reviewed", approved: "approved", retired: "retired" };
-const KIND_TEXT: Record<DeltaItem["kind"], string> = { added: "Added", changed: "Changed", removed: "Removed" };
 
 function coveragePill(r: SpecRequirement) {
   if (!r.coverage || r.coverage === "na") return null;
   return <span className={`ssa-pill ${r.coverage === "covered" ? "is-ok" : "is-warn"}`}>{COVERAGE_TEXT[r.coverage]}</span>;
 }
 
-/** The stage moved to a newer baseline: analyse the changes since the one its work was on, and accept them. */
-function SyncPanel({ view, busy, onSync, onAccept }: {
-  view: SpecView; busy: string; onSync: () => void; onAccept: (keys: string[] | null) => void;
+/** The stage moved to a newer baseline: analyse the changes since the one its work was on. The changes are shown on the
+ *  requirements of the register (KARNEX, 2026-12-08: "System Specification Analysis should be created and mainted, it
+ *  shouldn't be deleted and show the replica of the system specification"): this is only their summary. */
+function SyncPanel({ view, busy, onlyChanges, onOnlyChanges, onSync, onAccept }: {
+  view: SpecView; busy: string; onlyChanges: boolean; onOnlyChanges: (on: boolean) => void; onSync: () => void; onAccept: (keys: string[] | null) => void;
 }) {
-  const [showDone, setShowDone] = useState(false);
   const d = view.delta;
   const behind = view.sync?.behind;
   if (!behind && !d) return null;
-  const items = d ? d.items.filter((i) => showDone || i.status === "open") : [];
-  const groups = items.reduce<Record<string, DeltaItem[]>>((m, i) => { (m[`${i.feature} (${i.featureCode})`] ??= []).push(i); return m; }, {});
   const n = (k: DeltaItem["kind"]) => (d ? d.items.filter((i) => i.kind === k).length : 0);
   return (
     <section className="ssa-card ssa-sync" aria-label="Baseline changes">
@@ -42,59 +40,68 @@ function SyncPanel({ view, busy, onSync, onAccept }: {
             {busy === "sync" ? "Analysing…" : `Analyse changes since ${view.sync!.basisLabel}`}</button>
         </div>
       )}
-      {d && (
-        <>
-          <div className="ssa-card__head">
-            <h3>Changes from {d.fromLabel} to {d.toLabel}</h3><span className="ssa-grow" />
-            <label className="ssa-src"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show accepted</label>
-            <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !d.open} onClick={() => onAccept(null)}>
-              Accept all changes ({d.open})</button>
-          </div>
+      {d && (d.first ? (
+        <p className="ssa-delta__counts" aria-label="Change counts">
+          First analysis on <b>{d.toLabel}</b>: {d.fromLabel} held no requirement, so there is nothing to compare. Every requirement
+          below is in the register with its own ID, to review.
+        </p>
+      ) : (
+        <div className="ssa-card__head">
           <p className="ssa-delta__counts" aria-label="Change counts">
-            <span className="is-add">{n("added")} added</span> · <span className="is-chg">{n("changed")} changed</span> ·{" "}
-            <span className="is-del">{n("removed")} removed</span> · {d.unchanged} unchanged
+            Changes from <b>{d.fromLabel}</b> to <b>{d.toLabel}</b>: <span className="is-add">{n("added")} new</span> ·{" "}
+            <span className="is-chg">{n("changed")} changed</span> · <span className="is-del">{n("removed")} removed</span> · {d.unchanged} unchanged
             {view.stage === "vv" ? ` · ${d.carried} reviewed or approved test cases carried over` : ""}
-            {d.open ? ` · ${d.open} to accept` : " · all accepted"}
+            {d.open ? ` · ${d.open} to accept` : " · all accepted"}. Each change is marked on its requirement below.
           </p>
-          {Object.entries(groups).map(([g, list]) => (
-            <div key={g} className="ssa-delta__feat">
-              <div className="ssa-card__head"><h4>{g}</h4><span className="ssa-grow" />
-                {list.some((i) => i.status === "open") && (
-                  <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy}
-                    onClick={() => onAccept(list.filter((i) => i.status === "open").map((i) => i.key))}>Accept all in this feature</button>
-                )}
-              </div>
-              <ul className="ssa-delta" aria-label={`Changes of ${g}`}>
-                {list.map((i) => (
-                  <li key={i.key} className={`ssa-delta__item is-${i.kind}`}>
-                    <div className="ssa-req__top">
-                      <span className={`ssa-pill is-${i.kind}`}>{KIND_TEXT[i.kind]}</span><b className="ssa-mono">{i.id}</b>
-                      <span className="ssa-grow" />
-                      {i.status === "accepted" ? <span className="ssa-pill is-ok">Accepted{i.by ? ` by ${i.by}` : ""}</span> : (
-                        <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy} onClick={() => onAccept([i.key])}>
-                          {i.kind === "removed" ? "Accept removal" : "Accept change"}</button>
-                      )}
-                    </div>
-                    <p className="ssa-diff" aria-label={`Difference of ${i.id}`}>
-                      {i.diff.map((p, k) => (p.t === "del" ? <del key={k}>{p.s} </del> : p.t === "add" ? <ins key={k}>{p.s} </ins> : <span key={k}>{p.s} </span>))}
-                    </p>
-                    {i.tests.length > 0 && (
-                      <p className="ssa-src">{i.kind === "removed" ? "Test cases retired on acceptance: " : "Its test cases are suspect until generated again: "}
-                        {i.tests.join(", ")}</p>
-                    )}
-                    {i.kind !== "removed" && i.status === "open" && view.stage === "vv" &&
-                      <p className="ssa-src">Once accepted it is pending test specification until a test case of it is approved.</p>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          {!items.length && <p className="ssa-empty">{d.items.length ? "Every change is accepted." : "No requirement changed between the two baselines."}</p>}
-        </>
-      )}
+          <span className="ssa-grow" />
+          <label className="ssa-src"><input type="checkbox" checked={onlyChanges} onChange={(e) => onOnlyChanges(e.target.checked)} /> Show only changed requirements</label>
+          <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !d.open} onClick={() => onAccept(null)}>
+            Accept all changes ({d.open})</button>
+        </div>
+      ))}
     </section>
   );
 }
+
+/** The change the last sync made to a requirement, on its row. */
+function ChangeMark({ r }: { r: SpecRequirement }) {
+  const c = r.change;
+  if (!c) return null;
+  return (
+    <div className={`ssa-change is-${c.kind}`} aria-label={`Change of ${r.id}`}>
+      <span className={`ssa-pill is-${c.kind === "added" ? "added" : "changed"}`}>{c.kind === "added" ? `New in ${c.toLabel}` : `Changed in ${c.toLabel}`}</span>
+      {c.status === "accepted" ? <span className="ssa-src"> change accepted{c.by ? ` by ${c.by}` : ""}</span>
+        : <span className="ssa-src"> reviewing it accepts the change</span>}
+      {c.kind === "changed" && (
+        <p className="ssa-diff" aria-label={`Difference of ${r.id}`}>
+          {c.diff.map((p, k) => (p.t === "del" ? <del key={k}>{p.s} </del> : p.t === "add" ? <ins key={k}>{p.s} </ins> : <span key={k}>{p.s} </span>))}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Requirements a newer baseline removed: kept in the register, struck through, with their last baseline. */
+function RemovedList({ list, busy, onAccept }: { list: RetiredRequirement[]; busy: string; onAccept: (key: string) => void }) {
+  return (
+    <ul className="ssa-reqs ssa-removed" aria-label="Removed requirements">
+      {list.map((x) => (
+        <li key={x.key} className="ssa-req is-removed">
+          <div className="ssa-req__top">
+            <b className="ssa-mono">{x.id}</b>{x.sysRef && <span className="ssa-pill ssa-mono">↑ {x.sysRef}</span>}
+            <span className="ssa-pill is-removed">Removed in {x.removedIn}</span>
+            <span className="ssa-src">last in {x.lastIn || "the earlier baseline"}{x.lastStatus ? ` · was ${x.lastStatus}` : ""}</span>
+            <span className="ssa-grow" />
+            {x.accepted ? <span className="ssa-pill is-ok">Removal accepted</span>
+              : <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy} onClick={() => onAccept(x.key)}>Accept removal</button>}
+          </div>
+          <p className="ssa-req__text"><del>{x.text}</del></p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 import "./specAnalysis.css";
 
 const LABEL: Record<SpecStage, { accept: string; na: string; gen: string; genAll: string; linked: string; meter: string; busy: string; cov: string; role: string }> = {
@@ -190,6 +197,7 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [q, setQ] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
+  const [onlyChanges, setOnlyChanges] = useState(false);
 
   // a newly chosen baseline is synchronised and analysed straight away (KARNEX, 2026-12-08: "When user select the base
   // line … should start the synchronization and start the Analysis for all features"); the changes found are shown,
@@ -292,6 +300,7 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
           <span className="ssa-req__state">{statusPill(r, stage)}{stage === "vv" && coveragePill(r)}</span>
         </div>
         <p className="ssa-req__text">{r.text}</p>
+        <ChangeMark r={r} />
         {r.signals.length > 0 && (
           <div className="ssa-chips">
             {r.signals.map((s) => <button key={s} type="button" className="ssa-chip" onClick={() => { setSig(sig === s ? "" : s); setSel(""); }}>{s}</button>)}
@@ -419,7 +428,8 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
           {" "}· <b>{s.pending ?? 0}</b> pending test specification · {s.questions} questions open
         </p>
       )}
-      <SyncPanel view={view} busy={busy} onSync={() => void run("sync", () => specAnalysisClient.sync(project.id, stage))}
+      <SyncPanel view={view} busy={busy} onlyChanges={onlyChanges} onOnlyChanges={(on) => { setOnlyChanges(on); if (on) setMode("all"); }}
+        onSync={() => void run("sync", () => specAnalysisClient.sync(project.id, stage))}
         onAccept={(keys) => void run("accept-changes", () => specAnalysisClient.acceptChanges(project.id, stage, keys))} />
       <div className="ssa-main">
         <aside className="ssa-card ssa-list">
@@ -459,23 +469,38 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
           {mode === "all" ? (
             <div className="ssa-all">
               {view.empty && <p className="ssa-banner" role="status">{view.empty}</p>}
-              <p className="ssa-src">Each requirement keeps the ID its system specification gives it ({view.baselineLabel || "live draft"});
-                 {L.accept.toLowerCase()}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
+              <p className="ssa-src">The register of {view.baselineLabel || "the live draft"}: every requirement of the system specification, with the ID it gives it
+                (and ↑ the system requirement it traces to). It is kept from baseline to baseline: a change is marked on its requirement, and a requirement a
+                newer baseline removes stays listed as removed. {L.accept}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
                 A requirement System Engineering must change is deferred: not supported in this baseline, decided in a future release.</p>
               {shown.map((f) => {
                 const st = stat(f);
                 const d = f.requirements.filter((r) => r.status === "deferred").length;
+                const rows = onlyChanges ? f.requirements.filter((r) => r.change) : f.requirements;
+                const gone = (view.retired ?? []).filter((x) => x.featureCode === f.code);
+                if (onlyChanges && !rows.length && !gone.length) return null;
                 return (
                   <section key={f.code} className="ssa-group" aria-label={`Requirements of ${f.name}`}>
                     <div className="ssa-card__head">
                       <h4><span className="ssa-mono ssa-cyan">{f.short} · {f.code}</span> {f.name}</h4><span className="ssa-grow" />
-                      <span className="ssa-src">{f.requirements.length} requirements · {st.rv} reviewed{d ? ` · ${d} deferred` : ""}</span>
+                      <span className="ssa-src">{f.requirements.length} requirements · {st.rv} reviewed{d ? ` · ${d} deferred` : ""}{gone.length ? ` · ${gone.length} removed` : ""}</span>
                       <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => { setCode(f.code); setMode("analysis"); setSig(""); setSel(""); }}>Block diagram</button>
                     </div>
-                    <ul className="ssa-reqs">{f.requirements.map((r) => reqRow(f, r))}</ul>
+                    <ul className="ssa-reqs">{rows.map((r) => reqRow(f, r))}</ul>
+                    {gone.length > 0 && <RemovedList list={gone} busy={busy} onAccept={(k) => void run("accept-changes", () => specAnalysisClient.acceptChanges(project.id, stage, [k]))} />}
                   </section>
                 );
               })}
+              {(() => {
+                const codes = new Set(feats.map((f) => f.code));
+                const lost = (view.retired ?? []).filter((x) => !codes.has(x.featureCode));
+                return lost.length > 0 && (
+                  <section className="ssa-group" aria-label="Requirements of features no longer in the baseline">
+                    <div className="ssa-card__head"><h4>Features no longer in {view.baselineLabel || "the draft"}</h4></div>
+                    <RemovedList list={lost} busy={busy} onAccept={(k) => void run("accept-changes", () => specAnalysisClient.acceptChanges(project.id, stage, [k]))} />
+                  </section>
+                );
+              })()}
             </div>
           ) : mode === "trace" || !cur ? trace : (
             <>

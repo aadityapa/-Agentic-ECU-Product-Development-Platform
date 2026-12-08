@@ -370,3 +370,57 @@ def test_an_empty_list_says_why(tmp_path):
     bs.select_stage("p2", "swdesign", b["id"], "")
     v = sa.view("p2", "swdesign", base=tmp_path)
     assert v["features"] == [] and "still being set up" in v["empty"] and "Create project" in v["empty"]
+
+
+def test_the_register_shows_changes_on_each_requirement_and_keeps_removed_ones(proj):
+    """KARNEX 2026-12-08: "System Specification Analysis should be created and mainted, it shouldn't be deleted and show
+    the replica of the system specification Hence ID must be same or reference." The analysis is the register of the
+    baseline's requirements with their own IDs: a change is shown on its requirement, accepting it is reviewing it, and a
+    requirement a newer baseline removes stays listed as removed."""
+    sa.view("p1", "vv", base=proj)
+    bs = BaselineService(proj)
+    bs.add_milestone("p1", "B-sample")
+    mid = next(m["id"] for m in bs.load("p1")["milestones"] if m["name"] == "B-sample")
+    b1 = bs.create("p1", mid, "first", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b1["id"])
+    bs.select_stage("p1", "vv", b1["id"], "")
+    sa.view("p1", "vv", base=proj)
+    _project(proj / "p1", _docx("In PRE_READY, when BMS_ContactorSts = Closed for 50 ms, the VCU shall set VCU_MCU_EnaReq = Enable."),
+             doc_id="d2", version=2)
+    sa.view("p1", "swdesign", base=proj)
+    b2 = bs.create("p1", mid, "second", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b2["id"])
+    bs.select_stage("p1", "vv", b2["id"], "next")
+    v = sa.sync("p1", "vv", "Asha", base=proj)
+    r = _reqs(v)
+    assert r["PWR-REQ-003"]["change"]["kind"] == "changed" and r["PWR-REQ-003"]["change"]["status"] == "open"
+    assert r["PWR-REQ-001"]["change"] is None and v["retired"] == [] and not v["delta"]["first"]
+    # reviewing it (Accept for test) is accepting the change
+    v = sa.review("p1", "vv", ["PWR:PWR-REQ-003"], "accepted", "Asha", base=proj)
+    assert _reqs(v)["PWR-REQ-003"]["change"]["status"] == "accepted" and v["delta"]["open"] == 0
+    # a removed requirement stays in the register (here as a sync recorded before the register kept them)
+    f = proj / "p1" / "spec_analysis.json"
+    st = json.loads(f.read_text(encoding="utf-8"))
+    st["stages"]["vv"]["delta"]["items"].append({"key": "PWR:PWR-REQ-009", "id": "PWR-REQ-009", "feature": "Power Mode Management",
+                                                 "featureCode": "PWR", "kind": "removed", "oldText": "Old text.", "newText": "",
+                                                 "diff": [], "tests": [], "status": "open", "by": "", "at": ""})
+    f.write_text(json.dumps(st), encoding="utf-8")
+    v = sa.view("p1", "vv", base=proj)
+    gone = v["retired"][0]
+    assert (gone["id"], gone["text"], gone["removedIn"], gone["accepted"]) == ("PWR-REQ-009", "Old text.", v["baselineLabel"], False)
+    v = sa.accept_changes("p1", "vv", ["PWR:PWR-REQ-009"], "Asha", base=proj)
+    assert v["retired"][0]["accepted"]
+
+
+def test_an_earlier_baseline_without_requirements_is_a_first_analysis_not_changes(proj):
+    sa.view("p1", "vv", base=proj)
+    f = proj / "p1" / "spec_analysis.json"
+    st = json.loads(f.read_text(encoding="utf-8"))
+    st["stages"]["vv"]["delta"] = {"fromId": "b0", "fromLabel": "SYS-BL v1.0", "toId": "b1", "toLabel": "SYS-BL v2.0", "at": "", "by": "",
+                                   "unchanged": 0, "carried": 0, "items": [
+                                       {"key": "PWR:PWR-REQ-001", "id": "PWR-REQ-001", "feature": "x", "featureCode": "PWR", "kind": "added",
+                                        "oldText": "", "newText": "t", "diff": [], "tests": [], "status": "open", "by": "", "at": ""}]}
+    f.write_text(json.dumps(st), encoding="utf-8")
+    v = sa.view("p1", "vv", base=proj)
+    assert v["delta"]["first"] and v["delta"]["items"] == [] and v["delta"]["open"] == 0
+    assert _reqs(v)["PWR-REQ-001"]["change"] is None
