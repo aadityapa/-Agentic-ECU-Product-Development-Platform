@@ -482,6 +482,7 @@ describe("SetupWizard", () => {
     await cont();                       // inputs and outputs
     // the board question, asked before the documents, now uses what they ask for
     await userEvent.click(screen.getByRole("button", { name: /^4\s*Hardware board$/ }));
+    await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
     expect(await screen.findByText(/Chosen from the inputs and outputs you finalized and what your requirement documents ask for/)).toBeInTheDocument();
     expect(screen.getByText(/Using 2 counts from your requirement documents \(7 high-side outputs, 2 CAN channels\)/)).toBeInTheDocument();
 
@@ -598,6 +599,7 @@ describe("SetupWizard", () => {
     await cont();
     // going back without changing anything keeps that board
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
     expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await cont(); await cont(); await cont();    // requirements (none), functions, then inputs and outputs
@@ -1254,9 +1256,12 @@ describe("network nodes", () => {
     const picked = within(boards).getByRole("radio", { name: /Small board/ });
     expect(picked).toBeChecked();
     expect(picked.closest("label")).toHaveClass("is-gap");               // shown in red
-    // on to the next step and back: the same board is still chosen
+    // on to the next step and back: the board is saved, shown locked with Edit; Edit keeps the same board chosen
     await cont();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("region", { name: "Saved hardware board" })).toHaveTextContent("Small board");
+    expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
+    await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
     expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Small board/ })).toBeChecked();
   });
 

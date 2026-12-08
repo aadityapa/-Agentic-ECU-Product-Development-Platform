@@ -1420,3 +1420,6 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .hsis__filelabel { min-width: 170px; color: var(--text-dim); }
 .hsis__filelabel small { display: block; font-size: 11px; }
 .hsis__picked { font-weight: 600; }
+.wiz__locked { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg-panel); }
+.wiz__locked .wiz__review { flex: 1 1 420px; margin: 0; }
+.wiz__editing { margin: 0 0 8px; color: var(--accent); }

@@ -289,6 +289,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [laterPick, setLaterPick] = useState<boolean | null>(init("laterPick", null));
   // the answer to "Is the hardware board already fixed?" ("" = not answered yet; a created project: what it saved)
   const [boardAnswer, setBoardAnswer] = useState<BoardMode>(init("boardAnswer", "" as BoardMode));
+  // a saved board shows locked (in Project setup and in Collect system specifications); Edit opens every field
+  // again until Continue saves it (KARNEX, 2026-12-08)
+  const [boardEdit, setBoardEdit] = useState(false);
   const [confirmed, setConfirmed] = useState(init("confirmed", false));
   // the steps the engineer confirmed (Continue, Create project); kept with the draft so progress survives a reload.
   // A draft from before this records none: only name, domain and ECU, which New project and Project setup set.
@@ -597,6 +600,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const later = !editing && choice === null && (laterPick ?? (result ? !sure : false));
   /** "Is the hardware board already fixed?": the answer, else what the board choice says. */
   const boardFixed = boardAnswer ? boardAnswer === "fixed" : !later;
+  /** The board step was saved (Continue in the set-up, or a created project): shown locked until Edit. */
+  const boardSaved = editing ? !!existing?.selection : doneSteps.includes("board");
+  const boardLocked = boardSaved && !boardEdit;
   const answerBoard = (v: BoardMode) => {
     setBoardAnswer(v);
     if (editing) return;                          // a created project keeps its board; Hardware Design reads the answer
@@ -1251,6 +1257,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   // leaving the wizard happens only on the engineer's click (Close / Go to Dashboard), never by itself
   const leave = (tab?: string) => (onDone ? onDone(tab) : onCancel());
   const next = () => { if (ready[stepId] && step < steps.length - 1) { confirmSteps([stepId]); setStep(step + 1); } };
+  // leaving the board step locks it again (Continue saved it; another step means the edit was left)
+  useEffect(() => { if (stepId !== "board") setBoardEdit(false); }, [stepId]);
 
   // ---- step bodies ----
   // what the test specification is written from: the features as reviewed, the finalized H/W signals,
@@ -1674,7 +1682,27 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 })()}
               </>);
             })()}
-            {stepId === "board" && ecu && (<>
+            {stepId === "board" && ecu && boardLocked && (<>
+            <h2 className="wiz__q">Hardware board</h2>
+            <p className="wiz__help">Saved for the {ecu.abbr ?? ecu.name}. It is the same in Project setup and in Collect system specifications.</p>
+            <section className="wiz__locked" aria-label="Saved hardware board">
+              <dl className="wiz__review">
+                <dt>Board fixed?</dt>
+                <dd>{boardFixed ? "Yes, the board is fixed" : "No, decide from the system specification"}</dd>
+                <dt>Board</dt>
+                <dd>
+                  {boardFixed
+                    ? <>{boardVariant?.name ?? (editing ? existing?.selection?.variantName : null) ?? "Not chosen yet"}{variantId && isCustomBoard(variantId) ? " (from your HSIS)" : ""}</>
+                    : "Picked or designed in Hardware Design → Hardware architecture"}
+                </dd>
+                {boardFixed && (boardVariant?.mcu || existing?.selection?.mcu) && <><dt>MCU</dt><dd>{boardVariant?.mcu || existing?.selection?.mcu}</dd></>}
+                {boardFixed && variantId && schematicOf(variantId) && <><dt>Schematic</dt><dd>{schematicOf(variantId)}</dd></>}
+              </dl>
+              <button type="button" className="btn btn--sm" onClick={() => setBoardEdit(true)}>Edit</button>
+            </section>
+            </>)}
+            {stepId === "board" && ecu && !boardLocked && (<>
+            {boardSaved && <p className="wiz__hint wiz__editing" role="status">Editing the saved board. Continue saves the change.</p>}
             <h2 className="wiz__q">Is the hardware board already fixed?</h2>
             <p className="wiz__help">For the {ecu.abbr ?? ecu.name}</p>
             <div className="wiz__section">
@@ -1706,7 +1734,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
             )}
             {(result?.matches ?? []).length === 0 && <p className="wiz__empty wiz__empty--gap">The boards are being matched to this ECU…</p>}
             </>)}
-            {stepId === "board" && ecu && boardFixed && (result?.matches ?? []).length > 0 && (
+            {stepId === "board" && ecu && !boardLocked && boardFixed && (result?.matches ?? []).length > 0 && (
             <div className="wiz__section">
               <h3 className="wiz__h3">Board</h3>
               <p className="wiz__hint">

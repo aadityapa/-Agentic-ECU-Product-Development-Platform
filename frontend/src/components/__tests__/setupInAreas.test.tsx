@@ -199,4 +199,20 @@ describe("set-up steps inside their areas", () => {
     await userEvent.click(within(info).getByRole("button", { name: "Change" }));
     expect(await screen.findByText("Which ECU?")).toBeVisible();
   });
+
+  it("a board saved in Project setup shows locked in Collect system specifications; Edit opens all its fields", async () => {
+    kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, choice: "low", boardAnswer: "fixed", createdId: "p1",
+      doneSteps: ["name", "domain", "ecu", "board"], setup: { location: "D:\\ECU Projects" } };
+    const withSpecs = { ...project, tabAvailability: { ...project.tabAvailability, requirements: true } } as Project;
+    render(<ProjectProvider initialProject={withSpecs}><Opener tab="specs" /><TabHost /></ProjectProvider>);
+    await userEvent.click(await within(await screen.findByRole("tablist", { name: "Set-up steps" })).findByRole("tab", { name: "Hardware board" }));
+    const saved = await screen.findByRole("region", { name: "Saved hardware board" });
+    expect(saved).toHaveTextContent("Yes, the board is fixed");
+    expect(saved).toHaveTextContent(board.name);
+    expect(screen.queryByText("Is the hardware board already fixed?")).not.toBeInTheDocument();
+    await userEvent.click(within(saved).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByText("Is the hardware board already fixed?")).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /No, decide from the system specification/ })).not.toBeChecked();
+  });
 });

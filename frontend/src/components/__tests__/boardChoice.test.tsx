@@ -76,7 +76,14 @@ describe("board question and H/W Signals after creation", () => {
     render(<SetupWizard existing={{ name: "Truck BCM", selection: selection() }} onFinish={onFinish} onCancel={vi.fn()} />);
     await screen.findByRole("tab", { name: "H/W Signals (3)" });
     await userEvent.click(screen.getByRole("button", { name: /Hardware board/ }));
+    // the saved board is shown locked; Edit opens every board field again
+    const saved = await screen.findByRole("region", { name: "Saved hardware board" });
+    expect(saved).toHaveTextContent(board.name);
+    expect(saved).toHaveTextContent("Yes, the board is fixed");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    await userEvent.click(within(saved).getByRole("button", { name: "Edit" }));
     expect(await screen.findByText("Is the hardware board already fixed?")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Editing the saved board. Continue saves the change.");
     // an older project without an answer: its board counts as fixed
     expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
     // no crystal or MCU peripherals with the board: K-Stack inputs, on the Review of a created project
