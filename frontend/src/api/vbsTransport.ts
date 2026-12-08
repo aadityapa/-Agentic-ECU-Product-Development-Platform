@@ -1,10 +1,13 @@
-// Karnex VBS (VEH-SIM) from the page. Two routes behind one interface (VbsTransport):
+// Karnex VBS (VEH-SIM) from the page. Three routes behind one interface (VbsTransport):
 //  - backend: AI Studio runs on the bench PC and reaches `vbs serve` itself (POST /api/test-env/vbs/call);
-//  - bridge:  the hosted site (or a studio that cannot reach VBS) calls the Karnex Bench Bridge on the PC
+//  - agent:   the hosted site calls VEH-SIM's own agent (VbsAgent, http://127.0.0.1:5087) straight from the browser,
+//             paired like K-Flash (vbsAgent.ts; contract docs/vbs/VbsAgent-Browser-Access.md, not in VbsAgent yet);
+//  - bridge:  fallback when VbsAgent is too old or absent: the Karnex Bench Bridge on the PC
 //             (http://127.0.0.1:5088, tools/bench_bridge), which forwards to vbs serve without an Origin header.
-// The page never calls vbs serve directly: VBS refuses browser requests. The backend builds the project_create
-// arguments and the update plan; the page only carries the calls through the bridge and reports the answers back.
+// The backend builds the project_create arguments and the update plan; the page only carries the calls through
+// the agent or the bridge and reports the answers back.
 import { testEnvClient, type VbsPlan, type VbsReport, type VbsResult } from "./testEnvClient";
+import { VbsAgent, type VbsAgentHello, type VbsAgentStatus } from "./vbsAgent";
 
 export interface VbsErrorBody { code: string; message: string; hint?: string; details?: unknown }
 export interface VbsEnvelope<T = unknown> { ok: boolean; tool: string; result?: T; error?: VbsErrorBody | null; via?: string }
@@ -14,7 +17,7 @@ export class VbsCallError extends Error {
 }
 
 export interface VbsTransport {
-  kind: "backend" | "bridge";
+  kind: "backend" | "bridge" | "agent";
   call<T = unknown>(tool: string, args?: Record<string, unknown>): Promise<VbsEnvelope<T>>;
 }
 
@@ -144,23 +147,42 @@ export async function runPlan(t: VbsTransport, plan: VbsPlan): Promise<VbsResult
   return out;
 }
 
-/** Hosted route: files through the bridge, then project_get, the backend's plan, the calls, and the record. */
-export async function createThroughBridge(projectId: string, bridge: BenchBridge) {
+export type PageRoute = "agent" | "bridge" | "none";
+export interface RouteChoice {
+  route: PageRoute; agent: VbsAgentStatus; agentHello: VbsAgentHello | null; agentError: string;
+  bridge: BridgeStatus | null; bridgeHello: BridgeHello | null;
+}
+
+/** Hosted site: VbsAgent first (it answers /api/hello with api >= 1); when it is old, absent or refuses this site,
+ *  the Bench Bridge as before. "none": neither can be used yet (the card shows how to set one up). */
+export async function chooseRoute(agent: VbsAgent, bridge: BenchBridge): Promise<RouteChoice> {
+  const a = await agent.status();
+  const base = { agent: a.status, agentHello: a.hello, agentError: a.error?.message ?? "" };
+  if (a.status === "paired" || a.status === "not-paired") return { ...base, route: "agent", bridge: null, bridgeHello: null };
+  const b = await bridge.status();
+  return { ...base, route: b.status === "not-installed" ? "none" : "bridge", bridge: b.status, bridgeHello: b.hello };
+}
+
+/** Hosted route: files through the agent (into `folder`) or the bridge (it picks the folder), then project_get,
+ *  the backend's plan, the calls, and the record. */
+export async function createThroughBridge(projectId: string, t: BenchBridge | VbsAgent, folder = "") {
   const bundle = await testEnvClient.vbsBundle(projectId);
-  const written = await bridge.files(bundle.project, bundle.files);
+  const written = t instanceof VbsAgent
+    ? await t.files(folder, bundle.files)
+    : await t.files(bundle.project, bundle.files);
   const sep = written.folder.includes("\\") ? "\\" : "/";
   const kvbs = written.folder.replace(/[\\/]+$/, "") + sep + bundle.kvbs;
-  const got = await bridge.call<Record<string, unknown>>("project_get", { project: kvbs, detail: "full" });
+  const got = await t.call<Record<string, unknown>>("project_get", { project: kvbs, detail: "full" });
   if (!got.ok && got.error?.code !== "not_found") unwrap(got);
   const plan = await testEnvClient.vbsPlan(projectId, { action: "project", folder: written.folder, current: got.ok ? (got.result ?? {}) : null });
-  const results = await runPlan(bridge, plan);
+  const results = await runPlan(t, plan);
   const rec = await testEnvClient.vbsRecord(projectId, "project", results);
   return { ...rec, results, plan, files: written };
 }
 
-export async function mapHardwareThroughBridge(projectId: string, bridge: BenchBridge) {
+export async function mapHardwareThroughBridge(projectId: string, t: BenchBridge | VbsAgent) {
   const plan = await testEnvClient.vbsPlan(projectId, { action: "hardware" });
-  const results = await runPlan(bridge, { ...plan, reloadGui: true });
+  const results = await runPlan(t, { ...plan, reloadGui: true });
   return { ...(await testEnvClient.vbsRecord(projectId, "hardware", results)), results, plan };
 }
 

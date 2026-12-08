@@ -161,6 +161,7 @@ class VbsRunBody(BaseModel):
 class VbsDetectedBody(BaseModel):
     info: dict | None = None
     hardware: list | dict | None = None
+    via: str = "Bench Bridge"          # "Bench Bridge" (vbs_info) or "VbsAgent" (its /api/hello)
 
 
 @router.get("/test-env/vbs")
@@ -219,7 +220,7 @@ def vbs_bundle(project_id: str, svc: TestEnvService = Depends(get_service)) -> d
 
 @router.put("/projects/{project_id}/test-env/vbs/detected")
 def vbs_detected(project_id: str, body: VbsDetectedBody, svc: TestEnvService = Depends(get_service)) -> dict:
-    return _call(svc.vbs_detected, project_id, body.info, body.hardware)
+    return _call(svc.vbs_detected, project_id, body.info, body.hardware, body.via)
 
 
 @router.get("/projects/{project_id}/test-env/vbs/project-create.json")

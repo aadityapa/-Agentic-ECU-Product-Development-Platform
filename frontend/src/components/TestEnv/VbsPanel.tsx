@@ -1,56 +1,86 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { testEnvClient, type TestEnvView, type VbsReport } from "../../api/testEnvClient";
 import {
-  BenchBridge, VbsCallError, createThroughBridge, mapHardwareThroughBridge, pickTransport, reportOf, smokeCheck, unwrap,
-  type BridgeStatus, type VbsTransport,
+  BenchBridge, VbsCallError, backendTransport, chooseRoute, createThroughBridge, mapHardwareThroughBridge, reportOf, smokeCheck, unwrap,
+  type BridgeStatus, type RouteChoice, type VbsTransport,
 } from "../../api/vbsTransport";
+import { VBSAGENT_CONFIG, VbsAgent, VbsAgentError, allowLine, type VbsAgentStatus } from "../../api/vbsAgent";
 
-// Karnex VBS (VEH-SIM) in the Test Environment tab: the route to VBS (AI Studio itself, or the Karnex Bench Bridge
-// on the bench PC for the hosted site), validate, open in VBS, start / stop the simulation and a smoke check.
+// Karnex VBS (VEH-SIM) in the Test Environment tab: the route to VBS (AI Studio itself; on the hosted site VEH-SIM's
+// own agent VbsAgent first, else the Karnex Bench Bridge on the bench PC), validate, open in VBS, start / stop the
+// simulation and a smoke check.
 
 const BRIDGE_TEXT: Record<BridgeStatus, string> = {
   "not-installed": "Not installed (or not running)", "not-paired": "Not paired with this page", "vbs-down": "Paired · VBS not running", paired: "Paired",
 };
 const BRIDGE_CLS: Record<BridgeStatus, string> = { "not-installed": "tenv__pill--err", "not-paired": "tenv__pill--warn", "vbs-down": "tenv__pill--warn", paired: "tenv__pill--ok" };
+const AGENT_TEXT: Record<VbsAgentStatus, string> = {
+  "not-running": "Not running (or too old for browser access)", "too-old": "Too old for browser access",
+  "origin-not-allowed": "This site is not allowed", "not-paired": "Not paired with this page", paired: "Paired",
+};
+const AGENT_CLS: Record<VbsAgentStatus, string> = {
+  "not-running": "tenv__pill--err", "too-old": "tenv__pill--warn", "origin-not-allowed": "tenv__pill--warn", "not-paired": "tenv__pill--warn", paired: "tenv__pill--ok",
+};
+const folderKey = (id: string) => `karnex.vbsagent.folder.${id}`;
+const readFolder = (id: string) => { try { return window.localStorage.getItem(folderKey(id)) ?? ""; } catch { return ""; } };
 
 export interface VbsProblem { code: string; message: string; hint: string; tool: string }
 
 function problemOf(e: unknown): VbsProblem {
   if (e instanceof VbsCallError) return { code: e.code, message: e.message, hint: e.hint, tool: e.tool };
+  if (e instanceof VbsAgentError) return { code: e.code, message: e.message, hint: e.hint, tool: "" };
   return { code: "", message: e instanceof Error ? e.message : String(e), hint: "", tool: "" };
 }
 
-/** The route, the bridge's state and the VBS actions, shared by the VBS card and steps 3 and 4. */
+/** The route, the agent's and the bridge's state and the VBS actions, shared by the VBS card and steps 3 and 4. */
 export function useVbs(id: string, view: TestEnvView | null, setView: (v: TestEnvView) => void) {
   const bridge = useMemo(() => new BenchBridge(), []);
-  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus | null>(null);
+  const agent = useMemo(() => new VbsAgent(), []);
+  const [choice, setChoice] = useState<RouteChoice | null>(null);
   const [problem, setProblem] = useState<VbsProblem | null>(null);
   const [busy, setBusy] = useState("");
   const [code, setCode] = useState("");
+  const [folder, setFolderState] = useState(() => readFolder(id));
   const reported = useRef(false);
   const vbs = view?.vbs;
   const active = view?.settings.tool === "vehsim" && !!vbs;
-  const transport: VbsTransport | null = vbs ? pickTransport(vbs.reachable, bridge) : null;
-  const viaBridge = !!vbs && !vbs.reachable;
-  const ready = !!vbs && (vbs.reachable || bridgeStatus === "paired");
+  const viaPage = !!vbs && !vbs.reachable;          // hosted site: VbsAgent or the Bench Bridge, from this browser
+  const route = viaPage ? (choice?.route ?? null) : "backend";
+  const bridgeStatus = choice?.bridge ?? null;
+  const agentStatus = choice?.agent ?? null;
+  const viaBridge = viaPage && route !== "agent";
+  const page = route === "agent" ? agent : bridge;
+  const transport: VbsTransport | null = !vbs ? null : vbs.reachable ? backendTransport() : page;
+  const ready = !!vbs && (vbs.reachable || (route === "agent" && agentStatus === "paired") || (route === "bridge" && bridgeStatus === "paired"));
+  /** Where VbsAgent writes the bench files on the PC: the engineer's folder, else the project's 05_TestEnv\VEH-SIM. */
+  const benchFolder = folder || view?.project.folder || "";
+  const setFolder = (f: string) => {
+    setFolderState(f);
+    try { if (f) window.localStorage.setItem(folderKey(id), f); else window.localStorage.removeItem(folderKey(id)); } catch { /* no storage */ }
+  };
 
-  const checkBridge = useCallback(async (report = false) => {
-    const { status, hello } = await bridge.status();
-    setBridgeStatus(status);
-    // hosted site: what the bridge's VBS says about itself opens the steps (vbs_info, hardware_list)
-    if (report && status === "paired" && hello) {
+  const check = useCallback(async (report = false) => {
+    const c = await chooseRoute(agent, bridge);
+    setChoice(c);
+    if (!report) return c;
+    // hosted site: what VBS on the PC says about itself opens the steps
+    if (c.route === "agent" && c.agentHello) {
+      const hw = c.agent === "paired" ? await agent.call("hardware_list", {}) : null;
+      setView(await testEnvClient.vbsDetected(id, c.agentHello, hw?.ok ? hw.result : null, "VbsAgent"));
+    } else if (c.route === "bridge" && c.bridge === "paired") {
       const info = await bridge.call("vbs_info", {});
       const hw = await bridge.call("hardware_list", {});
-      if (info.ok) setView(await testEnvClient.vbsDetected(id, info.result, hw.ok ? hw.result : null));
+      if (info.ok) setView(await testEnvClient.vbsDetected(id, info.result, hw.ok ? hw.result : null, "Bench Bridge"));
       else setProblem(problemOf(new VbsCallError("vbs_info", info.error?.code ?? "", info.error?.message ?? "", info.error?.hint ?? "")));
     }
-    return status;
-  }, [bridge, id, setView]);
+    return c;
+  }, [agent, bridge, id, setView]);
+  const checkBridge = check;
 
   useEffect(() => {
-    if (!active || !viaBridge) return;
-    void checkBridge(!reported.current).then(() => { reported.current = true; });
-  }, [active, viaBridge, checkBridge]);
+    if (!active || !viaPage) return;
+    void check(!reported.current).then(() => { reported.current = true; });
+  }, [active, viaPage, check]);
 
   const run = async <T,>(name: string, fn: () => Promise<T>): Promise<T | undefined> => {
     setBusy(name);
@@ -66,15 +96,21 @@ export function useVbs(id: string, view: TestEnvView | null, setView: (v: TestEn
   };
 
   const pair = () => run("pair", async () => {
-    await bridge.pair(setCode);
-    setCode("");
+    try {
+      await (route === "agent" ? agent.pair(setCode) : bridge.pair(setCode));
+    } finally {
+      setCode("");
+    }
     reported.current = false;
-    await checkBridge(true);
+    await check(true);
   });
+
+  /** Forget this PC: VbsAgent drops this page's token. */
+  const forget = () => run("forget", async () => { await agent.forget(); await check(false); });
 
   /** Step 3: the .kvbs made (project_create) or updated (per-item tools); the start-validation report comes back. */
   const createInVbs = () => run("vbs-create", async () => {
-    const r = vbs?.reachable ? await testEnvClient.vbsRun(id, "project") : await createThroughBridge(id, bridge);
+    const r = vbs?.reachable ? await testEnvClient.vbsRun(id, "project") : await createThroughBridge(id, page, benchFolder);
     setView(r.view);
     const f = r.failed?.[0];
     if (f) setProblem({ code: f.code ?? "", message: f.message ?? "VBS refused a change.", hint: f.hint ?? "", tool: f.tool });
@@ -83,14 +119,17 @@ export function useVbs(id: string, view: TestEnvView | null, setView: (v: TestEn
 
   /** Step 4: hardware_map per channel ("virtual" for a desk run). */
   const mapHardware = () => run("vbs-map", async () => {
-    const r = vbs?.reachable ? await testEnvClient.vbsRun(id, "hardware") : await mapHardwareThroughBridge(id, bridge);
+    const r = vbs?.reachable ? await testEnvClient.vbsRun(id, "hardware") : await mapHardwareThroughBridge(id, page);
     setView(r.view);
     const f = r.failed?.[0];
     if (f) setProblem({ code: f.code ?? "", message: f.message ?? "VBS refused the mapping.", hint: f.hint ?? "", tool: f.tool });
     return r;
   });
 
-  return { bridge, bridgeStatus, checkBridge, problem, setProblem, busy, run, code, pair, transport, viaBridge, ready, createInVbs, mapHardware };
+  return {
+    agent, bridge, choice, route, agentStatus, bridgeStatus, check, checkBridge, problem, setProblem, busy, run, code, pair, forget,
+    transport, viaPage, viaBridge, ready, folder, setFolder, benchFolder, createInVbs, mapHardware,
+  };
 }
 
 export type VbsState = ReturnType<typeof useVbs>;
@@ -136,7 +175,9 @@ function simOf(r: unknown): SimState {
 /** The VBS card: route, bridge set-up and pairing, the token, Validate, Open in VBS, Start/Stop, smoke check. */
 export function VbsCard({ view, vbsState }: { view: TestEnvView; vbsState: VbsState }) {
   const v = view.vbs!;
-  const { bridgeStatus, checkBridge, problem, busy, run, code, pair, transport, viaBridge, ready } = vbsState;
+  const { bridgeStatus, check, problem, busy, run, code, pair, forget, transport, viaPage, route, agentStatus, choice, folder, setFolder, benchFolder, ready } = vbsState;
+  const viaBridge = viaPage && route !== "agent";
+  const hello = choice?.agentHello ?? null;
   const [sim, setSim] = useState<SimState | null>(null);
   const [note, setNote] = useState("");
   const [validation, setValidation] = useState<VbsReport | null>(null);
@@ -174,10 +215,44 @@ export function VbsCard({ view, vbsState }: { view: TestEnvView; vbsState: VbsSt
       <div className="tenv__cardhead">
         <h2 className="tenv__h2" id="tenv-vbs">Karnex VBS</h2>
         <span className="tenv__dim" data-testid="vbs-route">
-          {v.reachable ? `Through AI Studio · vbs ${v.via} on 127.0.0.1:${v.port}` : `Through the Karnex Bench Bridge · 127.0.0.1:${v.bridge.port}`}
+          {v.reachable ? `Through AI Studio · vbs ${v.via} on 127.0.0.1:${v.port}`
+            : route === "agent" ? `Through VEH-SIM's agent · 127.0.0.1:${v.port}`
+            : route === "bridge" ? `Through the Karnex Bench Bridge · 127.0.0.1:${v.bridge.port}`
+            : route === "none" ? "No route to VEH-SIM on this PC yet" : "Looking for VEH-SIM on this PC…"}
         </span>
       </div>
       <div className="tenv__pad">
+        {viaPage && (
+          <div data-testid="vbs-agent">
+            <p className="tenv__small">VEH-SIM agent (VbsAgent, 127.0.0.1:{v.port}): {agentStatus
+              ? <span className={`tenv__pill ${AGENT_CLS[agentStatus]}`} data-testid="agent-status">{AGENT_TEXT[agentStatus]}</span>
+              : <span className="tenv__dim">checking…</span>}
+              {hello && <span className="tenv__dim" data-testid="agent-hello"> · VEH-SIM {hello.version}{hello.automationVersion ? ` (automation ${hello.automationVersion})` : ""}
+                {hello.license?.headline ? ` · licence ${hello.license.headline}` : hello.licensed === false ? " · not licensed" : ""}</span>}</p>
+            {agentStatus === "not-running" && <p className="tenv__small">Start VEH-SIM on this PC. If it runs and is still not found, it is too old for browser access: update VEH-SIM, or use the Bench Bridge below.</p>}
+            {agentStatus === "too-old" && <p className="tenv__small" data-testid="agent-old">This VEH-SIM agent does not accept browser requests yet: update VEH-SIM, or use the Bench Bridge below.</p>}
+            {agentStatus === "origin-not-allowed" && (
+              <p className="tenv__small" data-testid="agent-origin">Add this site to <span className="tenv__mono">{VBSAGENT_CONFIG}</span> and restart VEH-SIM's agent:
+                <span className="tenv__mono" style={{ display: "block" }}>{allowLine()}</span></p>
+            )}
+            <div className="tenv__actions">
+              <button className="tenv__btn tenv__btn--sm" disabled={!!busy} onClick={() => void check(true)}>Check again</button>
+              {route === "agent" && agentStatus === "not-paired" && (
+                <button className="tenv__btn tenv__btn--sm" disabled={!!busy} onClick={() => void pair()}>Pair with VEH-SIM</button>
+              )}
+              {route === "agent" && agentStatus === "paired" && (
+                <button className="tenv__btn tenv__btn--sm" disabled={!!busy} onClick={() => void forget()}>Forget this PC</button>
+              )}
+            </div>
+            {route === "agent" && (
+              <label className="tenv__lbl--row tenv__small">Bench folder on this PC
+                <input className="tenv__input tenv__input--sm" aria-label="Bench folder on this PC" value={folder} placeholder={benchFolder || "C:\\…\\05_TestEnv\\VEH-SIM"}
+                       onChange={(e) => setFolder(e.target.value)} />
+              </label>
+            )}
+            {code && route === "agent" && <p className="tenv__notice" data-testid="pair-code">Code: <b className="tenv__mono">{code}</b> — answer Allow on the PC.</p>}
+          </div>
+        )}
         {viaBridge && (
           <div data-testid="bridge">
             <p className="tenv__small">Bench Bridge: {bridgeStatus
@@ -191,12 +266,12 @@ export function VbsCard({ view, vbsState }: { view: TestEnvView; vbsState: VbsSt
               </ol>
             )}
             <div className="tenv__actions">
-              <button className="tenv__btn tenv__btn--sm" disabled={!!busy} onClick={() => void checkBridge(true)}>Check bridge</button>
+              <button className="tenv__btn tenv__btn--sm" disabled={!!busy} onClick={() => void check(true)}>Check bridge</button>
               {bridgeStatus !== "paired" && bridgeStatus !== "vbs-down" && (
                 <button className="tenv__btn tenv__btn--sm" disabled={!!busy || bridgeStatus === "not-installed"} onClick={() => void pair()}>Pair with the bridge</button>
               )}
             </div>
-            {code && <p className="tenv__notice" data-testid="pair-code">Code: <b className="tenv__mono">{code}</b> — confirm it on the PC.</p>}
+            {code && route !== "agent" && <p className="tenv__notice" data-testid="pair-code">Code: <b className="tenv__mono">{code}</b> — confirm it on the PC.</p>}
           </div>
         )}
         {!viaBridge && v.token && (

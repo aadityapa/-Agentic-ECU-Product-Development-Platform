@@ -152,7 +152,9 @@ def with_vbs(row: dict, client: vbs_client.VbsClient | None, info=None, hardware
     version = scanned or inf["version"]
     status = ide_detect.check_range(version, spec.get("supported")) if version else "unknown"
     ifaces = vbs_client.interfaces_of(hardware or [])
-    source = f"{row.get('source') or 'scan'} · vbs_info ({via})" if scanned else f"vbs_info ({via})"
+    # VbsAgent's /api/hello carries the product release (version) and the automation version itself
+    answer = "hello (VbsAgent)" if via == "VbsAgent" else f"vbs_info ({via})"
+    source = f"{row.get('source') or 'scan'} · {answer}" if scanned else answer
     return {**row, "found": True, "version": version, "automationVersion": inf.get("automationVersion") or inf["version"],
             "status": status, "license": inf["license"], "agent": True,
             "source": source, "interfaces": ifaces, "driver": None,

@@ -124,6 +124,70 @@ describe("Karnex VBS in the Test Environment tab", () => {
     expect(calls.some((c) => c.key.startsWith("POST /api/test-env/vbs/call") || c.key.endsWith("/vbs/run"))).toBe(false);
   });
 
+  it("hosted site: VbsAgent first — hello reported, pairing, files and calls straight to VEH-SIM's agent", async () => {
+    const AGENT = "http://127.0.0.1:5087";
+    const hello = { product: "Karnex VBS", agent: "VbsAgent", version: "1.0.51", automationVersion: "1.0.0", api: 1, paired: false, licensed: true,
+      license: { valid: true, edition: "Pro", daysRemaining: 30, headline: "Pro (30 days left)" }, gui: { running: false } };
+    let paired = false;
+    const hosted = view({ hosted: true, locked: true, tool: vehsim({ status: "unknown", vbs: null }) }, { route: "bridge", reachable: false, via: "", token: null });
+    const opened = view({ hosted: true, project: { folder: "C:\\KX\\Truck ABS\\05_TestEnv\\VEH-SIM", exists: false, files: 0, at: "", blockers: [] } },
+      { route: "bridge", reachable: false, via: "", token: null });
+    const done = view({ hosted: true }, { route: "bridge", reachable: false, token: null, project: "C:\\KX\\Truck ABS\\05_TestEnv\\VEH-SIM\\Truck_ABS.kvbs", lastVia: "agent" });
+    const tools: string[] = [];
+    const tool = (name: string, result: unknown) => () => { tools.push(name); return result; };
+    const calls = serve({
+      "GET /api/projects/p1/test-env": () => hosted,
+      [`GET ${AGENT}/api/hello`]: () => ({ ...hello, paired }),
+      [`POST ${AGENT}/api/pair`]: () => ({ pairingId: "p-9", code: "481516" }),
+      [`GET ${AGENT}/api/pair/p-9`]: () => { paired = true; return { status: "approved", token: "agent-tok" }; },
+      [`POST ${AGENT}/tools/hardware_list`]: tool("hardware_list", ok("hardware_list", { hardware: [] })),
+      "PUT /api/projects/p1/test-env/vbs/detected": () => opened,
+      "GET /api/projects/p1/test-env/vbs/bundle": () => ({ project: "Truck ABS", kvbs: "Truck_ABS.kvbs", files: [{ path: "README.md", base64: "aGk=" }] }),
+      [`POST ${AGENT}/api/files`]: () => ({ written: ["README.md"], kept: [], refused: [] }),
+      [`POST ${AGENT}/tools/project_get`]: tool("project_get", { __status: 404, body: { ok: false, tool: "project_get", error: { code: "not_found", message: "No such project" } } }),
+      "POST /api/projects/p1/test-env/vbs/plan": () => ({ action: "project", project: "x", folder: "C:\\KX", ops: [{ tool: "project_create", arguments: {}, why: "", key: "" }],
+        after: [], reloadGui: false, notes: [], kept: [], yours: [] }),
+      [`POST ${AGENT}/tools/project_create`]: tool("project_create", ok("project_create", { path: "x" })),
+      "POST /api/projects/p1/test-env/vbs/record": () => ({ ok: true, failed: [], report: null, view: done }),
+      [`DELETE ${AGENT}/api/pair`]: () => ({ ok: true }),
+    });
+    render(<TestEnvPage project={project} />);
+    expect(await screen.findByTestId("agent-status")).toHaveTextContent("Not paired");
+    expect(screen.getByTestId("agent-hello")).toHaveTextContent("VEH-SIM 1.0.51 (automation 1.0.0) · licence Pro (30 days left)");
+    expect(screen.getByTestId("vbs-route")).toHaveTextContent("Through VEH-SIM's agent · 127.0.0.1:5087");
+    expect(screen.queryByTestId("bridge")).toBeNull();                       // the bridge's set-up only when VbsAgent is not usable
+    const first = calls.find((c) => c.key === "PUT /api/projects/p1/test-env/vbs/detected")!.body as { info: { version: string }; via: string };
+    expect(first).toMatchObject({ via: "VbsAgent", info: { version: "1.0.51" } });
+
+    await userEvent.click(screen.getByRole("button", { name: "Pair with VEH-SIM" }));
+    await waitFor(() => expect(screen.getByTestId("agent-status")).toHaveTextContent("Paired"));
+    expect(window.localStorage.getItem("karnex.vbsagent.token")).toBe("agent-tok");
+    expect(tools).toEqual(["hardware_list"]);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Create in VBS" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /api/projects/p1/test-env/vbs/record")).toBe(true));
+    const files = calls.find((c) => c.key === `POST ${AGENT}/api/files`)!;
+    expect((files.body as { folder: string }).folder).toBe("C:\\KX\\Truck ABS\\05_TestEnv\\VEH-SIM");
+    expect(files.headers.Authorization).toBe("Bearer agent-tok");
+    expect(tools).toEqual(["hardware_list", "project_get", "project_create"]);
+    expect(calls.some((c) => c.key.includes("127.0.0.1:5088"))).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Forget this PC" }));
+    await waitFor(() => expect(window.localStorage.getItem("karnex.vbsagent.token")).toBeNull());
+    expect(calls.some((c) => c.key === `DELETE ${AGENT}/api/pair`)).toBe(true);
+  });
+
+  it("hosted site: an old VbsAgent says so and the Bench Bridge set-up shows", async () => {
+    serve({
+      "GET /api/projects/p1/test-env": () => view({ hosted: true }, { route: "bridge", reachable: false, token: null }),
+      "GET http://127.0.0.1:5087/api/hello": () => ({ __status: 403, body: { error: { code: "forbidden", message: "Browser requests are not accepted." } } }),
+    });
+    render(<TestEnvPage project={project} />);
+    expect(await screen.findByTestId("agent-status")).toHaveTextContent("Too old for browser access");
+    expect(screen.getByTestId("agent-old")).toHaveTextContent("update VEH-SIM");
+    expect(await screen.findByTestId("bridge-status")).toHaveTextContent("Not installed");
+  });
+
   it("hosted site without the bridge: setup steps and the offline file", async () => {
     serve({ "GET /api/projects/p1/test-env": () => view({ hosted: true }, { route: "bridge", reachable: false, token: null }) });
     render(<TestEnvPage project={project} />);

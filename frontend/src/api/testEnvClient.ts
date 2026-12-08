@@ -49,7 +49,7 @@ export interface VbsFailure { tool: string; why: string; code?: string; message?
 export interface VbsView {
   route: "backend" | "bridge"; reachable: boolean; via: string; port: number;
   token: { set: boolean; source: string; last4: string } | null;
-  bridge: { port: number; origins: string[]; reported: string };
+  bridge: { port: number; origins: string[]; reported: string; reportedVia?: string };
   status: TestTool["vbs"];
   project: string; folder: string; at: string; lastVia: string;
   report: VbsReport | null; kept: string[]; yours: string[]; notes: string[]; failed: VbsFailure[];
@@ -94,7 +94,9 @@ export const testEnvClient = {
     call<VbsPlan>(`${base(id)}/vbs/plan`, { method: "POST", json: body }),
   vbsRecord: (id: string, action: string, results: VbsResult[]) => call<VbsRecord>(`${base(id)}/vbs/record`, { method: "POST", json: { action, results } }),
   vbsBundle: (id: string) => call<{ project: string; kvbs: string; files: { path: string; base64: string }[] }>(`${base(id)}/vbs/bundle`),
-  vbsDetected: (id: string, info: unknown, hardware: unknown) => call<TestEnvView>(`${base(id)}/vbs/detected`, { method: "PUT", json: { info, hardware } }),
+  /** What VBS on the engineer's PC said about itself: vbs_info through the Bench Bridge, or VbsAgent's /api/hello. */
+  vbsDetected: (id: string, info: unknown, hardware: unknown, via: "Bench Bridge" | "VbsAgent" = "Bench Bridge") =>
+    call<TestEnvView>(`${base(id)}/vbs/detected`, { method: "PUT", json: { info, hardware, via } }),
   vbsToken: (token: string) => call<{ token: { set: boolean; source: string; last4: string } }>("/api/test-env/vbs/token", { method: "PUT", json: { token } }),
   setPath: (toolId: string, path: string) => call<{ tools: TestTool[] }>("/api/test-env/tools/path", { method: "PUT", json: { id: toolId, path } }),
 };

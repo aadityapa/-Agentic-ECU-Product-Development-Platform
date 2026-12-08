@@ -73,7 +73,7 @@ class TestEnvService:
             row = VehSimAdapter(self.data_dir, self.vbs(), use_pick=False).detect()
             bridge = (state or {}).get("vbs", {}).get("bridge")
             if row is not None and test_tools.hosted() and bridge and bridge.get("info") is not None:
-                row = with_vbs(row, None, bridge["info"], bridge.get("hardware"), "Bench Bridge")
+                row = with_vbs(row, None, bridge["info"], bridge.get("hardware"), bridge.get("via") or "Bench Bridge")
             return row
         try:
             return adapter(tool_id, self.data_dir).detect()
@@ -453,7 +453,7 @@ class TestEnvService:
             "reachable": client is not None, "via": client.via if client else "",
             "port": port, "token": None if hosted else vbs_client.token_info(self.data_dir),
             "bridge": {"port": (spec.get("bridge") or {}).get("port", 5088), "origins": (spec.get("bridge") or {}).get("origins", []),
-                       "reported": (v.get("bridge") or {}).get("at", "")},
+                       "reported": (v.get("bridge") or {}).get("at", ""), "reportedVia": (v.get("bridge") or {}).get("via", "")},
             "status": (tool_row or {}).get("vbs") if (tool_row or {}).get("id") == "vehsim" else None,
             "project": v.get("project", ""), "folder": v.get("folder", ""), "at": v.get("at", ""), "lastVia": v.get("via", ""),
             "report": v.get("report"), "kept": v.get("kept", []), "yours": v.get("yours", []), "notes": v.get("notes", []),
@@ -609,11 +609,13 @@ class TestEnvService:
         env = client.envelope(tool, arguments)
         return {**env, "via": client.via}
 
-    def vbs_detected(self, project_id: str, info, hardware) -> dict:
-        """vbs_info and hardware_list as the Bench Bridge answered them in the page (hosted site)."""
+    def vbs_detected(self, project_id: str, info, hardware, via: str = "Bench Bridge") -> dict:
+        """What VBS on the engineer's PC said about itself, carried by the page (hosted site): vbs_info and
+        hardware_list through the Bench Bridge, or VbsAgent's /api/hello (and hardware_list once paired)."""
         self._ws(project_id)
         state = test_env_state.load(self.data_dir, project_id)
         state["vbs"]["bridge"] = {"info": info if isinstance(info, dict) else None, "hardware": hardware,
+                                  "via": "VbsAgent" if via == "VbsAgent" else "Bench Bridge",
                                   "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
         test_env_state.save(self.data_dir, project_id, state)
         return self.view(project_id)

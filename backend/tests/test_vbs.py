@@ -232,6 +232,36 @@ def test_installer_version_shown_with_the_automation_version_beside_it():
         assert out["version"] == "1.0.0" and out["status"] == "ok" and out["source"] == "vbs_info (Bench Bridge)"
 
 
+# VbsAgent API v1 /api/hello (docs/vbs/VbsAgent-Browser-Access.md): the product release and the automation version
+VBSAGENT_HELLO = {
+    "product": "Karnex VBS", "agent": "VbsAgent", "version": "1.0.51", "automationVersion": "1.0.0", "api": 1,
+    "paired": True, "licensed": True,
+    "license": {"valid": True, "status": "Active", "edition": "Pro", "expiry": "2027-01-07", "daysRemaining": 30,
+                "headline": "Pro — Subscription (30 days left)"},
+    "gui": {"running": True},
+}
+
+
+def test_vbsagent_hello_is_read_like_vbs_info():
+    from app.services import test_tool_adapters
+    inf = vbs_client.info_of(VBSAGENT_HELLO)
+    assert inf["version"] == "1.0.51" and inf["automationVersion"] == "1.0.0" and inf["running"] is True
+    assert inf["license"]["state"] == "licensed" and inf["license"]["daysLeft"] == 30
+    assert inf["license"]["text"].startswith("Pro — Subscription (30 days left)")
+    # hosted site, reported by the page from VbsAgent: the product version is range-checked, the automation beside it
+    for r in ({"id": "vehsim", "found": False, "version": ""},
+              {"id": "vehsim", "found": True, "version": "1.0.50", "source": "registry"}):
+        out = test_tool_adapters.with_vbs(r, None, info=VBSAGENT_HELLO, hardware=None, via="VbsAgent")
+        assert out["version"] == "1.0.51" and out["automationVersion"] == "1.0.0" and out["status"] == "ok"
+        assert out["source"] == "hello (VbsAgent)" and out["license"]["state"] == "licensed"
+        assert out["vbs"]["running"] is True and out["interfaces"][-1]["id"] == "vbs:virtual"
+    # a hello not paired yet still says what is installed; an unlicensed one says so
+    out = test_tool_adapters.with_vbs({"id": "vehsim", "found": False}, None,
+                                      info={**VBSAGENT_HELLO, "paired": False, "licensed": False,
+                                            "license": {"valid": False, "status": "Expired"}}, via="VbsAgent")
+    assert out["version"] == "1.0.51" and out["license"]["state"] == "not-licensed"
+
+
 def test_installer_folder_and_uninstall_entry_give_the_product_version(tmp_path):
     inst = tmp_path / "Karnex VBS"
     inst.mkdir()
@@ -437,6 +467,11 @@ def test_hosted_site_goes_through_the_bridge(project, tmp_path, monkeypatch):
     # the page reports what the Bench Bridge's VBS said: the steps open
     v = svc.vbs_detected(p.id, {"version": "2.3.1", "license": {"status": "Licensed"}}, {"hardware": []})
     assert not v["locked"] and v["tool"]["source"] == "vbs_info (Bench Bridge)" and v["tool"]["license"]["state"] == "licensed"
+    assert v["vbs"]["bridge"]["reportedVia"] == "Bench Bridge"
+    # VbsAgent's /api/hello, reported by the page, replaces it
+    v = svc.vbs_detected(p.id, VBSAGENT_HELLO, None, "VbsAgent")
+    assert v["tool"]["source"] == "hello (VbsAgent)" and v["tool"]["version"] == "1.0.51" and v["vbs"]["bridge"]["reportedVia"] == "VbsAgent"
+    v = svc.vbs_detected(p.id, {"version": "2.3.1", "license": {"status": "Licensed"}}, {"hardware": []})
     b = svc.vbs_bundle(p.id)
     assert {"Databases/Vehicle_CAN.dbc", "vbs_project_create.json", "README.md"} <= {f["path"] for f in b["files"]}
     plan = svc.vbs_plan(p.id, "project", r"C:\Users\eng\Documents\Karnex AI Studio\Bench\Truck ABS\05_TestEnv\VEH-SIM", None)
