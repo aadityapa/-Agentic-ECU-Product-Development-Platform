@@ -39,8 +39,23 @@ def _run(project_id: str, fn, *args, **kwargs):
 
 
 class EditBody(BaseModel):
-    text: str = Field(default="", max_length=swr.MAX_TEXT + 200)
+    changes: dict = Field(default_factory=dict)       # {field: value}: text, type, asil, verification, criterion, priority, swc, runnable, periodMs, ports, dem
+    reason: str = Field(default="", max_length=swr.MAX_TEXT + 200)
+    text: str | None = Field(default=None, max_length=swr.MAX_TEXT + 200)
     rationale: str | None = Field(default=None, max_length=swr.MAX_TEXT + 200)
+
+
+class ReasonBody(BaseModel):
+    reason: str = Field(default="", max_length=swr.MAX_TEXT + 200)
+
+
+class ResolveBody(BaseModel):
+    choice: str = Field(max_length=10)                 # mine | new | merge
+    values: dict = Field(default_factory=dict)         # merge: the merged fields
+
+
+class AskBody(BaseModel):
+    text: str = Field(default="", max_length=4000)
 
 
 class DerivedBody(BaseModel):
@@ -68,7 +83,25 @@ def get_view(project_id: str):
 
 @router.put("/{project_id}/sw-requirements/{swr_id}")
 def edit(project_id: str, swr_id: str, body: EditBody):
-    return _run(project_id, swr.edit, project_id, swr_id, body.text, body.rationale, _who())
+    changes = dict(body.changes)
+    if body.text is not None:
+        changes.setdefault("text", body.text)
+    return _run(project_id, swr.edit, project_id, swr_id, changes, body.reason, body.rationale, _who())
+
+
+@router.post("/{project_id}/sw-requirements/{swr_id}/reset")
+def reset(project_id: str, swr_id: str, body: ReasonBody):
+    return _run(project_id, swr.reset, project_id, swr_id, body.reason, _who())
+
+
+@router.post("/{project_id}/sw-requirements/{swr_id}/resolve")
+def resolve(project_id: str, swr_id: str, body: ResolveBody):
+    return _run(project_id, swr.resolve, project_id, swr_id, body.choice, body.values, _who())
+
+
+@router.post("/{project_id}/sw-requirements/{swr_id}/ask")
+def ask(project_id: str, swr_id: str, body: AskBody):
+    return _run(project_id, swr.ask_system_engineering, project_id, swr_id, body.text, _who())
 
 
 @router.post("/{project_id}/sw-requirements/derived")

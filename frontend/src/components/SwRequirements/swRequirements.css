@@ -14,3 +14,25 @@
 .swr-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .swr-edit { display: grid; gap: 6px; }
 .swr-edit textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+/* editing every field (RequirementEditor.tsx) */
+.swr-editor { display: grid; gap: 8px; padding: 8px 0 2px; }
+.swr-field { display: grid; gap: 3px; font-size: 12px; color: var(--muted, var(--text)); }
+.swr-field--wide { grid-column: 1 / -1; }
+.swr-grid { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 8px; }
+.swr-editor input, .swr-editor select, .swr-editor textarea, .swr-history select, .swr-conflict select {
+  box-sizing: border-box; min-height: 28px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+.swr-editor textarea { width: 100%; }
+.swr-alloc-edit { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px 8px; margin: 0; }
+.swr-alloc-edit legend { font-size: 12px; padding: 0 4px; }
+.swr-ports { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.swr-ports th, .swr-ports td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.swr-ports input { width: 100%; min-width: 80px; }
+.swr-ports .ssa-pill { margin-left: 4px; }
+.swr-dem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.swr-dem .ssa-pill button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 4px; }
+.swr-diff { margin: 0; font-size: 13px; line-height: 1.5; }
+.swr-diff ins { background: color-mix(in srgb, var(--ok) 25%, transparent); text-decoration: none; }
+.swr-diff del { background: color-mix(in srgb, #e5484d 22%, transparent); }
+.swr-conflict { border: 1px solid var(--warn, #d4a72c); border-radius: 6px; padding: 8px 10px; display: grid; gap: 6px; font-size: 13px; }
+.swr-history { border-top: 1px dashed var(--border); padding-top: 6px; display: grid; gap: 6px; font-size: 12.5px; }
+.swr-history ol { margin: 0; padding-left: 18px; display: grid; gap: 2px; }

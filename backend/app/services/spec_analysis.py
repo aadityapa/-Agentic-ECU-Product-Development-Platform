@@ -676,6 +676,19 @@ def _written_test(f: dict, r: dict, n: int) -> dict:
             "expected": [f"The ECU {result}"], "pass": [f"The ECU {result}"], "fromSpec": False}
 
 
+def sw_port(s: dict) -> dict:
+    """The SWC port a feature signal gives: P_<signal> for an output, R_<signal> for an input, and its BSW route."""
+    if s["via"] in ("can", "lin", "net"):
+        where = " ".join(x for x in (s.get("msgId", ""), s.get("msg", "")) if x) or s["name"]
+        route = f"Com {'Tx' if s['out'] else 'Rx'} · {where}" + (f" ({s['bus']})" if s.get("bus") else "")
+    elif s["via"] == "hw":
+        route = f"IoHwAb {'output' if s['out'] else 'input'}" + (f" · pin {s['pin']}" if s.get("pin") else "")
+    else:
+        route = "to another SWC (RTE)" if s["out"] else "from another SWC (RTE)"
+    return {"port": ("P_" if s["out"] else "R_") + s["name"], "direction": "provide" if s["out"] else "require",
+            "signal": s["name"], "route": route}
+
+
 def _sw_design(f: dict, r: dict, n: int) -> dict:
     sig = {s["name"]: s for s in f["signals"]}
     swc = f"SWC_{f['code'][0]}{f['code'][1:].lower()}"
@@ -684,16 +697,7 @@ def _sw_design(f: dict, r: dict, n: int) -> dict:
     period = 100 if r["type"] == "Diagnostic" else (min(cycles) if cycles else 10)
     runnable = f"Run_{f['code'][0]}{f['code'][1:].lower()}{'Diag' if r['type'] == 'Diagnostic' else ''}_{period}ms"
 
-    def route(s: dict) -> str:
-        if s["via"] in ("can", "lin", "net"):
-            where = " ".join(x for x in (s.get("msgId", ""), s.get("msg", "")) if x) or s["name"]
-            return f"Com {'Tx' if s['out'] else 'Rx'} · {where}" + (f" ({s['bus']})" if s.get("bus") else "")
-        if s["via"] == "hw":
-            return f"IoHwAb {'output' if s['out'] else 'input'}" + (f" · pin {s['pin']}" if s.get("pin") else "")
-        return "to another SWC (RTE)" if s["out"] else "from another SWC (RTE)"
-
-    ports = [{"port": ("P_" if sig[x]["out"] else "R_") + x, "direction": "provide" if sig[x]["out"] else "require",
-              "signal": x, "route": route(sig[x])} for x in r["signals"]]
+    ports = [sw_port(sig[x]) for x in r["signals"]]
     dtcs = sorted(set(re.findall(r"\b[PCBU][0-9A-F]{4}(?:[0-9A-F]{2})?\b", r["text"])))
     return {"id": f"SWR_{f['code']}_{n:03d}", "text": r["text"], "swc": swc, "runnable": runnable, "periodMs": period,
             "ports": ports, "dem": [f"Dem event for DTC {d}" for d in dtcs], "asil": r.get("asil") or f.get("asil", ""),

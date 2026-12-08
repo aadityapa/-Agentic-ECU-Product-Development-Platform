@@ -10,8 +10,15 @@ analysis:
 * **Derived**: software requirements the engineer adds with no single parent (timing, diagnostics, safety mechanisms,
   start-up ...), SWR_<code>_D<nn>, each with its rationale.
 
-Each goes Draft -> Reviewed -> Approved. Editing the text sends it back to Draft; a new baseline that changes the parent
-requirement makes it Suspect (back to Draft) until it is generated again. With sign-in on, the approver types the
+Each goes Draft -> Reviewed -> Approved. Every field of a requirement can be edited (KARNEX, 2026-12-08: "Generated
+requirement can be edited by user"): text, type, ASIL, verification method and criterion, priority, SWC, runnable,
+period, ports and Dem events, always with a reason. An edit sends it back to Draft, keeps its trace and is kept apart
+from the generated values (items[id].over), so Generate never overwrites it; Reset goes back to the generated version.
+Each save is a version (items[id].versions) that can be compared. When Generate later changes a field of an edited
+requirement, the requirement is Suspect with a three-way compare (generated when edited / the edit / generated now)
+until the engineer keeps the edit, takes the new version or merges them. A new baseline that changes the parent
+requirement makes it Suspect (back to Draft) until it is generated again. "Ask System Engineering" sends a question on
+the parent requirement (spec_analysis.ask). With sign-in on, the approver types the
 password again and is not the reviewer; with sign-in off, the approver types a name. Kept in
 <data>/<id>/sw_requirements.json; the specification exports as Word or PDF. Never calls the AI.
 """
@@ -29,6 +36,14 @@ FILE = "sw_requirements.json"
 MAX_TEXT = 2000
 STATUSES = ("draft", "reviewed", "approved")
 STATUS_LABEL = {"draft": "Draft", "reviewed": "Reviewed", "approved": "Approved"}
+FIELDS = ("text", "type", "asil", "verification", "criterion", "priority", "swc", "runnable", "periodMs", "ports", "dem")
+FIELD_LABEL = {"text": "Requirement", "type": "Type", "asil": "ASIL", "verification": "Verification", "criterion": "Verification criterion",
+               "priority": "Priority", "swc": "SWC", "runnable": "Runnable", "periodMs": "Period (ms)", "ports": "Ports", "dem": "Dem events"}
+TYPES = ("Functional", "Diagnostic", "Timing", "Interface", "Safety", "Non-functional")
+ASILS = ("", "QM", "ASIL A", "ASIL B", "ASIL C", "ASIL D")
+VERIFICATIONS = ("Test", "Analysis", "Review", "Inspection", "Demonstration")
+PRIORITIES = ("", "High", "Medium", "Low")
+MAX_VERSIONS = 50
 
 
 class SwReqError(ValueError):
@@ -77,6 +92,36 @@ def _log(st: dict, by: str, swr: str, what: str) -> None:
 
 
 # ----------------------------------------------------------------------------- the view
+def _gen_values(r: dict, swr: dict) -> dict:
+    """The values Generate gives a software requirement (System specification analysis)."""
+    return {"text": swr["text"], "type": r.get("type", "") or "Functional", "asil": swr.get("asil", ""), "verification": "Test",
+            "criterion": "", "priority": "", "swc": swr["swc"], "runnable": swr["runnable"], "periodMs": swr.get("periodMs"),
+            "ports": [dict(p) for p in swr.get("ports", [])], "dem": list(swr.get("dem", []))}
+
+
+def _over(item: dict) -> dict:
+    over = dict(item.get("over") or {})
+    if item.get("text") and "text" not in over:      # before every field could be edited only the text was kept
+        over["text"] = item["text"]
+    return over
+
+
+def _derived_values(d: dict) -> dict:
+    return {"text": d["text"], "type": d.get("type", "") or "Functional", "asil": d.get("asil", ""),
+            "verification": d.get("verification", "Test"), "criterion": d.get("criterion", ""), "priority": d.get("priority", ""),
+            "swc": d.get("swc", ""), "runnable": d.get("runnable", ""), "periodMs": d.get("periodMs"),
+            "ports": [dict(p) for p in d.get("ports", [])], "dem": list(d.get("dem", []))}
+
+
+def _conflict(item: dict, gen: dict, over: dict) -> list[dict]:
+    """The fields Generate changed since the requirement was edited: [{field, base, mine, new}]."""
+    basis = item.get("base") or {}
+    if not over or not basis:
+        return []
+    return [{"field": k, "label": FIELD_LABEL[k], "base": basis.get(k), "mine": over.get(k, basis.get(k)), "new": gen[k]}
+            for k in FIELDS if k in basis and basis[k] != gen[k]]
+
+
 def _rows(project_id: str, st: dict, base: Path | None) -> tuple[dict, list[dict]]:
     from app.services import spec_analysis as sa
     sv = sa.view(project_id, "swdesign", base)
@@ -87,30 +132,34 @@ def _rows(project_id: str, st: dict, base: Path | None) -> tuple[dict, list[dict
             if not swr:
                 continue
             item = st["items"].get(swr["id"], {})
-            text = item.get("text") or swr["text"]
+            gen = _gen_values(r, swr)
+            over = {k: v for k, v in _over(item).items() if k in FIELDS}
+            vals = {**gen, **over}
+            conflict = _conflict(item, gen, over)
             rows.append({
                 "id": swr["id"], "source": "generated", "feature": f["name"], "featureCode": f["code"], "featureShort": f.get("short", ""),
-                "text": text, "generatedText": swr["text"], "edited": bool(item.get("text")) and item.get("text") != swr["text"],
+                **vals, "generated": gen, "generatedText": gen["text"], "overridden": sorted(k for k in over if over[k] != gen[k]),
                 "parentKey": r["key"], "parentId": r["id"], "sysRef": r.get("sysRef", ""), "parentStatus": r.get("status", ""),
-                "rationale": "", "type": r.get("type", ""), "asil": swr.get("asil", ""),
-                "swc": swr["swc"], "runnable": swr["runnable"], "periodMs": swr.get("periodMs"), "ports": swr.get("ports", []),
-                "dem": swr.get("dem", []), "code": swr.get("code", ""), "suspect": bool(r.get("suspect")),
+                "parentQuestion": (r.get("question") or {}).get("id", "") if (r.get("question") or {}).get("status") == "open" else "",
+                "rationale": "", "code": f"{vals['swc']}.c" if vals["swc"] else "", "conflict": conflict,
+                "suspect": bool(r.get("suspect")) or bool(conflict),
             })
     codes = {f["code"]: f for f in sv["features"]}
     for d in st["derived"]:
         f = codes.get(d["feature"], {})
-        item = st["items"].get(d["id"], {})
+        vals = _derived_values(d)
         rows.append({
             "id": d["id"], "source": "derived", "feature": f.get("name", d["feature"]), "featureCode": d["feature"],
-            "featureShort": f.get("short", ""), "text": d["text"], "generatedText": "", "edited": False,
-            "parentKey": "", "parentId": "", "sysRef": "", "parentStatus": "", "rationale": d.get("rationale", ""),
-            "type": d.get("type", ""), "asil": d.get("asil", ""), "swc": d.get("swc", ""), "runnable": "", "periodMs": None,
-            "ports": [], "dem": [], "code": f"{d.get('swc', '')}.c" if d.get("swc") else "", "suspect": False,
+            "featureShort": f.get("short", ""), **vals, "generated": None, "generatedText": "", "overridden": [],
+            "parentKey": "", "parentId": "", "sysRef": "", "parentStatus": "", "parentQuestion": "", "rationale": d.get("rationale", ""),
+            "code": f"{vals['swc']}.c" if vals["swc"] else "", "conflict": [], "suspect": False,
             "missingFeature": not f, "by": d.get("by", ""), "at": d.get("at", ""),
         })
     for row in rows:
         item = st["items"].get(row["id"], {})
-        h = _hash(row["text"], row["swc"], row["runnable"], row["rationale"])
+        row["edited"] = bool(row["overridden"])
+        row["versions"] = item.get("versions", [])
+        h = _hash(json.dumps({k: row[k] for k in FIELDS}, sort_keys=True), row["rationale"])
         status = item.get("status", "draft")
         changed = status != "draft" and item.get("hash") not in (None, h)
         if row["suspect"] or changed:
@@ -134,6 +183,7 @@ def _summary(rows: list[dict]) -> dict:
 
 
 def view(project_id: str, base: Path | None = None) -> dict:
+    from app.services import spec_analysis as sa
     st = load(project_id, base)
     sv, rows = _rows(project_id, st, base)
     summary = _summary(rows)
@@ -145,18 +195,20 @@ def view(project_id: str, base: Path | None = None) -> dict:
         mine = [r for r in rows if r["featureCode"] == f["code"]]
         accepted = sum(1 for r in f["requirements"] if r.get("status") == "accepted")
         feats.append({"code": f["code"], "short": f.get("short", ""), "name": f["name"], "asil": f.get("asil", ""),
+                      "signals": [sa.sw_port(x) for x in f.get("signals", [])],
                       "accepted": accepted, "notGenerated": sum(1 for r in f["requirements"] if r.get("status") == "accepted"
                                                                  and not (r.get("links") or {}).get("swr")),
                       "requirements": mine})
     known = {f["code"] for f in sv["features"]}
     lost = [r for r in rows if r["featureCode"] not in known]
     if lost:
-        feats.append({"code": "", "short": "", "name": "No longer a feature of this baseline", "asil": "", "accepted": 0,
+        feats.append({"code": "", "short": "", "name": "No longer a feature of this baseline", "asil": "", "signals": [], "accepted": 0,
                       "notGenerated": 0, "requirements": lost})
     return {"baselineId": sv["baselineId"], "baselineLabel": sv["baselineLabel"], "features": feats, "summary": summary,
             "empty": "" if rows else (sv.get("empty") or "No software requirement yet: accept requirements for development in "
                                       "System specification analysis and press Generate, or add a derived requirement."),
-            "history": st["history"][-50:][::-1]}
+            "history": st["history"][-50:][::-1],
+            "options": {"types": list(TYPES), "asils": list(ASILS), "verifications": list(VERIFICATIONS), "priorities": list(PRIORITIES)}}
 
 
 def summary(project_dir: Path) -> dict:
@@ -187,22 +239,201 @@ def _row(project_id: str, st: dict, swr: str, base: Path | None) -> dict:
     return row
 
 
-def edit(project_id: str, swr: str, text: str, rationale: str | None = None, by: str = "", base: Path | None = None) -> dict:
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _one_line(v, limit: int) -> str:
+    return re.sub(r"\s+", " ", str(v or "").strip())[:limit]
+
+
+def _check(changes: dict) -> dict:
+    """The edited fields, checked and cleaned."""
+    out: dict = {}
+    for k, v in changes.items():
+        if k not in FIELDS:
+            raise SwReqError(f"Unknown field: {k}")
+        if k == "text":
+            out[k] = _clean(v)
+        elif k == "type":
+            if v not in TYPES:
+                raise SwReqError(f"The type is one of {', '.join(TYPES)}.")
+            out[k] = v
+        elif k == "asil":
+            if (v or "") not in ASILS:
+                raise SwReqError("The ASIL is QM or ASIL A to D.")
+            out[k] = v or ""
+        elif k == "verification":
+            if v not in VERIFICATIONS:
+                raise SwReqError(f"The verification method is one of {', '.join(VERIFICATIONS)}.")
+            out[k] = v
+        elif k == "priority":
+            if (v or "") not in PRIORITIES:
+                raise SwReqError("The priority is High, Medium or Low.")
+            out[k] = v or ""
+        elif k == "criterion":
+            out[k] = _one_line(v, 500)
+        elif k == "swc":
+            if not _IDENT.fullmatch(str(v or "")):
+                raise SwReqError("The SWC name is not a C identifier.")
+            out[k] = str(v)[:120]
+        elif k == "runnable":
+            if v and not _IDENT.fullmatch(str(v)):
+                raise SwReqError("The runnable name is not a C identifier.")
+            out[k] = str(v or "")[:120]
+        elif k == "periodMs":
+            if v in (None, ""):
+                out[k] = None
+            else:
+                try:
+                    n = int(v)
+                except (TypeError, ValueError):
+                    raise SwReqError("The period is a whole number of milliseconds.") from None
+                if not 1 <= n <= 10000:
+                    raise SwReqError("The period is 1 to 10000 ms.")
+                out[k] = n
+        elif k == "ports":
+            if not isinstance(v, list) or len(v) > 50:
+                raise SwReqError("The ports are a list of at most 50.")
+            ports, seen = [], set()
+            for p in v:
+                p = p if isinstance(p, dict) else {}
+                name = str(p.get("port", "")).strip()
+                if not _IDENT.fullmatch(name):
+                    raise SwReqError(f"The port name {name or '(empty)'} is not a C identifier.")
+                if name in seen:
+                    raise SwReqError(f"The port {name} is listed twice.")
+                if p.get("direction") not in ("provide", "require"):
+                    raise SwReqError(f"The port {name} provides or requires.")
+                seen.add(name)
+                ports.append({"port": name, "direction": p["direction"], "signal": _one_line(p.get("signal"), 120),
+                              "route": _one_line(p.get("route"), 200)})
+            out[k] = ports
+        elif k == "dem":
+            if not isinstance(v, list) or len(v) > 20:
+                raise SwReqError("The Dem events are a list of at most 20.")
+            dem = [_one_line(x, 120) for x in v if _one_line(x, 120)]
+            out[k] = list(dict.fromkeys(dem))
+    return out
+
+
+def _version(item: dict, by: str, what: str, reason: str, values: dict) -> None:
+    vs = item.setdefault("versions", [])
+    vs.append({"n": (vs[-1]["n"] + 1) if vs else 1, "at": _now(), "by": by[:80], "what": what[:120], "reason": reason[:MAX_TEXT],
+               "values": {k: values[k] for k in FIELDS}})
+    del vs[:-MAX_VERSIONS]
+
+
+def _reason(reason: str | None) -> str:
+    why = _one_line(reason, MAX_TEXT)
+    if not why:
+        raise SwReqError("Give the reason for the change: it is kept in the requirement's history.")
+    return why
+
+
+def edit(project_id: str, swr: str, changes: dict | None = None, reason: str | None = None, rationale: str | None = None,
+         by: str = "", base: Path | None = None) -> dict:
+    """Edit any field of a software requirement (changes: {field: value}) with a reason; it goes back to Draft. A generated
+    requirement keeps the edit apart from its generated values, so Generate never overwrites it."""
     st = load(project_id, base)
     row = _row(project_id, st, swr, base)
-    t = _clean(text)
+    new = _check(changes or {})
+    why = _reason(reason)
     item = st["items"].setdefault(swr, {})
+    old = {k: row[k] for k in FIELDS}
+    vals = {**old, **new}
     if row["source"] == "derived":
         d = next(x for x in st["derived"] if x["id"] == swr)
-        d["text"] = t
-        if rationale is not None:
-            d["rationale"] = re.sub(r"\s+", " ", rationale.strip())[:MAX_TEXT]
-    elif t == row["generatedText"]:
-        item.pop("text", None)
+        new_rat = _one_line(rationale, MAX_TEXT) if rationale is not None else d.get("rationale", "")
+        if rationale is not None and not new_rat:
+            raise SwReqError("A derived requirement needs a rationale.")
+        if vals == old and new_rat == d.get("rationale", ""):
+            raise SwReqError("Nothing changed.")
+        if not item.get("versions"):
+            _version(item, d.get("by", ""), "Added", d.get("rationale", ""), old)
+        d.update({k: vals[k] for k in FIELDS}, rationale=new_rat)
     else:
-        item["text"] = t
+        if vals == old:
+            raise SwReqError("Nothing changed.")
+        gen = row["generated"]
+        if not item.get("versions"):
+            _version(item, "", "Generated", "", gen)
+        item.pop("text", None)
+        over = {k: vals[k] for k in FIELDS if vals[k] != gen[k]}
+        if over:
+            item["over"], item["base"] = over, dict(gen)
+        else:
+            item.pop("over", None)
+            item.pop("base", None)
+    _version(item, by, "Edited", why, vals)
     item.update(status="draft", hash=None)
-    _log(st, by, swr, "Text edited: back to Draft")
+    _log(st, by, swr, f"Edited ({', '.join(FIELD_LABEL[k] for k in FIELDS if vals[k] != old[k]) or 'rationale'}): {why}")
+    _save(project_id, st, base)
+    return view(project_id, base)
+
+
+def reset(project_id: str, swr: str, reason: str | None = None, by: str = "", base: Path | None = None) -> dict:
+    """Throw the edits away: the generated version again, back to Draft."""
+    st = load(project_id, base)
+    row = _row(project_id, st, swr, base)
+    if row["source"] != "generated":
+        raise SwReqError(f"{swr} is derived: it has no generated version.")
+    item = st["items"].setdefault(swr, {})
+    if not _over(item):
+        raise SwReqError(f"{swr} is not edited.")
+    for k in ("over", "base", "text"):
+        item.pop(k, None)
+    _version(item, by, "Reset to the generated version", _one_line(reason, MAX_TEXT), row["generated"])
+    item.update(status="draft", hash=None)
+    _log(st, by, swr, "Reset to the generated version: back to Draft")
+    _save(project_id, st, base)
+    return view(project_id, base)
+
+
+def resolve(project_id: str, swr: str, choice: str, values: dict | None = None, by: str = "", base: Path | None = None) -> dict:
+    """Generate changed an edited requirement: keep the edit (mine), take the new generated version (new) or merge
+    (values: the merged fields). It stays in Draft for review."""
+    st = load(project_id, base)
+    row = _row(project_id, st, swr, base)
+    if not row["conflict"]:
+        raise SwReqError(f"{swr} has nothing to compare: Generate has not changed it since it was edited.")
+    item = st["items"][swr]
+    gen = row["generated"]
+    if choice == "new":
+        vals = dict(gen)
+        for k in ("over", "base", "text"):
+            item.pop(k, None)
+        what = "Took the new generated version"
+    elif choice in ("mine", "merge"):
+        mine = {k: row[k] for k in FIELDS}
+        vals = {**mine, **_check(values or {})} if choice == "merge" else mine
+        item.pop("text", None)
+        over = {k: vals[k] for k in FIELDS if vals[k] != gen[k]}
+        item["over"], item["base"] = over, dict(gen)
+        if not over:
+            item.pop("over")
+            item.pop("base")
+        what = "Kept the edit over the new generated version" if choice == "mine" else "Merged the edit and the new generated version"
+    else:
+        raise SwReqError("Keep the edit (mine), take the new version (new) or merge.")
+    _version(item, by, what, "", vals)
+    item.update(status="draft", hash=None)
+    _log(st, by, swr, what)
+    _save(project_id, st, base)
+    return view(project_id, base)
+
+
+def ask_system_engineering(project_id: str, swr: str, text: str, by: str = "", base: Path | None = None) -> dict:
+    """Instead of editing: a question to System Engineering on the requirement the software requirement comes from."""
+    from app.services import spec_analysis as sa
+    st = load(project_id, base)
+    row = _row(project_id, st, swr, base)
+    if row["source"] != "generated":
+        raise SwReqError(f"{swr} is derived: it has no system requirement to ask about.")
+    try:
+        sa.ask(project_id, "swdesign", row["parentKey"], text, by, base)
+    except sa.SpecError as e:
+        raise SwReqError(str(e)) from e
+    _log(st, by, swr, f"Asked System Engineering about {row['parentId']}")
     _save(project_id, st, base)
     return view(project_id, base)
 
@@ -358,7 +589,8 @@ def export(project_id: str, fmt: str, base: Path | None = None) -> tuple[bytes, 
             parent = r["parentId"] + (f" (↑ {r['sysRef']})" if r["sysRef"] else "") if r["source"] == "generated" else f"Derived: {r['rationale']}"
             alloc = " · ".join(x for x in (r["swc"], r["runnable"]) if x)
             ports = ", ".join(p["port"] for p in r["ports"]) + ("; " + "; ".join(r["dem"]) if r["dem"] else "")
-            state = r["statusLabel"] + (f" · {r['approvedBy']}" if r["status"] == "approved" else "") + (" · suspect" if r["suspect"] else "")
+            state = (r["statusLabel"] + (f" · {r['approvedBy']}" if r["status"] == "approved" else "") + (" · edited" if r["edited"] else "")
+                     + (" · suspect" if r["suspect"] else ""))
             rows.append([r["id"], r["text"], parent, r["asil"] or "-", alloc, ports or "-", state])
         blocks.append(("table", ["ID", "Requirement", "Parent", "ASIL", "Allocated to", "Ports", "Status"], rows))
     data, media = report_doc.render(blocks, fmt, f"{pname} · Software Requirements Specification · {v['baselineLabel'] or 'live draft'}")

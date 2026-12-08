@@ -2,20 +2,24 @@
 // The software requirements of Software Design's baseline grouped by feature: those generated from the requirements
 // accepted for development in System specification analysis, each traced to its feature requirement and system
 // requirement, and the derived ones the engineer adds with a rationale. Each goes Draft -> Reviewed -> Approved (password
-// again, or the name with sign-in off; with sign-in on the approver is not the reviewer); editing sends it back to Draft.
+// again, or the name with sign-in off; with sign-in on the approver is not the reviewer). Every field can be edited, with
+// a reason, and the edit sends it back to Draft (RequirementEditor.tsx), with its history and compares.
 // Export as Word or PDF. Server: app/api/sw_requirements.py.
 
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../../types/project";
 import { authClient } from "../../api/authClient";
 import { swRequirementsClient, type SwrFeature, type SwrRow, type SwrView } from "../../api/swRequirementsClient";
+import { ConflictPanel, History, RequirementEditor } from "./RequirementEditor";
 import "../SpecAnalysis/specAnalysis.css";
 import "./swRequirements.css";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function StatusPill({ r }: { r: SwrRow }) {
-  if (r.orphan) return <span className="ssa-pill is-err">Parent no longer accepted</span>;
+  if (r.orphan && !r.parentQuestion) return <span className="ssa-pill is-err">Parent no longer accepted</span>;
+  if (r.parentQuestion) return <span className="ssa-pill is-warn">Waiting for System Engineering · {r.parentQuestion}</span>;
+  if (r.conflict.length) return <span className="ssa-pill is-warn">Suspect · Generate changed it after your edit, compare below</span>;
   if (r.suspect) return <span className="ssa-pill is-warn">Suspect · the system requirement changed, generate again</span>;
   if (r.status === "approved") return <span className="ssa-pill is-ok">Approved{r.approvedBy ? ` · ${r.approvedBy}` : ""}</span>;
   if (r.status === "reviewed") return <span className="ssa-pill is-acc">Reviewed{r.reviewedBy ? ` · ${r.reviewedBy}` : ""}</span>;
@@ -47,10 +51,12 @@ function ApproveForm({ count, label, busy, onApprove, onCancel }: {
   );
 }
 
-function Row({ r, busy, run, projectId, onApprove }: {
-  r: SwrRow; busy: boolean; projectId: string; run: (fn: () => Promise<SwrView>) => Promise<boolean>; onApprove: (ids: string[]) => void;
+function Row({ r, view, signals, busy, run, projectId, onApprove }: {
+  r: SwrRow; view: SwrView; signals: SwrFeature["signals"]; busy: boolean; projectId: string;
+  run: (fn: () => Promise<SwrView>) => Promise<boolean>; onApprove: (ids: string[]) => void;
 }) {
-  const [edit, setEdit] = useState<{ text: string; rationale: string } | null>(null);
+  const [edit, setEdit] = useState(false);
+  const [history, setHistory] = useState(false);
   const blocked = r.orphan || r.suspect || !!r.missingFeature;
   return (
     <li className={`swr-row is-${r.status}`} aria-label={r.id}>
@@ -58,33 +64,32 @@ function Row({ r, busy, run, projectId, onApprove }: {
         <b className="ssa-mono">{r.id}</b>
         {r.source === "derived" ? <span className="ssa-pill is-acc">Derived</span>
           : <span className="ssa-src">↑ {r.parentId}{r.sysRef ? ` · ↑ ${r.sysRef}` : ""}</span>}
+        {r.edited && <span className="ssa-pill is-acc" title={`Edited: ${r.overridden.join(", ")}`}>Generated · edited</span>}
         {r.asil && <span className="ssa-pill">{r.asil}</span>}
+        <span className="ssa-pill">{r.type}</span>
         <span className="ssa-grow" />
         <StatusPill r={r} />
       </div>
-      {edit ? (
-        <div className="swr-edit">
-          <textarea aria-label={`Text of ${r.id}`} rows={3} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} />
-          {r.source === "derived" && <textarea aria-label={`Rationale of ${r.id}`} rows={2} value={edit.rationale}
-            onChange={(e) => setEdit({ ...edit, rationale: e.target.value })} />}
-          <div className="swr-actions">
-            <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={busy || !edit.text.trim()}
-              onClick={() => void run(() => swRequirementsClient.edit(projectId, r.id, edit.text, r.source === "derived" ? edit.rationale : undefined))
-                .then((ok) => ok && setEdit(null))}>Save</button>
-            <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => setEdit(null)}>Cancel</button>
-            {r.edited && <button type="button" className="ssa-btn ssa-btn--sm" disabled={busy}
-              onClick={() => setEdit({ ...edit, text: r.generatedText })}>Use the generated text</button>}
-          </div>
-        </div>
-      ) : <p className="swr-text">{r.text}{r.edited && <span className="ssa-src"> (edited)</span>}</p>}
+      {edit ? <RequirementEditor r={r} view={view} signals={signals} busy={busy} projectId={projectId} run={run} onClose={() => setEdit(false)} />
+        : <p className="swr-text">{r.text}{r.edited && r.overridden.includes("text") && <span className="ssa-src"> (edited)</span>}</p>}
       {r.source === "derived" && !edit && <p className="ssa-src">Rationale: {r.rationale}</p>}
-      <p className="ssa-src swr-alloc" aria-label={`Allocation of ${r.id}`}>
-        {r.swc || "No SWC"}{r.runnable ? ` · ${r.runnable}` : ""}{r.ports.length ? ` · ports ${r.ports.map((p) => p.port).join(", ")}` : ""}
-        {r.dem.length ? ` · ${r.dem.join(", ")}` : ""}
-      </p>
+      {!edit && (
+        <>
+          <p className="ssa-src swr-alloc" aria-label={`Allocation of ${r.id}`}>
+            {r.swc || "No SWC"}{r.runnable ? ` · ${r.runnable}` : ""}{r.periodMs ? ` · ${r.periodMs} ms` : ""}
+            {r.ports.length ? ` · ports ${r.ports.map((p) => p.port).join(", ")}` : ""}{r.dem.length ? ` · ${r.dem.join(", ")}` : ""}
+          </p>
+          <p className="ssa-src" aria-label={`Verification of ${r.id}`}>
+            Verified by {r.verification}{r.criterion ? `: ${r.criterion}` : ""}{r.priority ? ` · ${r.priority} priority` : ""}
+          </p>
+        </>
+      )}
+      {!edit && r.conflict.length > 0 && <ConflictPanel r={r} busy={busy} projectId={projectId} run={run} />}
       {!edit && (
         <div className="swr-actions">
-          <button type="button" className="ssa-btn ssa-btn--sm" disabled={busy} onClick={() => setEdit({ text: r.text, rationale: r.rationale })}>Edit</button>
+          <button type="button" className="ssa-btn ssa-btn--sm" disabled={busy} onClick={() => setEdit(true)}>Edit</button>
+          <button type="button" className="ssa-btn ssa-btn--sm" aria-expanded={history} onClick={() => setHistory(!history)}>
+            History{r.versions.length ? ` (${r.versions.length})` : ""}</button>
           {r.status === "draft" && <button type="button" className="ssa-btn ssa-btn--sm" disabled={busy || blocked}
             onClick={() => void run(() => swRequirementsClient.review(projectId, [r.id]))}>Mark reviewed</button>}
           {r.status === "reviewed" && <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={busy}
@@ -95,6 +100,7 @@ function Row({ r, busy, run, projectId, onApprove }: {
             onClick={() => void run(() => swRequirementsClient.remove(projectId, r.id))}>Delete</button>}
         </div>
       )}
+      {!edit && history && <History r={r} />}
     </li>
   );
 }
@@ -184,7 +190,7 @@ export function SwRequirementsArea({ project, onOpenTab }: { project: Project; o
             </div>
             {rows.length ? (
               <ul className="swr-list">
-                {rows.map((r) => <Row key={r.id} r={r} busy={busy} projectId={project.id} run={run} onApprove={setApproving} />)}
+                {rows.map((r) => <Row key={`${r.id}-${r.hash}`} r={r} view={view} signals={f.signals ?? []} busy={busy} projectId={project.id} run={run} onApprove={setApproving} />)}
               </ul>
             ) : <p className="ssa-src">{f.requirements.length ? "None with this status." : "None yet."}</p>}
           </section>
