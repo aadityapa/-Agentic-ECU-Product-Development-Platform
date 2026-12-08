@@ -28,7 +28,7 @@ from app.core.config import settings
 
 STAGES = ("swdesign", "vv")
 STAGE_LABEL = {"swdesign": "Software Design", "vv": "Validation & Verification"}
-REVIEW = ("accepted", "question", "na", "answered", "")
+REVIEW = ("accepted", "question", "na", "answered", "deferred", "")
 FILE = "spec_analysis.json"
 MAX_QUESTION = 2000
 
@@ -66,14 +66,9 @@ def _stage_inputs(project_id: str, stage: str, base: Path | None = None) -> dict
     from app.services.baseline_service import BaselineService
 
     bs = BaselineService(base) if base else BaselineService()
-    got = bs.stage_selection(project_id, stage)
-    if got:
-        sel, _, bid = got
-        hw = sel.hardware if sel else None
-        frozen = bs.applications_for(project_id, bid, hw)
-        apps = frozen.applications if frozen is not None else []
-        return {"baselineId": bid, "baselineLabel": bs.label(project_id, bid), "apps": apps, "hw": hw,
-                "files": _frozen_documents(bs, project_id, bid)}
+    bid = bs.stage_baseline(project_id, stage)
+    if bid:
+        return _inputs_for(project_id, bid, base)
     from app.services.ecu_select_service import EcuSelectService
     try:
         sel = EcuSelectService().get(project_id) if not base else None
@@ -83,6 +78,18 @@ def _stage_inputs(project_id: str, stage: str, base: Path | None = None) -> dict
     apps = app_blocks.view(project_id, hw, base=base, ecu_name=sel.ecuName if sel else "").applications
     return {"baselineId": "", "baselineLabel": "", "apps": apps, "hw": hw,
             "files": app_blocks._documents(project_id, base)}  # noqa: SLF001
+
+
+def _inputs_for(project_id: str, bid: str, base: Path | None = None) -> dict:
+    """The features, finalized hardware and documents frozen in one baseline."""
+    from app.services.baseline_service import BaselineService
+    bs = BaselineService(base) if base else BaselineService()
+    sel, _ = bs.selection_for(project_id, bid)
+    hw = sel.hardware if sel else None
+    frozen = bs.applications_for(project_id, bid, hw)
+    apps = frozen.applications if frozen is not None else []
+    return {"baselineId": bid, "baselineLabel": bs.label(project_id, bid), "apps": apps, "hw": hw,
+            "files": _frozen_documents(bs, project_id, bid)}
 
 
 def _frozen_documents(bs, project_id: str, bid: str) -> list[tuple[str, bytes]]:
@@ -207,7 +214,7 @@ def _features(inp: dict) -> list[dict]:
         reqs = []
         for r in rows:
             sigs = _signals_in(r["text"], names)
-            reqs.append({**r, "key": f"{f.code}:{r['id']}", "derived": bool(r.get("derived")),
+            reqs.append({**r, "sysRef": r.get("sysRef", ""), "key": f"{f.code}:{r['id']}", "derived": bool(r.get("derived")),
                          "type": _type_of(r["text"], r.get("type", "")), "asil": r.get("asil") or "",
                          "signals": sorted(sigs, key=lambda n: (f.sigs[n].out, n)),
                          "notes": _notes(r["text"], set(f.sigs), every, doc_text, doc) if not r.get("derived") else [],
@@ -231,6 +238,8 @@ def _load(project_id: str, base: Path | None = None) -> dict:
         st["stages"].setdefault(s, {})
         st["stages"][s].setdefault("reviews", {})
         st["stages"][s].setdefault("links", {})
+        st["stages"][s].setdefault("basis", None)       # {baselineId, label, at, by}: the baseline the stage's work is on
+        st["stages"][s].setdefault("delta", None)       # the changes found at the last sync to a newer baseline
     st.setdefault("questions", [])
     st.setdefault("summary", {})
     return st
@@ -264,13 +273,42 @@ def _state_of(req: dict, rev: dict | None, link: dict | None, question: dict | N
             "suspect": suspect, "question": question}
 
 
+def _coverage(r: dict, tests: dict[str, str]) -> None:
+    """V&V: a requirement's test cases and their state in the baseline's test catalogue. covered = at least one
+    approved test case; else, once accepted, it is pending (no test, or its tests still draft / in review)."""
+    ids = [t["id"] for t in (r.get("links") or {}).get("tests", [])] if r.get("links") and not r["suspect"] else []
+    r["testStates"] = {i: tests.get(i, "draft") for i in ids}
+    if r["status"] == "na":
+        r["coverage"] = "na"
+    elif r["status"] == "deferred":
+        r["coverage"] = "deferred"
+    elif r["status"] != "accepted":
+        r["coverage"] = ""
+    elif any(s == "approved" for s in r["testStates"].values()):
+        r["coverage"] = "covered"
+    elif not ids:
+        r["coverage"] = "no_tests"
+    elif any(s == "reviewed" for s in r["testStates"].values()):
+        r["coverage"] = "in_review"
+    else:
+        r["coverage"] = "draft"
+
+
 def view(project_id: str, stage: str, base: Path | None = None) -> dict:
     stage = _stage(stage)
     inp = _stage_inputs(project_id, stage, base)
     feats = _features(inp)
     st = _load(project_id, base)
     sst = st["stages"][stage]
+    if inp["baselineId"] and not sst.get("basis"):
+        # the stage's first baseline: its work is on it from now on (nothing earlier to compare with)
+        sst["basis"] = {"baselineId": inp["baselineId"], "label": inp["baselineLabel"], "at": _now(), "by": ""}
+        _save(project_id, st, base)
     qs = st["questions"]
+    tests = {}
+    if stage == "vv" and inp["baselineId"]:
+        from app.services import test_catalogue
+        tests = test_catalogue.statuses(project_id, inp["baselineId"], base)
     out_feats = []
     for f in feats:
         f.pop("_feature", None)
@@ -278,23 +316,173 @@ def view(project_id: str, stage: str, base: Path | None = None) -> dict:
             q = next((x for x in reversed(qs) if x["key"] == r["key"] and x["stage"] == stage and x["status"] != "withdrawn"), None)
             r.update(_state_of(r, sst["reviews"].get(r["key"]), sst["links"].get(r["key"]), q))
             r["links"] = sst["links"].get(r["key"])
+            if stage == "vv":
+                _coverage(r, tests)
         out_feats.append(f)
     summary = _summary(out_feats, qs, stage)
     if st["summary"].get(stage) != summary:
         st["summary"][stage] = summary
         _save(project_id, st, base)
-    return {"stage": stage, "stageLabel": STAGE_LABEL[stage], "baselineId": inp["baselineId"],
+    basis = sst.get("basis") or {}
+    delta = sst.get("delta")
+    empty = _why_empty(project_id, inp, out_feats, base)
+    return {"empty": empty, "stage": stage, "stageLabel": STAGE_LABEL[stage], "baselineId": inp["baselineId"],
             "baselineLabel": inp["baselineLabel"], "features": out_feats, "summary": summary,
-            "questions": [q for q in qs if q["stage"] == stage]}
+            "questions": [q for q in qs if q["stage"] == stage],
+            "sync": {"basisId": basis.get("baselineId", ""), "basisLabel": basis.get("label", ""),
+                     "behind": bool(inp["baselineId"]) and basis.get("baselineId") not in (None, "", inp["baselineId"])},
+            "delta": {**delta, "open": sum(1 for i in delta["items"] if i["status"] == "open")} if delta else None}
+
+
+def _why_empty(project_id: str, inp: dict, feats: list[dict], base: Path | None) -> str:
+    """Why nothing (or only derived requirements) can be listed, in words; empty when the baseline gave requirements."""
+    if any(not r.get("derived") for f in feats for r in f["requirements"]):
+        return ""
+    label = inp.get("baselineLabel") or "The live draft"
+    bid = inp.get("baselineId")
+    snap = None
+    if bid:
+        from app.services.baseline_service import BaselineService
+        try:
+            snap = (BaselineService(base) if base else BaselineService()).snapshot_dir(project_id, bid)
+        except Exception:  # noqa: BLE001
+            snap = None
+    setup_only = bool(snap) and (snap / "wizard_draft.json").is_file() and not (snap / "documents.json").is_file()
+    if setup_only:
+        return (f"{label} was taken while the project was still being set up: its specification files and features were "
+                "then kept in the set-up only, so the baseline holds no requirement documents to read. Create the project "
+                "(K-Stack → Review → Create project), take a new baseline in System Engineering → Baseline and select it here.")
+    if not inp.get("files"):
+        return (f"{label} holds no requirement documents (the specification files are imported in System Engineering → "
+                "Collect system specifications); a baseline taken before the documents were frozen has none either.")
+    if not feats:
+        return (f"{label} holds requirement documents but no features: run Analysis and Sync in System Engineering, then "
+                "take a new baseline.")
+    return (f"No numbered requirements were found in {label}'s feature specifications (a \"Req ID | Requirement\" table, "
+            "or paragraphs that start with an ID such as PWR-REQ-001): one requirement per state transition is shown instead.")
 
 
 def _summary(feats: list[dict], qs: list[dict], stage: str) -> dict:
     reqs = [r for f in feats for r in f["requirements"]]
     reviewed = sum(1 for r in reqs if r["status"] in ("accepted", "na"))
-    done = sum(1 for r in reqs if r["status"] == "na" or (r["status"] == "accepted" and r.get("links") and not r["suspect"]))
     open_q = sum(1 for q in qs if q["stage"] == stage and q["status"] == "open")
-    return {"total": len(reqs), "reviewed": reviewed, "done": done, "questions": open_q,
-            "linked": sum(1 for r in reqs if r.get("links") and not r["suspect"])}
+    deferred = sum(1 for r in reqs if r["status"] == "deferred")
+    out = {"total": len(reqs), "reviewed": reviewed + deferred, "questions": open_q, "deferred": deferred,
+           "linked": sum(1 for r in reqs if r.get("links") and not r["suspect"])}
+    if stage == "vv":
+        # done = covered by an approved test case, or not testable
+        testable = sum(1 for r in reqs if r["status"] == "accepted")
+        covered = sum(1 for r in reqs if r.get("coverage") == "covered")
+        out.update(done=covered + deferred + sum(1 for r in reqs if r["status"] == "na"), testable=testable, covered=covered,
+                   pending=testable - covered, coverage=round(100 * covered / testable) if testable else 0)
+    else:
+        out["done"] = sum(1 for r in reqs if r["status"] in ("na", "deferred") or (r["status"] == "accepted" and r.get("links") and not r["suspect"]))
+    return out
+
+
+# ----------------------------------------------------------------------------- sync to a newer baseline
+
+def _words(a: str, b: str) -> list[dict]:
+    """Word-level difference: [{t: same | del | add, s}]."""
+    import difflib
+    wa, wb = a.split(), b.split()
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=wa, b=wb, autojunk=False).get_opcodes():
+        if op == "equal":
+            out.append({"t": "same", "s": " ".join(wa[i1:i2])})
+        else:
+            if i2 > i1:
+                out.append({"t": "del", "s": " ".join(wa[i1:i2])})
+            if j2 > j1:
+                out.append({"t": "add", "s": " ".join(wb[j1:j2])})
+    return out
+
+
+def _flat(feats: list[dict]) -> dict[str, dict]:
+    return {r["key"]: {**r, "feature": f["name"], "featureCode": f["code"]} for f in feats for r in f["requirements"]}
+
+
+def sync(project_id: str, stage: str, by: str = "", base: Path | None = None) -> dict:
+    """The stage moved to a newer baseline: compare its requirements with the baseline the work was on, keep the
+    changes to accept, and (V&V) carry the unchanged reviewed / approved test cases over."""
+    stage = _stage(stage)
+    inp = _stage_inputs(project_id, stage, base)
+    if not inp["baselineId"]:
+        raise SpecError("The stage works on the live draft: choose an approved baseline first.")
+    st = _load(project_id, base)
+    sst = st["stages"][stage]
+    basis = sst.get("basis") or {}
+    if basis.get("baselineId") == inp["baselineId"]:
+        raise SpecError(f"The analysis is already on {inp['baselineLabel']}.")
+    new = _flat([{k: v for k, v in f.items() if k != "_feature"} for f in _features(inp)])
+    old = {}
+    if basis.get("baselineId"):
+        old = _flat([{k: v for k, v in f.items() if k != "_feature"} for f in _features(_inputs_for(project_id, basis["baselineId"], base))])
+    links = sst["links"]
+    items = []
+    for k, r in new.items():
+        o = old.get(k)
+        if not o:
+            items.append({"key": k, "id": r["id"], "feature": r["feature"], "featureCode": r["featureCode"], "kind": "added",
+                          "oldText": "", "newText": r["text"], "diff": [{"t": "add", "s": r["text"]}], "tests": []})
+        elif o["hash"] != r["hash"]:
+            items.append({"key": k, "id": r["id"], "feature": r["feature"], "featureCode": r["featureCode"], "kind": "changed",
+                          "oldText": o["text"], "newText": r["text"], "diff": _words(o["text"], r["text"]),
+                          "tests": [t["id"] for t in (links.get(k) or {}).get("tests", [])]})
+    for k, o in old.items():
+        if k not in new:
+            items.append({"key": k, "id": o["id"], "feature": o["feature"], "featureCode": o["featureCode"], "kind": "removed",
+                          "oldText": o["text"], "newText": "", "diff": [{"t": "del", "s": o["text"]}],
+                          "tests": [t["id"] for t in (links.get(k) or {}).get("tests", [])]})
+    for i in items:
+        i.update(status="open", by="", at="")
+    carried = 0
+    if stage == "vv" and basis.get("baselineId"):
+        from app.services import test_catalogue
+        carried = test_catalogue.carry_over(project_id, basis["baselineId"], inp["baselineId"], inp["baselineLabel"],
+                                            basis.get("label", ""), {k: r["hash"] for k, r in new.items()}, base)
+    sst["delta"] = {"fromId": basis.get("baselineId", ""), "fromLabel": basis.get("label", ""), "toId": inp["baselineId"],
+                    "toLabel": inp["baselineLabel"], "at": _now(), "by": by[:80], "items": items,
+                    "unchanged": sum(1 for k in new if k in old and old[k]["hash"] == new[k]["hash"]), "carried": carried}
+    sst["basis"] = {"baselineId": inp["baselineId"], "label": inp["baselineLabel"], "at": _now(), "by": by[:80]}
+    _save(project_id, st, base)
+    return view(project_id, stage, base)
+
+
+def accept_changes(project_id: str, stage: str, keys: list[str] | None, by: str = "", base: Path | None = None) -> dict:
+    """The tester accepts changes of the last sync (None: every open one). An added or changed requirement is accepted
+    as it is now (pending test specification until a test case of it is approved); a removed one retires its tests."""
+    stage = _stage(stage)
+    st = _load(project_id, base)
+    delta = st["stages"][stage].get("delta")
+    if not delta:
+        raise SpecError("There is no change to accept: sync to a newer baseline first.")
+    items = [i for i in delta["items"] if i["status"] == "open" and (keys is None or i["key"] in keys)]
+    if keys is not None and len(items) != len(set(keys)):
+        raise SpecError("A change was not found, or was accepted already.")
+    current = {r["key"]: r for f in view(project_id, stage, base)["features"] for r in f["requirements"]}
+    st = _load(project_id, base)
+    sst = st["stages"][stage]
+    at = _now()
+    retire = []
+    for it in items:
+        if it["kind"] != "removed":
+            r = current.get(it["key"])
+            if r and r["status"] == "question":
+                if keys is not None:
+                    raise SpecError(f"{it['id']} has an open question: System Engineering answers it first (or withdraw it).")
+                continue
+            if r:
+                sst["reviews"][it["key"]] = {"status": "accepted", "hash": r["hash"], "by": by[:80], "at": at}
+        else:
+            retire += it["tests"]
+        d = next(x for x in sst["delta"]["items"] if x["key"] == it["key"])
+        d.update(status="accepted", by=by[:80], at=at)
+    _save(project_id, st, base)
+    if stage == "vv" and retire:
+        from app.services import test_catalogue
+        test_catalogue.retire(project_id, delta["toId"], retire, f"Requirement removed in {delta['toLabel']}", by, base)
+    return view(project_id, stage, base)
 
 
 # ----------------------------------------------------------------------------- review and questions
@@ -311,6 +499,8 @@ def review(project_id: str, stage: str, keys: list[str], status: str, by: str = 
             raise SpecError(f"Unknown requirement: {k}")
         if r["status"] == "question" and status == "accepted":
             raise SpecError(f"{r['id']} has an open question: System Engineering answers it first (or withdraw it).")
+        if r["status"] == "deferred":
+            raise SpecError(f"{r['id']} is deferred: it is not supported in this baseline and is decided in a future release.")
         if status:
             st["stages"][stage]["reviews"][k] = {"status": status, "hash": r["hash"], "by": by[:80], "at": _now()}
         else:
@@ -378,6 +568,11 @@ def answer(project_id: str, qid: str, text: str, outcome: str, by: str = "", bas
     rev = st["stages"][q["stage"]]["reviews"].get(q["key"])
     if rev and rev.get("status") == "question" and outcome == "no_change":
         rev.update(status="answered", at=q["answeredAt"])
+    elif outcome == "changed":
+        # the requirement must change: not supported in this baseline, decided in a future release; a later baseline
+        # with its new text brings it back for review (the review's hash no longer matches)
+        st["stages"][q["stage"]]["reviews"][q["key"]] = {"status": "deferred", "hash": q["hash"], "by": by[:80],
+                                                         "at": q["answeredAt"], "question": q["id"]}
     _save(project_id, st, base)
     return questions(project_id, base)
 
@@ -483,6 +678,7 @@ def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: P
         spec = test_spec.specification([a.model_dump() for a in inp["apps"]], [s.model_dump() for s in (hw.signals if hw else [])],
                                        [p.model_dump() for p in (hw.pins if hw else [])])
     found = set()
+    written: list[tuple] = []
     for f in feats:
         sf = next((x for x in (spec or {}).get("features", []) if x["code"] == f["code"]), None)
         for n, r in enumerate(f["requirements"], 1):
@@ -494,6 +690,7 @@ def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: P
                 raise SpecError(f"Accept {r['id']} first: only accepted requirements get {'test cases' if stage == 'vv' else 'a software design'}.")
             if stage == "vv":
                 tests = [_test_view(sf, t) for t in _match_tests(r, sf["tests"] if sf else [])] or [_written_test(f, r, n)]
+                written += [(f, r, t) for t in tests if not t["fromSpec"]]
                 sst["links"][r["key"]] = {"tests": tests, "hash": r["hash"], "by": by[:80], "at": _now(),
                                           "baselineId": inp["baselineId"]}
             else:
@@ -503,4 +700,7 @@ def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: P
     if missing:
         raise SpecError(f"Unknown requirement: {missing[0]}")
     _save(project_id, st, base)
+    if written and inp["baselineId"]:
+        from app.services import test_catalogue
+        test_catalogue.add_written(project_id, inp["baselineId"], [test_catalogue.written_copy(f, r, t) for f, r, t in written], base)
     return view(project_id, stage, base)

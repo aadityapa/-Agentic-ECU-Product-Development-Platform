@@ -106,3 +106,23 @@
 .ssa-dsec p { margin: 4px 0; }
 .ssa-qpanel { margin-top: 14px; }
 .ssa-qpanel > .ssa-src { margin: 8px 14px 0; }
+
+/* baseline sync: the changes since the baseline the stage's work was on; test coverage (V&V) */
+.ssa-sync{margin:0 0 12px}
+.ssa-sync__behind{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;border:1px solid var(--warn);border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px}
+.ssa-delta__counts{font-size:13px;color:var(--text-dim);margin:4px 0 8px}
+.ssa-delta__counts .is-add{color:var(--ok)}.ssa-delta__counts .is-chg{color:var(--warn)}.ssa-delta__counts .is-del{color:var(--err)}
+.ssa-delta{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px}
+.ssa-delta__item{border:1px solid var(--border);border-radius:10px;padding:8px 10px;min-width:0}
+.ssa-delta__item.is-added{box-shadow:inset 3px 0 0 var(--ok)}.ssa-delta__item.is-changed{box-shadow:inset 3px 0 0 var(--warn)}.ssa-delta__item.is-removed{box-shadow:inset 3px 0 0 var(--err)}
+.ssa-pill.is-added{border-color:var(--ok);color:var(--ok)}.ssa-pill.is-changed{border-color:var(--warn);color:var(--warn)}.ssa-pill.is-removed{border-color:var(--err);color:var(--err)}
+.ssa-diff{margin:6px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.ssa-diff del{color:var(--err);text-decoration:line-through;background:color-mix(in srgb,var(--err) 12%,transparent)}
+.ssa-diff ins{color:var(--ok);text-decoration:none;background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.ssa-coverage{font-size:13px;color:var(--text-dim);margin:0 0 10px}.ssa-coverage b{color:var(--text)}
+.ssa-ts{font-size:11px;color:var(--text-dim)}.ssa-ts.is-approved{color:var(--ok)}.ssa-ts.is-reviewed{color:var(--accent)}.ssa-ts.is-retired{color:var(--err)}
+
+/* every requirement of the baseline, grouped by feature */
+.ssa-all{display:flex;flex-direction:column;gap:12px}
+.ssa-group{border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.ssa-group h4{margin:0;font-size:14px}

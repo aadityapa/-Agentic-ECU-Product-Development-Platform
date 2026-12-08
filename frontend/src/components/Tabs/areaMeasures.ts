@@ -22,13 +22,15 @@ export interface ProgressData {
   ide?: { created?: boolean };
   build?: { status?: string; errors?: number };
   testenv?: { created?: boolean };
+  /** Software validation: the latest suite approved for execution and its cases executed (pass, fail or blocked) */
+  testSuites?: { suites?: number; suite?: string; status?: string; total?: number; executed?: number };
   /** Hardware Design: each sub-stage's state; empty while no design was generated */
   hwdesign?: Partial<Record<"arch" | "circuit" | "schematic" | "pcb" | "layout" | "bom", "draft" | "approved">>;
   /** System Engineering baselines: how many, the latest's label and state, whether the draft changed since */
   baseline?: { count?: number; latest?: string; status?: "review" | "approved"; draftChanged?: boolean };
   /** System specification analysis per stage: requirements, reviewed (accepted or set aside), done (accepted and
    *  linked, or set aside), linked, open questions */
-  specAnalysis?: Partial<Record<"swdesign" | "vv", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number }>>;
+  specAnalysis?: Partial<Record<"swdesign" | "vv", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number; pending?: number }>>;
   /** the System Engineering stages as last worked out (syseng_stages.json): Collect, Analysis, Sync, HW Signals,
    *  System architecture; absent for a project that never opened them */
   stages?: Partial<Record<SysStageId, StageInfo>>;
@@ -55,9 +57,10 @@ function specMeasure(inp: MeasureInput, stage: "swdesign" | "vv"): Measure {
   const s = inp.data?.specAnalysis?.[stage];
   const total = s?.total ?? 0, done = s?.done ?? 0, q = s?.questions ?? 0;
   if (!total) return { done: 0, total: 1, text: "No requirement read yet" };
-  const what = stage === "vv" ? "with test cases" : "allocated to software";
+  const what = stage === "vv" ? "covered by an approved test case (or not testable)" : "reviewed and allocated to software";
+  const pend = stage === "vv" && s?.pending ? ` · ${s.pending} pending test specification` : "";
   return { done: q ? Math.min(done, total - 1) : done, total,
-    text: `${done} of ${plural(total, "requirement")} reviewed and ${what}${q ? ` · ${plural(q, "question")} open` : ""}` };
+    text: `${done} of ${plural(total, "requirement")} ${what}${pend}${q ? ` · ${plural(q, "question")} open` : ""}` };
 }
 
 const stageDone = (inp: MeasureInput, id: string) => (inp.workflow ?? []).some((s) => s.id === id && s.state === "done");
@@ -169,6 +172,13 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
       : { done: 0, total: 1, text: "No features to specify yet" };
     const ok = s.steps.includes("tests");
     return { done: ok ? 1 : 0, total: 1, text: ok ? "Test specification reviewed" : "Test specification not reviewed yet" };
+  },
+  // Software validation: test cases of the latest suite approved for execution that have a verdict
+  swvalidation: (inp) => {
+    const t = inp.data?.testSuites;
+    if (!t?.total) return { done: 0, total: 1, text: t?.suites ? "No test suite approved for execution yet" : "No test suite yet" };
+    const exec = t.executed ?? 0;
+    return { done: exec, total: t.total, text: `${t.suite}: ${exec} of ${plural(t.total, "test case")} executed${t.status === "completed" ? " · completed" : ""}` };
   },
   // Delivery report: the report stage done
   delivery: (inp) => {

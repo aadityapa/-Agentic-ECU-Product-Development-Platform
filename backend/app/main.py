@@ -49,6 +49,7 @@ from app.api import (
     testing,
     test_env,
     test_spec,
+    test_suites,
     toolchain,
     traceability,
     validation,
@@ -114,6 +115,7 @@ app.include_router(hw_design.router)
 app.include_router(baselines.router)
 app.include_router(releases.router)
 app.include_router(spec_analysis.router)
+app.include_router(test_suites.router)
 app.include_router(reprogramming.router)
 app.include_router(syseng_stages.router)
 

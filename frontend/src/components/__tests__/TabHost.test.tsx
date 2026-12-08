@@ -94,7 +94,7 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     await userEvent.click(phaseTab(/Software Design/));
     expect(cardNames()).toEqual(["System specification analysis", "K-Stack", "Software architecture", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     await userEvent.click(phaseTab(/Validation & Verification/));
-    expect(cardNames()).toEqual(["Test environment", "System specification analysis", "Test specification", "Flash", "Automation", "Report analysis", "Delivery report"]);
+    expect(cardNames()).toEqual(["Test environment", "System specification analysis", "Test specification", "Software validation", "Flash", "Automation", "Report analysis", "Delivery report"]);
   });
 
   it("inside an area, a line leads back to the phase's overview", async () => {
@@ -158,10 +158,10 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     await userEvent.click(phaseTab(/Validation & Verification/));
     const c = cards();
     expect(c[0]).toHaveTextContent("Existing");
-    expect(c[5]).toHaveTextContent("New");                 // Report analysis (Release software is built since 2026-12-08)
-    expect(c[6]).toHaveTextContent("Existing");
-    expect(c[5].querySelector(".ph-dot--new")).not.toBeNull();
-    await userEvent.click(c[5]);
+    expect(c[6]).toHaveTextContent("New");                 // Report analysis (Release software is built since 2026-12-08)
+    expect(c[7]).toHaveTextContent("Existing");
+    expect(c[6].querySelector(".ph-dot--new")).not.toBeNull();
+    await userEvent.click(c[6]);
     expect(screen.getByTestId("area-new")).toHaveTextContent("Report analysis");
   });
 

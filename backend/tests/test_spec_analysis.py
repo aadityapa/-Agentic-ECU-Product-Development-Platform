@@ -121,7 +121,9 @@ def test_view_lists_features_with_signals_and_requirements(proj):
     notes = " ".join(r["PWR-REQ-004"]["notes"])
     assert "PWR_tHVCloseTimeout has no value" in notes and '"quickly"' in notes
     assert r["IMM-REQ-001"]["signals"] == ["SKM_AuthResp", "IMM_Unlocked"] and r["IMM-REQ-001"]["where"]
-    assert v["summary"] == {"total": 5, "reviewed": 0, "done": 0, "questions": 0, "linked": 0}
+    assert v["summary"] == {"total": 5, "reviewed": 0, "done": 0, "questions": 0, "linked": 0, "testable": 0, "covered": 0,
+                            "pending": 0, "coverage": 0, "deferred": 0}
+    assert v["empty"] == ""
 
 
 def test_generate_needs_an_accepted_requirement(proj):
@@ -138,7 +140,9 @@ def test_vv_links_the_transition_test_and_writes_one_when_none_matches(proj):
     assert any("VCU_MCU_EnaReq" in e for e in t3[0]["expected"])
     t1 = r["PWR-REQ-001"]["links"]["tests"]
     assert t1[0]["id"] == "TS_PWR_R001" and t1[0]["manual"] and not t1[0]["fromSpec"]
-    assert v["summary"]["done"] == 2 and v["summary"]["linked"] == 2
+    # linked but not approved yet: both wait for their test cases' review and approval (no live-draft baseline here)
+    assert v["summary"]["linked"] == 2 and v["summary"]["done"] == 0 and v["summary"]["pending"] == 2
+    assert r["PWR-REQ-003"]["coverage"] == "draft" and r["PWR-REQ-001"]["coverage"] == "draft"
 
 
 def test_software_design_allocates_to_swc_runnable_and_ports(proj):
@@ -192,7 +196,7 @@ def test_changed_requirement_in_a_new_baseline_resets_review_and_makes_links_sus
     sa.generate("p1", "vv", ["PWR:PWR-REQ-003"], base=proj)
     sa.ask("p1", "vv", "PWR:PWR-REQ-001", "Which wake sources?", base=proj)
     sa.answer("p1", "Q-001", "CAN wake-up too: the requirement changes.", "changed", base=proj)
-    assert _reqs(sa.view("p1", "vv", base=proj))["PWR-REQ-001"]["status"] == "question"   # waits for the next baseline
+    assert _reqs(sa.view("p1", "vv", base=proj))["PWR-REQ-001"]["status"] == "deferred"   # not in this baseline, a future release decides
     # System Engineering edits the document; the next baseline carries the new text
     _project(proj / "p1", _docx("In PRE_READY, when BMS_ContactorSts = Closed for 50 ms, the VCU shall set VCU_MCU_EnaReq = Enable."),
              doc_id="d2", version=2)
@@ -222,3 +226,137 @@ def test_api_answers(proj, monkeypatch):
     assert c.get("/api/projects/p1/spec-analysis/xx").status_code == 400
     got = c.get("/api/projects/p1/spec-analysis/questions").json()
     assert got == {"questions": [], "open": 0}
+
+
+def test_sync_to_a_newer_baseline_shows_the_delta_and_drops_coverage_until_tests_are_approved(proj):
+    """KARNEX 2026-12-08: V&V syncs to the selected baseline, sees what changed since the baseline its work was on,
+    accepts the changes (the changed requirement waits for its test specification) and the coverage follows."""
+    from app.services import test_catalogue as cat
+    sa.view("p1", "vv", base=proj)
+    bs = BaselineService(proj)
+    bs.add_milestone("p1", "B-sample")
+    mid = next(m["id"] for m in bs.load("p1")["milestones"] if m["name"] == "B-sample")
+    b1 = bs.create("p1", mid, "first", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b1["id"])
+    bs.select_stage("p1", "vv", b1["id"], "")
+    v = sa.view("p1", "vv", base=proj)
+    assert v["sync"] == {"basisId": b1["id"], "basisLabel": v["baselineLabel"], "behind": False} and v["delta"] is None
+    # PWR-REQ-003 accepted and its transition test approved: covered
+    sa.review("p1", "vv", ["PWR:PWR-REQ-003"], "accepted", base=proj)
+    v = sa.generate("p1", "vv", ["PWR:PWR-REQ-003"], base=proj)
+    assert _reqs(v)["PWR-REQ-003"]["coverage"] == "draft" and v["summary"]["pending"] == 1 and v["summary"]["coverage"] == 0
+    with pytest.raises(cat.CatalogueError, match="reviewed before it is approved"):
+        cat.approve("p1", b1["id"], None, name="Ravi", base=proj)
+    cat.review("p1", b1["id"], ["TS_PWR_001"], "steps checked", "Asha", base=proj)
+    assert _reqs(sa.view("p1", "vv", base=proj))["PWR-REQ-003"]["coverage"] == "in_review"
+    cat.approve("p1", b1["id"], ["TS_PWR_001"], name="Ravi", base=proj)
+    v = sa.view("p1", "vv", base=proj)
+    assert _reqs(v)["PWR-REQ-003"]["coverage"] == "covered"
+    assert (v["summary"]["testable"], v["summary"]["covered"], v["summary"]["coverage"]) == (1, 1, 100)
+    # the next baseline changes PWR-REQ-003's text
+    _project(proj / "p1", _docx("In PRE_READY, when BMS_ContactorSts = Closed for 50 ms, the VCU shall set VCU_MCU_EnaReq = Enable."),
+             doc_id="d2", version=2)
+    sa.view("p1", "swdesign", base=proj)
+    b2 = bs.create("p1", mid, "second", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b2["id"])
+    bs.select_stage("p1", "vv", b2["id"], "newer requirements")
+    v = sa.view("p1", "vv", base=proj)
+    assert v["sync"]["behind"] and v["sync"]["basisId"] == b1["id"]
+    v = sa.sync("p1", "vv", "Asha", base=proj)
+    assert not v["sync"]["behind"] and v["sync"]["basisId"] == b2["id"]
+    d = v["delta"]
+    assert d["fromId"] == b1["id"] and d["toId"] == b2["id"] and d["open"] == 1 and d["unchanged"] == 4
+    it = d["items"][0]
+    assert (it["id"], it["kind"], it["tests"]) == ("PWR-REQ-003", "changed", ["TS_PWR_001"])
+    assert any(x["t"] == "add" and "50 ms" in x["s"] for x in it["diff"]) and any(x["t"] == "del" for x in it["diff"])
+    # the unchanged transition test kept its approval in the new baseline
+    row = next(t for t in cat.view("p1", b2["id"], proj)["tests"] if t["id"] == "TS_PWR_001")
+    assert row["status"] == "approved" and row["carriedFrom"] == bs.label("p1", b1["id"])
+    # accepted change: pending test specification, coverage drops
+    v = sa.accept_changes("p1", "vv", None, "Asha", base=proj)
+    r = _reqs(v)["PWR-REQ-003"]
+    assert r["status"] == "accepted" and r["coverage"] == "no_tests" and v["summary"]["pending"] == 1 and v["summary"]["coverage"] == 0
+    assert v["delta"]["open"] == 0 and v["delta"]["items"][0]["status"] == "accepted"
+    # tests generated again for it: the carried approved test covers it
+    v = sa.generate("p1", "vv", ["PWR:PWR-REQ-003"], base=proj)
+    assert _reqs(v)["PWR-REQ-003"]["coverage"] == "covered" and v["summary"]["coverage"] == 100
+    with pytest.raises(sa.SpecError, match="already on"):
+        sa.sync("p1", "vv", base=proj)
+
+
+def test_written_tests_go_to_the_catalogue_and_removed_requirements_retire_their_tests(proj):
+    from app.services import test_catalogue as cat
+    sa.view("p1", "vv", base=proj)
+    bs = BaselineService(proj)
+    bs.add_milestone("p1", "B-sample")
+    mid = next(m["id"] for m in bs.load("p1")["milestones"] if m["name"] == "B-sample")
+    b1 = bs.create("p1", mid, "first", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b1["id"])
+    bs.select_stage("p1", "vv", b1["id"], "")
+    sa.review("p1", "vv", ["IMM:IMM-REQ-001"], "accepted", base=proj)
+    sa.generate("p1", "vv", ["IMM:IMM-REQ-001"], base=proj)
+    rows = {t["id"]: t for t in cat.view("p1", b1["id"], proj)["tests"]}
+    w = next(t for t in rows.values() if t["written"])
+    assert w["id"].startswith("TS_IMM_R") and w["status"] == "draft" and w["requirement"].startswith("IMM-REQ-001")
+    cat.review("p1", b1["id"], [w["id"]], "", "Asha", base=proj)
+    cat.approve("p1", b1["id"], [w["id"]], name="Ravi", base=proj)
+    # the immobilizer document is dropped from the next baseline: its requirement is removed
+    docs = json.loads((proj / "p1" / "documents.json").read_text())
+    (proj / "p1" / "documents.json").write_text(json.dumps([d for d in docs if d["id"] != "d9"]), encoding="utf-8")
+    sa.view("p1", "swdesign", base=proj)
+    b2 = bs.create("p1", mid, "second", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b2["id"])
+    bs.select_stage("p1", "vv", b2["id"], "next")
+    v = sa.sync("p1", "vv", "Asha", base=proj)
+    gone = [i for i in v["delta"]["items"] if i["kind"] == "removed"]
+    if gone:                          # the features come from the frozen applications: removed only when they changed
+        v = sa.accept_changes("p1", "vv", [gone[0]["key"]], "Asha", base=proj)
+        st = cat.view("p1", b2["id"], proj)
+        assert all(t["status"] == "retired" for t in st["tests"] if t["id"] in gone[0]["tests"])
+
+
+def test_must_change_answer_defers_the_requirement_out_of_this_baseline(proj):
+    """KARNEX 2026-12-08: a requirement System Engineering must change is not supported in this baseline and is decided
+    in a future release; it leaves coverage and comes back for review when a later baseline changes its text."""
+    sa.review("p1", "vv", ["PWR:PWR-REQ-003"], "accepted", base=proj)
+    sa.ask("p1", "vv", "PWR:PWR-REQ-004", "Which timeout?", "Asha", base=proj)
+    sa.answer("p1", "Q-001", "The timeout changes to 500 ms in the next release.", "changed", "Ravi", base=proj)
+    v = sa.view("p1", "vv", base=proj)
+    r = _reqs(v)["PWR-REQ-004"]
+    assert r["status"] == "deferred" and r["coverage"] == "deferred" and r["question"]["answer"].startswith("The timeout")
+    assert v["summary"]["deferred"] == 1 and v["summary"]["testable"] == 1 and v["summary"]["questions"] == 0
+    with pytest.raises(sa.SpecError, match="deferred"):
+        sa.review("p1", "vv", ["PWR:PWR-REQ-004"], "accepted", base=proj)
+    with pytest.raises(sa.SpecError, match="Accept PWR-REQ-004 first"):
+        sa.generate("p1", "vv", ["PWR:PWR-REQ-004"], base=proj)
+
+
+def test_system_requirement_reference_is_read():
+    import docx
+    d = docx.Document()
+    t = d.add_table(rows=3, cols=4)
+    for j, x in enumerate(["Req ID", "Requirement", "System Req", "ASIL"]):
+        t.cell(0, j).text = x
+    for j, x in enumerate(["PWR-REQ-001", "The VCU shall wake on KL15.", "SYS-REQ-012", "QM"]):
+        t.cell(1, j).text = x
+    for j, x in enumerate(["PWR-REQ-002", "The VCU shall sleep after 5 s (SYS-REQ-040).", "", "QM"]):
+        t.cell(2, j).text = x
+    b = io.BytesIO()
+    d.save(b)
+    rows, _ = requirement_rows("x.docx", b.getvalue())
+    assert [(r["id"], r["sysRef"]) for r in rows] == [("PWR-REQ-001", "SYS-REQ-012"), ("PWR-REQ-002", "SYS-REQ-040")]
+
+
+def test_an_empty_list_says_why(tmp_path):
+    """A baseline taken while the project was still being set up holds no documents: the area says so."""
+    d = tmp_path / "p2"
+    _w(d / "project.json", {"id": "p2", "name": "ABS", "workflow": []})
+    bs = BaselineService(tmp_path)
+    bs.add_milestone("p2", "A-sample")
+    mid = bs.load("p2")["milestones"][0]["id"]
+    _w(d / "wizard_draft.json", {"step": 4, "scan": {"applications": [{"name": "ABS control"}]}})
+    b = bs.create("p2", mid, "first", reviewer="Lead", waiver="set-up only")
+    bs.approve("p2", b["id"])
+    bs.select_stage("p2", "swdesign", b["id"], "")
+    v = sa.view("p2", "swdesign", base=tmp_path)
+    assert v["features"] == [] and "still being set up" in v["empty"] and "Create project" in v["empty"]

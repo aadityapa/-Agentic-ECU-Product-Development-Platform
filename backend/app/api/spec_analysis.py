@@ -87,3 +87,19 @@ def ask_question(project_id: str, stage: str, body: AskBody):
 def generate(project_id: str, stage: str, body: GenerateBody):
     """V&V: test cases per accepted requirement; Software Design: a software requirement allocated to a SWC."""
     return _run(project_id, sa.generate, stage, body.keys, _who())
+
+
+class AcceptChangesBody(BaseModel):
+    keys: list[str] | None = Field(default=None, max_length=5000)     # None: every open change
+
+
+@router.post("/{project_id}/spec-analysis/{stage}/sync")
+def sync_stage(project_id: str, stage: str):
+    """The stage moved to a newer baseline: the changes since the baseline its work was on (and, V&V, the unchanged
+    test cases carried over)."""
+    return _run(project_id, sa.sync, stage, _who())
+
+
+@router.post("/{project_id}/spec-analysis/{stage}/accept-changes")
+def accept_changes(project_id: str, stage: str, body: AcceptChangesBody):
+    return _run(project_id, sa.accept_changes, stage, body.keys, _who())

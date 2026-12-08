@@ -2,7 +2,7 @@
 // raise. Server: app/api/spec_analysis.py (app/services/spec_analysis.py).
 
 export type SpecStage = "swdesign" | "vv";
-export type ReviewStatus = "" | "accepted" | "question" | "na" | "answered";
+export type ReviewStatus = "" | "accepted" | "question" | "na" | "answered" | "deferred";
 
 export interface SpecSignal {
   name: string; via: "can" | "lin" | "hw" | "internal" | "net" | string; out: boolean; bus: string; msg: string; msgId: string;
@@ -31,9 +31,15 @@ export interface SpecQuestion {
 
 export interface SpecRequirement {
   key: string; id: string; text: string; asil: string; type: string; verification: string; where: string; derived: boolean;
+  /** the system requirement it traces to, when the specification names one (a "System Req" column, or SYS-REQ-nnn in the text) */
+  sysRef?: string;
   signals: string[]; notes: string[]; hash: string;
   status: ReviewStatus; by: string; at: string; changed: boolean; suspect: boolean;
   question: SpecQuestion | null; links: SpecLinks | null;
+  /** V&V: the state of each linked test case in the baseline's test catalogue */
+  testStates?: Record<string, string>;
+  /** V&V: covered = an approved test case; no_tests / draft / in_review = pending test specification; na = not testable */
+  coverage?: "" | "covered" | "no_tests" | "draft" | "in_review" | "na" | "deferred";
 }
 
 export interface SpecFeature {
@@ -42,11 +48,32 @@ export interface SpecFeature {
   signals: SpecSignal[]; requirements: SpecRequirement[];
 }
 
-export interface SpecSummary { total: number; reviewed: number; done: number; questions: number; linked: number }
+export interface SpecSummary {
+  total: number; reviewed: number; done: number; questions: number; linked: number; deferred?: number;
+  /** V&V: accepted requirements, those with an approved test case, those still pending, covered / accepted in % */
+  testable?: number; covered?: number; pending?: number; coverage?: number;
+}
+
+export interface DeltaItem {
+  key: string; id: string; feature: string; featureCode: string; kind: "added" | "changed" | "removed";
+  oldText: string; newText: string; diff: { t: "same" | "del" | "add"; s: string }[]; tests: string[];
+  status: "open" | "accepted"; by: string; at: string;
+}
+
+export interface SpecDelta {
+  fromId: string; fromLabel: string; toId: string; toLabel: string; at: string; by: string;
+  items: DeltaItem[]; unchanged: number; carried: number; open: number;
+}
 
 export interface SpecView {
   stage: SpecStage; stageLabel: string; baselineId: string; baselineLabel: string;
   features: SpecFeature[]; summary: SpecSummary; questions: SpecQuestion[];
+  /** why nothing (or only requirements derived from the state machine) can be listed; empty when the baseline gave requirements */
+  empty?: string;
+  /** the baseline the stage's work is on, and whether the stage moved to a newer one since */
+  sync?: { basisId: string; basisLabel: string; behind: boolean };
+  /** the changes found at the last sync */
+  delta?: SpecDelta | null;
 }
 
 async function json<T>(r: Response): Promise<T> {
@@ -73,6 +100,9 @@ export const specAnalysisClient = {
     post(`${base(id)}/${stage}/question`, { key, text }).then((r) => json<SpecView>(r)),
   generate: (id: string, stage: SpecStage, keys: string[]) =>
     post(`${base(id)}/${stage}/generate`, { keys }).then((r) => json<SpecView>(r)),
+  sync: (id: string, stage: SpecStage) => post(`${base(id)}/${stage}/sync`).then((r) => json<SpecView>(r)),
+  acceptChanges: (id: string, stage: SpecStage, keys: string[] | null) =>
+    post(`${base(id)}/${stage}/accept-changes`, { keys }).then((r) => json<SpecView>(r)),
   withdraw: (id: string, qid: string) => post(`${base(id)}/questions/${encodeURIComponent(qid)}/withdraw`).then((r) => json<SpecView>(r)),
   questions: (id: string) => fetch(`${base(id)}/questions`).then((r) => json<{ questions: SpecQuestion[]; open: number }>(r)),
   answer: (id: string, qid: string, text: string, outcome: "no_change" | "changed") =>

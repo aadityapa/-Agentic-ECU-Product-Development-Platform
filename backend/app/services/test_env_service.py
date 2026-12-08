@@ -316,8 +316,10 @@ class TestEnvService:
             frozen = self.baselines.applications_for(project_id, bid, hw) if bid else None
             apps = ((frozen.applications if frozen is not None else []) if bid else
                     app_blocks.view(project_id, hw, base=self.data_dir, ecu_name=sel.ecuName if sel else "").applications)
+            from app.services import test_catalogue
             spec = test_spec.specification([a.model_dump() for a in apps], [s.model_dump() for s in (hw.signals if hw else [])],
-                                           [p.model_dump() for p in (hw.pins if hw else [])])
+                                           [p.model_dump() for p in (hw.pins if hw else [])], None,
+                                           test_catalogue.edits_for(project_id, bid, self.data_dir) if bid else None)
         except Exception:  # noqa: BLE001 - no features yet: the bench still works
             return {}
         if not spec.get("features"):

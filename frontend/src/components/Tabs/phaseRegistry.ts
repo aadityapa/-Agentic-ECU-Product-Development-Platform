@@ -71,6 +71,7 @@ export const AREAS: AreaDef[] = [
   { id: "testenv", label: "Test environment", desc: "The test bench in VEH-SIM or CANoe: simulated ECUs, panels, channels and HIL wiring.", phase: "vv", kind: "existing", icon: "wave", tab: "testenv" },
   { id: "vvspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the test cases that verify each one.", phase: "vv", kind: "existing", icon: "doc" },
   { id: "testspec", label: "Test specification", desc: "One test specification per feature: functional, network and hardware tests.", phase: "vv", kind: "existing", icon: "check" },
+  { id: "swvalidation", label: "Software validation", desc: "Test suites: the approved test cases of a baseline run on a released software, approved for execution, with each verdict, its evidence and attachments.", phase: "vv", kind: "existing", icon: "check" },
   { id: "flash", label: "Flash", desc: "Flash the build under test onto the bench or HIL ECU before a run, with K-Flash.", phase: "vv", kind: "existing", icon: "bolt", tab: "flash" },
   { id: "automation", label: "Automation", desc: "The test scripts: Python (pytest) and CAPL for CANoe.", phase: "vv", kind: "existing", icon: "code" },
   { id: "reportanalysis", label: "Report analysis", desc: "Results of the test runs: passed, failed, trends and the failing signals.", phase: "vv", kind: "new", icon: "pulse" },

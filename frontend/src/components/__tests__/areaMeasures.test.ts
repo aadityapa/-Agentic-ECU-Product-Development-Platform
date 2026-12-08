@@ -107,7 +107,16 @@ describe("the measures", () => {
     for (const id of ["agent", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
     expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "ide", "build",
-      "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "delivery"]);
+      "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "swvalidation", "delivery"]);
+  });
+
+  it("Software validation: test cases executed in the latest suite approved for execution", () => {
+    expect(pctOf("swvalidation", setUp())).toBe(0);
+    expect(measureArea(area("swvalidation"), { data: { testSuites: { suites: 1, total: 0, executed: 0 } } })?.text)
+      .toBe("No test suite approved for execution yet");
+    expect(pctOf("swvalidation", { data: { testSuites: { suites: 1, suite: "SUITE-001", total: 40, executed: 12 } } })).toBe(30);
+    expect(measureArea(area("swvalidation"), { data: { testSuites: { suites: 1, suite: "SUITE-001", status: "completed", total: 2, executed: 2 } } })?.text)
+      .toBe("SUITE-001: 2 of 2 test cases executed · completed");
   });
 
   it("System specification analysis: requirements reviewed and linked, held below 100 % by an open question", () => {

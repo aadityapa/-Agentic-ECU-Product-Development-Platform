@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   saveBlob, testSpecClient,
   type DownloadKind, type FeatureSpec, type SpecSource, type SpecTest, type TestSpecification, type TestStep,
 } from "../../api/testSpecClient";
+import { STATE_TEXT, TestApprovalBar, TestApprovalControls, TestStepsOverride, useTestApproval } from "../SoftwareValidation/TestApproval";
 import "./testSpec.css";
 
 type Fw = "py" | "capl";
@@ -59,24 +60,31 @@ function StepTable({ f, steps, numbered, expect, head }: { f: FeatureSpec; steps
   );
 }
 
-function Sheet({ f, t, onScript }: { f: FeatureSpec; t: SpecTest; onScript: (fw: Fw) => void }) {
+function Sheet({ f, t, onScript, approval, override }: {
+  f: FeatureSpec; t: SpecTest; onScript: (fw: Fw) => void; approval?: ReactNode; override?: ReactNode;
+}) {
   return (
     <article className="tsv__sheet" aria-label={t.id}>
       <div>
         <div className="tsv__meta mono">{t.id} · <span className={`tsv__typ tsv__typ--${t.type}`}>{t.type}</span> · {t.manual ? "needs a tester" : "runs unattended"}</div>
         <h3 className="tsv__h">{t.title}</h3>
+        {approval}
       </div>
       <section>
         <h4>Requirement reference</h4>
         <div className="tsv__req"><b>{t.req[0]}</b><q>{t.req[1]}</q>{f.document && <div className="tsv__meta">{f.document}</div>}</div>
       </section>
-      {t.pre.length > 0 && <section><h4>Preconditions</h4><StepTable f={f} steps={t.pre} head={["Check / set", "Signal", "Message or pin", "Value"]} /></section>}
-      {t.steps.length > 0 && <section><h4>Test actions</h4><StepTable f={f} steps={t.steps} numbered head={["#", "Action", "Signal", "Message or pin", "Value"]} /></section>}
-      {t.exp.length > 0 && <section><h4>Expected results</h4><StepTable f={f} steps={t.exp} expect head={["Check", "Signal", "Message or pin", "Expected value"]} /></section>}
-      <section>
-        <h4>Pass criteria (all must hold)</h4>
-        <ul className="tsv__pass">{t.pass.map((p) => <li key={p}><span>{p}</span></li>)}</ul>
-      </section>
+      {override ?? (
+        <>
+          {t.pre.length > 0 && <section><h4>Preconditions</h4><StepTable f={f} steps={t.pre} head={["Check / set", "Signal", "Message or pin", "Value"]} /></section>}
+          {t.steps.length > 0 && <section><h4>Test actions</h4><StepTable f={f} steps={t.steps} numbered head={["#", "Action", "Signal", "Message or pin", "Value"]} /></section>}
+          {t.exp.length > 0 && <section><h4>Expected results</h4><StepTable f={f} steps={t.exp} expect head={["Check", "Signal", "Message or pin", "Expected value"]} /></section>}
+          <section>
+            <h4>Pass criteria (all must hold)</h4>
+            <ul className="tsv__pass">{t.pass.map((p) => <li key={p}><span>{p}</span></li>)}</ul>
+          </section>
+        </>
+      )}
       <section>
         <h4>Automation scripts</h4>
         <div className="tsv__links">
@@ -125,10 +133,12 @@ interface Props {
   projectName?: string;
   /** which tab opens first: the specification (default) or the automation scripts */
   initialTab?: "spec" | "auto";
+  /** the project whose test cases are approved here for V&V's baseline (Test specification area only) */
+  approvalProjectId?: string;
 }
 
 /** The test specification of each feature, and its automation scripts in their own tab. */
-export function TestSpecView({ source, projectName = "", initialTab = "spec" }: Props) {
+export function TestSpecView({ source, projectName = "", initialTab = "spec", approvalProjectId }: Props) {
   const key = useMemo(() => JSON.stringify(source), [source]);
   const [spec, setSpec] = useState<TestSpecification | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +151,7 @@ export function TestSpecView({ source, projectName = "", initialTab = "spec" }: 
   const [lib, setLib] = useState(false);
   const [jump, setJump] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const approval = useTestApproval(approvalProjectId);
 
   useEffect(() => {
     let live = true;
@@ -183,7 +194,18 @@ export function TestSpecView({ source, projectName = "", initialTab = "spec" }: 
       .then(() => setNote("Copied."), () => setNote("Copying is not allowed here."));
   };
 
+  const statusOf = (id: string) => approval.row(id)?.status ?? null;
+  const approvalBar = approvalProjectId ? <TestApprovalBar a={approval} /> : null;
+  const approvalOf = (id: string) => (approvalProjectId ? <TestApprovalControls a={approval} id={id} /> : null);
+  const overrideOf = (id: string) => {
+    if (!approvalProjectId) return undefined;
+    const r = approval.row(id);
+    return r && (r.edited || approval.editing === id) ? <TestStepsOverride a={approval} id={id} /> : undefined;
+  };
+
   return (
+    <>
+    {approvalBar}
     <div className="tsv">
       <aside className="tsv__feats" aria-label="Features">
         <div className="tsv__meta">{spec.features.length} features · {total} tests · one specification each</div>
@@ -240,11 +262,11 @@ export function TestSpecView({ source, projectName = "", initialTab = "spec" }: 
                       <span className="mono">{x.id}</span>
                       <span className="tsv__rt">{x.title}</span>
                       <span><span className={`tsv__typ tsv__typ--${x.type}`}>{x.type}</span></span>
-                      <span className="tsv__rr">{x.req[0]}{x.manual ? " · needs a tester" : ""}</span>
+                      <span className="tsv__rr">{x.req[0]}{x.manual ? " · needs a tester" : ""}{statusOf(x.id) ? ` · ${STATE_TEXT[statusOf(x.id)!]}` : ""}</span>
                     </button>
                   ))}
                 </div>
-                {t && <Sheet f={f} t={t} onScript={(to) => toScript(to, t.id)} />}
+                {t && <Sheet f={f} t={t} onScript={(to) => toScript(to, t.id)} approval={approvalOf(t.id)} override={overrideOf(t.id)} />}
               </div>
             </>
           )
@@ -280,5 +302,6 @@ export function TestSpecView({ source, projectName = "", initialTab = "spec" }: 
         )}
       </section>
     </div>
+    </>
   );
 }

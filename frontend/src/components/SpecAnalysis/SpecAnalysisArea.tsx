@@ -7,14 +7,100 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Project } from "../../types/project";
 import {
-  specAnalysisClient, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
+  specAnalysisClient, type DeltaItem, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
 } from "../../api/specAnalysisClient";
+
+const COVERAGE_TEXT: Record<string, string> = {
+  covered: "Covered", no_tests: "Pending test specification · no test case", draft: "Pending test specification · test cases in draft",
+  in_review: "Pending test specification · test cases in review",
+};
+const TEST_STATE: Record<string, string> = { draft: "draft", changed: "changed", reviewed: "reviewed", approved: "approved", retired: "retired" };
+const KIND_TEXT: Record<DeltaItem["kind"], string> = { added: "Added", changed: "Changed", removed: "Removed" };
+
+function coveragePill(r: SpecRequirement) {
+  if (!r.coverage || r.coverage === "na") return null;
+  return <span className={`ssa-pill ${r.coverage === "covered" ? "is-ok" : "is-warn"}`}>{COVERAGE_TEXT[r.coverage]}</span>;
+}
+
+/** The stage moved to a newer baseline: analyse the changes since the one its work was on, and accept them. */
+function SyncPanel({ view, busy, onSync, onAccept }: {
+  view: SpecView; busy: string; onSync: () => void; onAccept: (keys: string[] | null) => void;
+}) {
+  const [showDone, setShowDone] = useState(false);
+  const d = view.delta;
+  const behind = view.sync?.behind;
+  if (!behind && !d) return null;
+  const items = d ? d.items.filter((i) => showDone || i.status === "open") : [];
+  const groups = items.reduce<Record<string, DeltaItem[]>>((m, i) => { (m[`${i.feature} (${i.featureCode})`] ??= []).push(i); return m; }, {});
+  const n = (k: DeltaItem["kind"]) => (d ? d.items.filter((i) => i.kind === k).length : 0);
+  return (
+    <section className="ssa-card ssa-sync" aria-label="Baseline changes">
+      {behind && (
+        <div className="ssa-sync__behind">
+          <span>{view.stageLabel} now works on <b>{view.baselineLabel}</b>; its analysis is still on <b>{view.sync!.basisLabel}</b>.</span>
+          <button type="button" className="ssa-btn ssa-btn--primary" disabled={!!busy} onClick={onSync}>
+            {busy === "sync" ? "Analysing…" : `Analyse changes since ${view.sync!.basisLabel}`}</button>
+        </div>
+      )}
+      {d && (
+        <>
+          <div className="ssa-card__head">
+            <h3>Changes from {d.fromLabel} to {d.toLabel}</h3><span className="ssa-grow" />
+            <label className="ssa-src"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show accepted</label>
+            <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !d.open} onClick={() => onAccept(null)}>
+              Accept all changes ({d.open})</button>
+          </div>
+          <p className="ssa-delta__counts" aria-label="Change counts">
+            <span className="is-add">{n("added")} added</span> · <span className="is-chg">{n("changed")} changed</span> ·{" "}
+            <span className="is-del">{n("removed")} removed</span> · {d.unchanged} unchanged
+            {view.stage === "vv" ? ` · ${d.carried} reviewed or approved test cases carried over` : ""}
+            {d.open ? ` · ${d.open} to accept` : " · all accepted"}
+          </p>
+          {Object.entries(groups).map(([g, list]) => (
+            <div key={g} className="ssa-delta__feat">
+              <div className="ssa-card__head"><h4>{g}</h4><span className="ssa-grow" />
+                {list.some((i) => i.status === "open") && (
+                  <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy}
+                    onClick={() => onAccept(list.filter((i) => i.status === "open").map((i) => i.key))}>Accept all in this feature</button>
+                )}
+              </div>
+              <ul className="ssa-delta" aria-label={`Changes of ${g}`}>
+                {list.map((i) => (
+                  <li key={i.key} className={`ssa-delta__item is-${i.kind}`}>
+                    <div className="ssa-req__top">
+                      <span className={`ssa-pill is-${i.kind}`}>{KIND_TEXT[i.kind]}</span><b className="ssa-mono">{i.id}</b>
+                      <span className="ssa-grow" />
+                      {i.status === "accepted" ? <span className="ssa-pill is-ok">Accepted{i.by ? ` by ${i.by}` : ""}</span> : (
+                        <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy} onClick={() => onAccept([i.key])}>
+                          {i.kind === "removed" ? "Accept removal" : "Accept change"}</button>
+                      )}
+                    </div>
+                    <p className="ssa-diff" aria-label={`Difference of ${i.id}`}>
+                      {i.diff.map((p, k) => (p.t === "del" ? <del key={k}>{p.s} </del> : p.t === "add" ? <ins key={k}>{p.s} </ins> : <span key={k}>{p.s} </span>))}
+                    </p>
+                    {i.tests.length > 0 && (
+                      <p className="ssa-src">{i.kind === "removed" ? "Test cases retired on acceptance: " : "Its test cases are suspect until generated again: "}
+                        {i.tests.join(", ")}</p>
+                    )}
+                    {i.kind !== "removed" && i.status === "open" && view.stage === "vv" &&
+                      <p className="ssa-src">Once accepted it is pending test specification until a test case of it is approved.</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {!items.length && <p className="ssa-empty">{d.items.length ? "Every change is accepted." : "No requirement changed between the two baselines."}</p>}
+        </>
+      )}
+    </section>
+  );
+}
 import "./specAnalysis.css";
 
-const LABEL: Record<SpecStage, { na: string; gen: string; genAll: string; linked: string; meter: string; busy: string; cov: string; role: string }> = {
-  vv: { na: "Not testable", gen: "Generate test cases", genAll: "Generate tests for all accepted", linked: "Test cases",
+const LABEL: Record<SpecStage, { accept: string; na: string; gen: string; genAll: string; linked: string; meter: string; busy: string; cov: string; role: string }> = {
+  vv: { accept: "Accept for test", na: "Not testable", gen: "Generate test cases", genAll: "Generate tests for all accepted", linked: "Test cases",
     meter: "Tested", busy: "Writing test cases…", cov: "with test cases", role: "tester" },
-  swdesign: { na: "Not for software", gen: "Generate software design", genAll: "Generate design for all accepted",
+  swdesign: { accept: "Accept for development", na: "Not for software", gen: "Generate software design", genAll: "Generate design for all accepted",
     linked: "Software design", meter: "Allocated", busy: "Allocating to SWC, runnable and ports…", cov: "allocated to software",
     role: "software engineer" },
 };
@@ -31,6 +117,7 @@ function where(s: SpecSignal): string {
 function statusPill(r: SpecRequirement, stage: SpecStage) {
   if (r.status === "accepted") return <span className="ssa-pill is-ok">Accepted</span>;
   if (r.status === "na") return <span className="ssa-pill is-err">{LABEL[stage].na}</span>;
+  if (r.status === "deferred") return <span className="ssa-pill is-warn">Deferred · not supported in this baseline, decided in a future release</span>;
   if (r.status === "answered") return <span className="ssa-pill is-acc">Answered · review again</span>;
   if (r.status === "question") {
     return r.question?.status === "answered" && r.question.outcome === "changed"
@@ -90,7 +177,8 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [code, setCode] = useState("");
-  const [mode, setMode] = useState<"analysis" | "trace">("analysis");
+  // every requirement of the baseline, grouped by feature, is the first view (KARNEX, 2026-12-08)
+  const [mode, setMode] = useState<"all" | "analysis" | "trace">("all");
   const [sig, setSig] = useState("");
   const [sel, setSel] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -123,7 +211,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
   if (!feats.length) {
     return (
       <section className="ssa">
-        <p className="ssa-empty">No features yet: System Engineering reads them from the feature specifications in Collect system specifications and Analysis.</p>
+        <p className="ssa-empty" role="status">{view.empty || "No features yet: System Engineering reads them from the feature specifications in Collect system specifications and Analysis."}</p>
       </section>
     );
   }
@@ -136,7 +224,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
   const stat = (f: SpecFeature) => {
     const t = f.requirements.length;
     return { t, rv: f.requirements.filter((r) => r.status === "accepted" || r.status === "na").length,
-      c: f.requirements.filter((r) => r.links && !r.suspect).length };
+      c: f.requirements.filter((r) => (stage === "vv" ? r.coverage === "covered" : !!r.links && !r.suspect)).length };
   };
   const pct = (a: number, b: number) => (b ? Math.round((a * 100) / b) : 0);
   const dReq = drawer ? feats.flatMap((f) => f.requirements).find((r) => r.key === drawer.key) : undefined;
@@ -146,7 +234,9 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
     if (!r.links) return null;
     if (stage === "vv") {
       return (r.links.tests ?? []).map((t, i) => (
-        <button key={t.id} type="button" className={`ssa-tc${t.manual ? " is-man" : ""}`} title={t.title} onClick={() => setDrawer({ key: r.key, test: i })}>{t.id}</button>
+        <button key={t.id} type="button" className={`ssa-tc${t.manual ? " is-man" : ""}`} title={t.title} onClick={() => setDrawer({ key: r.key, test: i })}>
+          {t.id}{r.testStates?.[t.id] ? <small className={`ssa-ts is-${r.testStates[t.id]}`}> · {TEST_STATE[r.testStates[t.id]] ?? r.testStates[t.id]}</small> : null}
+        </button>
       ));
     }
     const s = r.links.swr;
@@ -169,8 +259,9 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
           <button type="button" className="ssa-rid" onClick={() => { setSel(sel === r.key ? "" : r.key); setSig(""); }}>{r.id}</button>
           <span className="ssa-pill">{r.type}</span>
           {r.asil && <span className="ssa-pill">{r.asil}</span>}
+          {r.sysRef && <span className="ssa-pill ssa-mono" title="System requirement this requirement traces to">↑ {r.sysRef}</span>}
           <span className="ssa-src">{f.short} · {r.where}{r.derived ? " · from the state machine (no numbered requirement)" : ""}</span>
-          <span className="ssa-req__state">{statusPill(r, stage)}</span>
+          <span className="ssa-req__state">{statusPill(r, stage)}{stage === "vv" && coveragePill(r)}</span>
         </div>
         <p className="ssa-req__text">{r.text}</p>
         {r.signals.length > 0 && (
@@ -186,7 +277,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
             {r.question.status === "answered" ? (
               <div className="ssa-q__answer">
                 System Engineering: {r.question.answer}
-                <small> · {r.question.outcome === "changed" ? "the requirement changes in the next baseline" : "no change to the requirement"}</small>
+                <small> · {r.question.outcome === "changed" ? "the requirement must change: deferred, decided in a future release" : "no change to the requirement"}</small>
               </div>
             ) : (
               <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy}
@@ -196,11 +287,11 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
         )}
         {r.changed && <p className="ssa-banner">The requirement's text changed in {view.baselineLabel || "the draft"} since it was reviewed: review it again{r.suspect ? `; its ${L.linked.toLowerCase()} are suspect until they are generated again` : ""}.</p>}
         <div className="ssa-actions">
-          <button type="button" className={`ssa-btn ssa-btn--sm${r.status === "accepted" ? " is-ok" : ""}`} disabled={!!busy || qOpen || (r.status === "question" && r.question?.outcome === "changed")}
-            onClick={() => run(r.key, () => specAnalysisClient.review(project.id, stage, [r.key], r.status === "accepted" ? "" : "accepted"))}>Accept</button>
-          <button type="button" className={`ssa-btn ssa-btn--sm${qOpen || askOpen ? " is-warn" : ""}`} disabled={!!busy || qOpen}
+          <button type="button" className={`ssa-btn ssa-btn--sm${r.status === "accepted" ? " is-ok" : ""}`} disabled={!!busy || qOpen || r.status === "deferred" || (r.status === "question" && r.question?.outcome === "changed")}
+            onClick={() => run(r.key, () => specAnalysisClient.review(project.id, stage, [r.key], r.status === "accepted" ? "" : "accepted"))}>{L.accept}</button>
+          <button type="button" className={`ssa-btn ssa-btn--sm${qOpen || askOpen ? " is-warn" : ""}`} disabled={!!busy || qOpen || r.status === "deferred"}
             onClick={() => setAsking({ ...asking, [r.key]: !asking[r.key] })}>Question</button>
-          <button type="button" className={`ssa-btn ssa-btn--sm${r.status === "na" ? " is-err" : ""}`} disabled={!!busy || qOpen}
+          <button type="button" className={`ssa-btn ssa-btn--sm${r.status === "na" ? " is-err" : ""}`} disabled={!!busy || qOpen || r.status === "deferred"}
             onClick={() => run(r.key, () => specAnalysisClient.review(project.id, stage, [r.key], r.status === "na" ? "" : "na"))}>{L.na}</button>
           <span className="ssa-grow" />
           {busy === `gen:${r.key}` ? <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {L.busy}</span> : (
@@ -236,7 +327,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
         <div><b>{s.total}</b><span>Requirements</span></div>
         <div><b>{s.reviewed}</b><span>Reviewed</span></div>
         <div><b>{s.questions}</b><span>Questions open</span></div>
-        <div><b>{pct(s.linked, s.total)}%</b><span>{stage === "vv" ? "Covered by tests" : "Allocated to software"}</span></div>
+        <div><b>{stage === "vv" ? `${s.coverage ?? 0}%` : `${pct(s.linked, s.total)}%`}</b><span>{stage === "vv" ? "Test coverage (approved tests)" : "Allocated to software"}</span></div>
         <div><b>{stage === "vv" ? all.reduce((n, x) => n + (x.r.links?.tests?.length ?? 0), 0) : all.filter((x) => x.r.links?.swr).length}</b>
           <span>{stage === "vv" ? "Test cases" : "Software requirements"}, each from a requirement</span></div>
       </div>
@@ -279,6 +370,14 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
         {" "}A question goes to System Engineering (Analysis): a "no change" answer closes it in this baseline, a changed requirement comes with the next one.
       </p>
       {error && <p className="ssa-error" role="alert">{error}</p>}
+      {stage === "vv" && (
+        <p className="ssa-coverage" aria-label="Test coverage">
+          Test coverage <b>{s.covered ?? 0} / {s.testable ?? 0}</b> accepted requirements ({s.coverage ?? 0} %) have an approved test case
+          {" "}· <b>{s.pending ?? 0}</b> pending test specification · {s.questions} questions open
+        </p>
+      )}
+      <SyncPanel view={view} busy={busy} onSync={() => void run("sync", () => specAnalysisClient.sync(project.id, stage))}
+        onAccept={(keys) => void run("accept-changes", () => specAnalysisClient.acceptChanges(project.id, stage, keys))} />
       <div className="ssa-main">
         <aside className="ssa-card ssa-list">
           <div className="ssa-card__head"><h3>Features</h3><span className="ssa-pill">{feats.length}</span></div>
@@ -304,15 +403,38 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
 
         <div className="ssa-card ssa-detail">
           <div className="ssa-card__head">
-            <h3>{mode === "trace" ? `Traceability${view.baselineLabel ? `, ${view.baselineLabel}` : ""}` : cur?.name}</h3>
+            <h3>{mode === "trace" ? `Traceability${view.baselineLabel ? `, ${view.baselineLabel}` : ""}`
+              : mode === "all" ? `All requirements${view.baselineLabel ? ` of ${view.baselineLabel}` : ""}, by feature` : cur?.name}</h3>
             {mode === "analysis" && cur && <span className="ssa-pill ssa-mono">{cur.short}_{cur.code}</span>}
             <span className="ssa-grow" />
             <div className="ssa-seg" role="group" aria-label="View">
+              <button type="button" aria-pressed={mode === "all"} className={mode === "all" ? "is-on" : ""} onClick={() => setMode("all")}>All requirements</button>
               <button type="button" aria-pressed={mode === "analysis"} className={mode === "analysis" ? "is-on" : ""} onClick={() => setMode("analysis")}>Feature analysis</button>
               <button type="button" aria-pressed={mode === "trace"} className={mode === "trace" ? "is-on" : ""} onClick={() => setMode("trace")}>Traceability</button>
             </div>
           </div>
-          {mode === "trace" || !cur ? trace : (
+          {mode === "all" ? (
+            <div className="ssa-all">
+              {view.empty && <p className="ssa-banner" role="status">{view.empty}</p>}
+              <p className="ssa-src">Each requirement keeps the ID its system specification gives it ({view.baselineLabel || "live draft"});
+                {stage === "vv" ? " accept it for test" : " accept it for development"}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
+                A requirement System Engineering must change is deferred: not supported in this baseline, decided in a future release.</p>
+              {shown.map((f) => {
+                const st = stat(f);
+                const d = f.requirements.filter((r) => r.status === "deferred").length;
+                return (
+                  <section key={f.code} className="ssa-group" aria-label={`Requirements of ${f.name}`}>
+                    <div className="ssa-card__head">
+                      <h4><span className="ssa-mono ssa-cyan">{f.short} · {f.code}</span> {f.name}</h4><span className="ssa-grow" />
+                      <span className="ssa-src">{f.requirements.length} requirements · {st.rv} reviewed{d ? ` · ${d} deferred` : ""}</span>
+                      <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => { setCode(f.code); setMode("analysis"); setSig(""); setSel(""); }}>Block diagram</button>
+                    </div>
+                    <ul className="ssa-reqs">{f.requirements.map((r) => reqRow(f, r))}</ul>
+                  </section>
+                );
+              })}
+            </div>
+          ) : mode === "trace" || !cur ? trace : (
             <>
               <p className="ssa-meta">
                 <span>Source: <span className="ssa-mono">{cur.document || "—"}</span></span>
@@ -426,7 +548,7 @@ export function SpecQuestionsPanel({ projectId }: { projectId: string }) {
     <section className="ssa-card ssa-qpanel" aria-label="Questions from Software Design and V&V">
       <div className="ssa-card__head"><h3>Questions from Software Design and V&amp;V</h3><span className={`ssa-pill${open.length ? " is-warn" : " is-ok"}`}>{open.length} open</span></div>
       <p className="ssa-src">Asked in System specification analysis. A baseline waits until each is answered (or waived).
-        "No change" closes it in the stage's baseline; "Requirement changes" means you change the requirement here, and it comes with the next baseline.</p>
+        "Clarified · no change" closes it in the stage's baseline and the requirement is reviewed again; "Must change · defer" means the requirement is not supported in this baseline: it is deferred and decided in a future release (change it here; the next baseline brings it back for review).</p>
       {error && <p className="ssa-error" role="alert">{error}</p>}
       <ul className="ssa-reqs">
         {qs.slice().reverse().map((x) => (
@@ -436,7 +558,7 @@ export function SpecQuestionsPanel({ projectId }: { projectId: string }) {
               <span className="ssa-src">{x.feature} · {x.baselineLabel || "draft"} · {x.by}</span>
               <span className="ssa-req__state">{x.status === "open" ? <span className="ssa-pill is-warn">Open</span>
                 : x.status === "withdrawn" ? <span className="ssa-pill">Withdrawn</span>
-                  : <span className="ssa-pill is-ok">{x.outcome === "changed" ? "Answered · requirement changes" : "Answered · no change"}</span>}</span>
+                  : <span className="ssa-pill is-ok">{x.outcome === "changed" ? "Answered · deferred to a future release" : "Answered · no change"}</span>}</span>
             </div>
             <p className="ssa-src">{x.requirement}</p>
             <p className="ssa-req__text">{x.text}</p>
@@ -444,8 +566,8 @@ export function SpecQuestionsPanel({ projectId }: { projectId: string }) {
             {x.status === "open" && (
               <div className="ssa-ask">
                 <textarea aria-label={`Answer to ${x.id}`} placeholder="Answer" value={text[x.id] ?? ""} onChange={(e) => setText({ ...text, [x.id]: e.target.value })} />
-                <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !(text[x.id] ?? "").trim()} onClick={() => answer(x.id, "no_change")}>Answer · no change</button>
-                <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || !(text[x.id] ?? "").trim()} onClick={() => answer(x.id, "changed")}>Answer · requirement changes</button>
+                <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !(text[x.id] ?? "").trim()} onClick={() => answer(x.id, "no_change")}>Clarified · no change</button>
+                <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || !(text[x.id] ?? "").trim()} onClick={() => answer(x.id, "changed")}>Must change · defer</button>
               </div>
             )}
           </li>

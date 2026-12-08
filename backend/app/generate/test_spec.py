@@ -589,11 +589,21 @@ def features_from(apps: list[dict], hw_signals: list[dict], pins: list[dict], ne
     return feats
 
 
-def specification(apps: list[dict], hw_signals: list[dict], pins: list[dict], networks: list[dict] | None = None) -> dict:
-    """The whole answer for the page: per feature its tests, signals (for the sheet) and scripts."""
+def specification(apps: list[dict], hw_signals: list[dict], pins: list[dict], networks: list[dict] | None = None,
+                  edits: dict[str, dict] | None = None) -> dict:
+    """The whole answer for the page: per feature its tests, signals (for the sheet) and scripts. ``edits``: the
+    tester's version of some tests ({id: {title, pre, steps, expected, pass}} as text, from the test catalogue): such a
+    test keeps its ID, shows the edited text on the sheet and runs as a tester's procedure in the scripts."""
     out = []
     for f in features_from(apps, hw_signals, pins, networks):
         tests = build_feature(f)
+        for t in tests:
+            e = (edits or {}).get(t["id"])
+            if e:
+                t["edited"] = {k: e.get(k) for k in ("title", "pre", "steps", "expected", "pass")}
+                t["title"] = e.get("title") or t["title"]
+                t["pass"] = list(e.get("pass") or t["pass"])
+                t["manual"] = True
         py, pymap = python_script(f, tests)
         capl, caplmap = capl_script(f, tests)
         used = {p.get("s") for t in tests for p in t["pre"] + t["steps"] + t["exp"] if p.get("s")}
@@ -704,6 +714,15 @@ def python_script(f: Feature, tests: list[dict]) -> tuple[str, dict[str, int]]:
             L.append("@pytest.mark.manual")
         L.append(f"def test_{t['id'].lower()}(bench):")
         L.append(f'    """{t["title"]}. Requirement: {t["req"][0]}."""')
+        if t.get("edited"):
+            L.append("    # edited by the tester in AI Studio: run as written, the tester confirms each line")
+            e = t["edited"]
+            for head, tag, part in (("preconditions", "Precondition", e.get("pre") or []), ("test actions", "Action", e.get("steps") or []),
+                                    ("expected results", "Check", e.get("expected") or [])):
+                if part:
+                    L.append(f"    # {head}")
+                    L += [f"    bench.operator({(tag + ': ' + x)!r})" for x in part]
+            continue
         for head, part in (("preconditions", t["pre"]), ("test actions", t["steps"]), ("expected results", t["exp"])):
             if part:
                 L.append(f"    # {head}")
@@ -725,6 +744,16 @@ def capl_script(f: Feature, tests: list[dict]) -> tuple[str, dict[str, int]]:
         where[t["id"]] = len(L) + 1
         L += [f"testcase {t['id']}()", "{", f'  testCaseTitle("{t["id"]}", "{t["title"]}");',
               f'  testCaseDescription("Requirement: {t["req"][0]}");']
+        if t.get("edited"):
+            e = t["edited"]
+            L.append("  // edited by the tester in AI Studio: run as written")
+            for tag, head, part in (("Pre", "Preconditions", e.get("pre") or []), ("Act", "Test actions", e.get("steps") or []),
+                                    ("Exp", "Expected results", e.get("expected") or [])):
+                if part:
+                    L.append(f'  testStep("{tag}", "{head}");')
+                    L += ['  testStep("Tester", "' + x.replace('\\', '/').replace('"', "'") + '");' for x in part]
+            L.append("}")
+            continue
         for tag, head, part in (("Pre", "Preconditions", t["pre"]), ("Act", "Test actions", t["steps"]), ("Exp", "Expected results", t["exp"])):
             if part:
                 L.append(f'  testStep("{tag}", "{head}");')
@@ -1005,11 +1034,13 @@ def xlsx(spec: dict, codes: list[str] | None = None) -> bytes:
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = PatternFill("solid", fgColor="1F3A68")
         for t in f["tests"]:
+            e = t.get("edited")
             ws.append([t["id"], t["type"], t["title"], t["req"][0], t["req"][1],
-                       "\n".join(_step_text(f, p) for p in t["pre"]),
+                       "\n".join(e.get("pre") or []) if e else "\n".join(_step_text(f, p) for p in t["pre"]),
+                       "\n".join(f"{i}. {x}" for i, x in enumerate(e.get("steps") or [], 1)) if e else
                        "\n".join(f"{i}. {_step_text(f, p)}" for i, p in enumerate(t["steps"], 1)),
-                       "\n".join(_step_text(f, p) for p in t["exp"]),
-                       "\n".join(t["pass"]), "needs a tester" if t["manual"] else "unattended",
+                       "\n".join(e.get("expected") or []) if e else "\n".join(_step_text(f, p) for p in t["exp"]),
+                       "\n".join(t["pass"]), "needs a tester (edited)" if e else "needs a tester" if t["manual"] else "unattended",
                        f"{f['scripts']['py']['file']}::test_{t['id'].lower()}", f"{f['scripts']['capl']['file']}::{t['id']}", "", ""])
         for col, w in zip("ABCDEFGHIJKLMN", (14, 11, 36, 34, 44, 44, 52, 52, 52, 13, 34, 26, 10, 24)):
             ws.column_dimensions[col].width = w

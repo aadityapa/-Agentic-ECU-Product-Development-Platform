@@ -174,6 +174,15 @@ def read(name: str, data: bytes) -> Application | None:
 _HEADING = re.compile(r"^\d+(\.\d+)*\s+[A-Z]")
 
 
+_SYS_REF = re.compile(r"\b(?:SYS|SYSREQ|SRS)[-_ ]?(?:REQ[-_ ]?)?\d{1,5}\b", re.I)
+
+
+def _sys_ref(text: str) -> str:
+    """A system requirement the text names itself ("… (SYS-REQ-012)"), else empty."""
+    m = _SYS_REF.search(text or "")
+    return m.group(0) if m else ""
+
+
 def requirement_rows(name: str, data: bytes, limit: int = 600) -> tuple[list[dict], str]:
     """The numbered requirements a feature specification states, in the document's order, and the document's text:
     ([{id, text, asil, type, verification, where}], text). A requirement table (Req ID | Requirement | ... | ASIL)
@@ -211,6 +220,7 @@ def requirement_rows(name: str, data: bytes, limit: int = 600) -> tuple[list[dic
             ti = next((i for i, c in enumerate(head) if i and ("requirement" in c or "description" in c)), 1)
         col = lambda *keys: next((i for i, c in enumerate(head) if i and i != ti and any(k in c for k in keys)), None)  # noqa: E731
         ai, yi, vi = col("asil"), col("type", "category", "class"), col("verification", "method")
+        si = col("system req", "sys req", "sys-req", "parent", "derived from", "source req", "trace", "upstream")
         get = lambda r, i: (r[i] if i is not None and i < len(r) else "").strip()  # noqa: E731
         for r in rows[1:]:
             rid, txt = get(r, 0), get(r, ti)
@@ -219,7 +229,8 @@ def requirement_rows(name: str, data: bytes, limit: int = 600) -> tuple[list[dic
             seen.add(rid)
             asil = get(r, ai).upper().replace("ASIL-", "ASIL ")
             rows_out.append({"id": rid, "text": txt[:1500], "asil": asil if asil in _ASIL else "", "type": get(r, yi)[:40],
-                             "verification": get(r, vi)[:60], "where": h2 or h1})
+                             "verification": get(r, vi)[:60], "where": h2 or h1,
+                             "sysRef": get(r, si)[:80] or _sys_ref(txt)})
             if len(rows_out) >= limit:
                 break
     if not rows_out:                 # requirements written in the text: "PWR-REQ-001: The VCU shall ..."
@@ -233,7 +244,7 @@ def requirement_rows(name: str, data: bytes, limit: int = 600) -> tuple[list[dic
             seen.add(m.group(0))
             a = re.search(r"ASIL\s*([A-D])\b", txt)
             rows_out.append({"id": m.group(0), "text": txt[:1500], "asil": f"ASIL {a.group(1)}" if a else "", "type": "",
-                             "verification": "", "where": where})
+                             "verification": "", "where": where, "sysRef": _sys_ref(txt)})
             if len(rows_out) >= limit:
                 break
     return rows_out, "\n".join(text_parts)

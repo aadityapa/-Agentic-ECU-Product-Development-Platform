@@ -35,6 +35,7 @@ import { SpecAnalysisArea, SpecQuestionsPanel } from "../SpecAnalysis/SpecAnalys
 import { BaselinePanel } from "./BaselinePanel";
 import { MilestonesSection } from "./MilestonesSection";
 import { StageBaselineBar } from "./StageBaselineBar";
+import { SoftwareValidationArea } from "../SoftwareValidation/SoftwareValidationArea";
 import { MilestonesOverview } from "./MilestonesOverview";
 import { BuildBaselineChip, ReleasePanel } from "./ReleasePanel";
 import type { SysStageId, StageInfo } from "./sysStages";
@@ -137,8 +138,9 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "flashing": return <FlashPage key={`${project.id}-sw`} project={project} stage="swdesign" />;
     case "flash": return <FlashPage key={`${project.id}-vv`} project={project} stage="vv" />;
     case "testspec": return settingUp ? null : (
-      <><AreaHead area={area} /><TestSpecView key="spec" source={{ kind: "project", projectId: project.id }} projectName={project.name} /></>
+      <><AreaHead area={area} /><TestSpecView key="spec" source={{ kind: "project", projectId: project.id }} projectName={project.name} approvalProjectId={project.id} /></>
     );
+    case "swvalidation": return (<><AreaHead area={area} /><SoftwareValidationArea key={project.id} project={project} /></>);
     case "automation": return (
       <><AreaHead area={area} /><TestSpecView key="auto" source={{ kind: "project", projectId: project.id }} projectName={project.name} initialTab="auto" /></>
     );

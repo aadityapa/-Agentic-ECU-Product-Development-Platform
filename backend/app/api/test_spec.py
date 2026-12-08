@@ -18,6 +18,7 @@ class TestSpecRequest(BaseModel):
     signals: list[dict] = Field(default_factory=list, max_length=4000)      # finalized H/W signals (RequirementSignal)
     pins: list[dict] = Field(default_factory=list, max_length=4000)         # pin mapping (PinSetup)
     networks: list[dict] = Field(default_factory=list, max_length=200)      # network scan (NetworkDoc): message of a signal
+    edits: dict[str, dict] = Field(default_factory=dict)                     # the tester's edits of V&V's baseline (project only)
 
 
 _TYPES = {"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "zip": "application/zip",
@@ -25,7 +26,7 @@ _TYPES = {"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 
 def _spec(body: TestSpecRequest) -> dict:
-    return test_spec.specification(body.features, body.signals, body.pins, body.networks)
+    return test_spec.specification(body.features, body.signals, body.pins, body.networks, body.edits or None)
 
 
 def _file(spec: dict, kind: str, code: str, name: str) -> Response:
@@ -73,7 +74,10 @@ def _project_request(project_id: str) -> tuple[TestSpecRequest, str]:
     from app.services.baseline_service import BaselineService
     bs = BaselineService()
     got = bs.stage_selection(project_id, "vv")
+    edits: dict[str, dict] = {}
     if got and got[0] is not None:
+        from app.services import test_catalogue
+        edits = test_catalogue.edits_for(project_id, got[2])
         sel, _, bid = got
         hw = sel.hardware
         frozen = bs.applications_for(project_id, bid, hw)
@@ -84,7 +88,7 @@ def _project_request(project_id: str) -> tuple[TestSpecRequest, str]:
         apps = app_blocks.view(project_id, hw, ecu_name=sel.ecuName if sel else "").applications
     return TestSpecRequest(features=[a.model_dump() for a in apps],
                            signals=[s.model_dump() for s in (hw.signals if hw else [])],
-                           pins=[p.model_dump() for p in (hw.pins if hw else [])]), getattr(project, "name", "") or project_id
+                           pins=[p.model_dump() for p in (hw.pins if hw else [])], edits=edits), getattr(project, "name", "") or project_id
 
 
 @router.get("/projects/{project_id}/test-spec")

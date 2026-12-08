@@ -122,7 +122,19 @@ def gather(project_dir: Path) -> dict:
         "stages": {k: v for k, v in _dict(_dict(_read(d / "syseng_stages.json")).get("stages")).items() if isinstance(v, dict)},
         "specAnalysis": {k: v for k, v in _dict(_dict(_read(d / "spec_analysis.json")).get("summary")).items()
                          if k in ("swdesign", "vv") and isinstance(v, dict)},
+        # Software validation: the latest suite approved for execution, its cases executed (pass, fail or blocked)
+        "testSuites": _suites(d),
     }
+
+
+def _suites(d: Path) -> dict:
+    suites = [s for s in _list(_dict(_read(d / "test_suites" / "suites.json")).get("suites")) if isinstance(s, dict)]
+    live = [s for s in suites if s.get("status") not in (None, "draft")]
+    if not live:
+        return {"suites": len(suites), "total": 0, "executed": 0}
+    cases = [c for c in _list(live[-1].get("cases")) if isinstance(c, dict)]
+    return {"suites": len(suites), "suite": str(live[-1].get("id") or ""), "status": str(live[-1].get("status") or ""),
+            "total": len(cases), "executed": sum(1 for c in cases if c.get("verdict") in ("pass", "fail", "blocked"))}
 
 
 def _baseline(d: Path) -> dict:

@@ -54,6 +54,9 @@ describe("System specification analysis", () => {
     serve(() => viewOf([R1(), R3()]));
     render(<SpecAnalysisArea project={project} stage="vv" />);
     expect(await screen.findByText(/works on/)).toHaveTextContent("Validation & Verification works on SYS-BL v1.2");
+    // the first view lists every requirement grouped by feature; the block diagram is in Feature analysis
+    expect(screen.getByRole("region", { name: "Requirements of Power Mode Management" })).toHaveTextContent("PWR-REQ-003");
+    await userEvent.click(screen.getByRole("button", { name: "Feature analysis" }));
     expect(screen.getByRole("img", { name: "Block diagram of Power Mode Management" })).toBeInTheDocument();
     const reqs = screen.getByRole("list", { name: "Requirements" });
     expect(rows(reqs)).toHaveLength(2);
@@ -75,7 +78,7 @@ describe("System specification analysis", () => {
     });
     render(<SpecAnalysisArea project={project} stage="vv" />);
     const row = (await screen.findByText(/When BMS_ContactorSts/)).closest("li")!;
-    await userEvent.click(within(row as HTMLElement).getByRole("button", { name: "Accept" }));
+    await userEvent.click(within(row as HTMLElement).getByRole("button", { name: "Accept for test" }));
     expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/vv/review", body: { keys: ["PWR:PWR-REQ-003"], status: "accepted" } });
     const row2 = screen.getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
     await userEvent.click(within(row2).getByRole("button", { name: "Generate test cases" }));
@@ -92,7 +95,9 @@ describe("System specification analysis", () => {
       status: "open", answer: "", outcome: "", answeredBy: "", answeredAt: "" };
     serve((url) => (url.endsWith("/question") ? viewOf([R1(), R3({ status: "question", question: q })]) : viewOf([R1(), R3()])));
     render(<SpecAnalysisArea project={project} stage="vv" />);
-    const row = (await screen.findByText(/When BMS_ContactorSts/)).closest("li") as HTMLElement;
+    await screen.findByText(/When BMS_ContactorSts/);
+    await userEvent.click(screen.getByRole("button", { name: "Feature analysis" }));
+    const row = screen.getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Question" }));
     expect(within(row).getByRole("textbox", { name: "Question on PWR-REQ-003" })).toHaveValue(
       "PWR_tX has no value in the document: a test or an implementation needs one.");
@@ -100,7 +105,7 @@ describe("System specification analysis", () => {
     expect(last()?.url).toBe("/api/projects/p1/spec-analysis/vv/question");
     const row2 = screen.getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
     expect(within(row2).getByText("Question open")).toBeInTheDocument();
-    expect(within(row2).getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(within(row2).getByRole("button", { name: "Accept for test" })).toBeDisabled();
     expect(within(row2).getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
   });
 
@@ -128,8 +133,74 @@ describe("System specification analysis", () => {
     const panel = await screen.findByRole("region", { name: "Questions from Software Design and V&V" });
     expect(within(panel).getByText("1 open")).toBeInTheDocument();
     await userEvent.type(within(panel).getByRole("textbox", { name: "Answer to Q-001" }), "300 ms");
-    await userEvent.click(within(panel).getByRole("button", { name: "Answer · no change" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Clarified · no change" }));
     expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/questions/Q-001/answer", body: { text: "300 ms", outcome: "no_change" } });
     expect(await within(panel).findByText("Answered · no change")).toBeInTheDocument();
+  });
+});
+
+describe("baseline sync and changes (V&V)", () => {
+  const delta = (status: "open" | "accepted") => ({
+    fromId: "BL-001", fromLabel: "SYS-BL v1.1", toId: "BL-002", toLabel: "SYS-BL v1.2", at: "", by: "Asha", unchanged: 4, carried: 7,
+    open: status === "open" ? 2 : 0,
+    items: [
+      { key: "PWR:PWR-REQ-003", id: "PWR-REQ-003", feature: "Power Mode Management", featureCode: "PWR", kind: "changed" as const,
+        oldText: "When Closed the VCU shall enable.", newText: "When Closed for 50 ms the VCU shall enable.",
+        diff: [{ t: "same" as const, s: "When Closed" }, { t: "add" as const, s: "for 50 ms" }, { t: "same" as const, s: "the VCU shall enable." }],
+        tests: ["TS_PWR_001"], status, by: status === "accepted" ? "Asha" : "", at: "" },
+      { key: "PWR:PWR-REQ-009", id: "PWR-REQ-009", feature: "Power Mode Management", featureCode: "PWR", kind: "removed" as const,
+        oldText: "Old requirement.", newText: "", diff: [{ t: "del" as const, s: "Old requirement." }], tests: ["TS_PWR_R009"],
+        status, by: "", at: "" },
+    ],
+  });
+
+  it("offers the sync when V&V moved to a newer baseline, shows the word changes and accepts them", async () => {
+    const behind = { ...viewOf([R1(), R3()]), baselineLabel: "SYS-BL v1.2", sync: { basisId: "BL-001", basisLabel: "SYS-BL v1.1", behind: true }, delta: null };
+    const synced = { ...behind, sync: { basisId: "BL-002", basisLabel: "SYS-BL v1.2", behind: false }, delta: delta("open"),
+      summary: { total: 2, reviewed: 1, done: 1, questions: 0, linked: 1, testable: 2, covered: 1, pending: 1, coverage: 50 } };
+    const accepted = { ...synced, delta: delta("accepted"),
+      features: [{ ...synced.features[0], requirements: [R1(), R3({ status: "accepted", coverage: "no_tests" })] }],
+      summary: { ...synced.summary, testable: 3, pending: 2, coverage: 33 } };
+    serve((url) => (url.endsWith("/sync") ? synced : url.endsWith("/accept-changes") ? accepted : behind));
+    render(<SpecAnalysisArea project={project} stage="vv" />);
+    const panel = await screen.findByRole("region", { name: "Baseline changes" });
+    expect(panel).toHaveTextContent("Validation & Verification now works on SYS-BL v1.2; its analysis is still on SYS-BL v1.1.");
+    await userEvent.click(within(panel).getByRole("button", { name: "Analyse changes since SYS-BL v1.1" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/vv/sync" });
+    const p2 = await screen.findByRole("region", { name: "Baseline changes" });
+    expect(within(p2).getByLabelText("Change counts")).toHaveTextContent("0 added · 1 changed · 1 removed · 4 unchanged · 7 reviewed or approved test cases carried over · 2 to accept");
+    const diff = within(p2).getByLabelText("Difference of PWR-REQ-003");
+    expect(diff.querySelector("ins")).toHaveTextContent("for 50 ms");
+    expect(p2).toHaveTextContent("Test cases retired on acceptance: TS_PWR_R009");
+    expect(screen.getByLabelText("Test coverage")).toHaveTextContent("Test coverage 1 / 2 accepted requirements (50 %) have an approved test case · 1 pending");
+    await userEvent.click(within(p2).getByRole("button", { name: "Accept change" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/vv/accept-changes", body: { keys: ["PWR:PWR-REQ-003"] } });
+    expect(await screen.findByText("Every change is accepted.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Test coverage")).toHaveTextContent("(33 %)");
+    expect(screen.getByText("Pending test specification · no test case")).toBeInTheDocument();
+  });
+});
+
+describe("all requirements of the baseline, by feature", () => {
+  it("lists every requirement under its feature with its system reference, and shows a deferred one", async () => {
+    const q: SpecQuestion = { id: "Q-002", stage: "swdesign", key: "PWR:PWR-REQ-003", reqId: "PWR-REQ-003", feature: "Power Mode Management", featureCode: "PWR",
+      document: "", where: "", requirement: "", baselineId: "BL-001", baselineLabel: "SYS-BL v1.0", text: "Which delay?", by: "Asha", at: "",
+      status: "answered", answer: "It changes to 50 ms in the next release.", outcome: "changed", answeredBy: "Ravi", answeredAt: "" };
+    serve(() => viewOf([{ ...R1(), sysRef: "SYS-REQ-012" }, R3({ status: "deferred", question: q })], "swdesign"));
+    render(<SpecAnalysisArea project={project} stage="swdesign" />);
+    const group = await screen.findByRole("region", { name: "Requirements of Power Mode Management" });
+    expect(group).toHaveTextContent("2 requirements");
+    expect(group).toHaveTextContent("↑ SYS-REQ-012");
+    const row = within(group).getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
+    expect(row).toHaveTextContent("Deferred · not supported in this baseline, decided in a future release");
+    expect(row).toHaveTextContent("It changes to 50 ms in the next release.");
+    expect(within(row).getByRole("button", { name: "Accept for development" })).toBeDisabled();
+    expect(within(row).getByRole("button", { name: "Question" })).toBeDisabled();
+  });
+
+  it("says why nothing can be listed", async () => {
+    serve(() => ({ ...viewOf([]), features: [], empty: "SYS-BL v1.0 was taken while the project was still being set up: …" }));
+    render(<SpecAnalysisArea project={project} stage="vv" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("was taken while the project was still being set up");
   });
 });

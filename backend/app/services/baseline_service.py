@@ -901,8 +901,8 @@ _STAGE_WORDS = {
     "vv": r"\bv&v\b|validation|verification|test (bench|environment|spec)|\bbench\b|\bhil\b|canoe|veh-?sim|automation",
 }
 AREA_STAGE = {"hwarch": "hwdesign", "circuit": "hwdesign", "schematic": "hwdesign", "pcb": "hwdesign", "pcblayout": "hwdesign",
-              "bom": "hwdesign", "kstack": "swdesign", "ide": "swdesign", "build": "swdesign", "release": "swdesign",
-              "flashing": "swdesign", "testenv": "vv", "testspec": "vv", "flash": "vv", "automation": "vv",
+              "bom": "hwdesign", "swspec": "swdesign", "kstack": "swdesign", "ide": "swdesign", "build": "swdesign", "release": "swdesign",
+              "flashing": "swdesign", "testenv": "vv", "vvspec": "vv", "testspec": "vv", "swvalidation": "vv", "flash": "vv", "automation": "vv",
               "reportanalysis": "vv", "delivery": "vv"}
 
 
