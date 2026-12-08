@@ -6,7 +6,7 @@
 > *Engineer's requests (prompt log)*, in their own words. A change is not finished until this
 > file says so.
 
-**Last updated:** 2026-12-08 · `main`: the saved hardware board shows locked with an Edit button on the board step (Project setup and Collect system specifications), in the commit that carries this line, on top of `f9e2b24` (no old Requirements input screen while a project is being set up), `3c9641f` (API keys for several AI providers), `8c26419`, `7c484eb`, `922aa1b` and `3d0761f`; not pushed by Claude (the engineer pushes with `push_to_github.bat`) · AWS runs `3c9641f` (checked on the server 2026-12-08 12:36 IST); this commit and `f9e2b24` are not deployed
+**Last updated:** 2026-12-08 · `main`: the saved hardware board shows locked with an Edit button on the board step (Project setup and Collect system specifications), in the commit that carries this line, on top of `f9e2b24` (no old Requirements input screen while a project is being set up), `3c9641f` (API keys for several AI providers), `8c26419`, `7c484eb`, `922aa1b` and `3d0761f`; not pushed by Claude (the engineer pushes with `push_to_github.bat`) · pushed by the engineer; AWS runs `4bbcd89` (deployed 2026-12-08 12:50 IST with `sudo karnex-pull`; app and nginx containers recreated and up; the live page loads)
 
 ---
 
@@ -467,10 +467,12 @@ docs/          PHASE1.md, PROGRESS.md, RELEASE1_PLAN.md, RUN.md, VERIFICATION.md
 - 2026-12-08 11:58 — here i am able to add any api key so give option for adding api key like claude , gemeni , and others, and after the api key will add then show its model , otherwide dont show there models (screenshot: AI models and access; passed on as its own piece of work)
 - 2026-12-08 12:34 — 1. its live on aws also , 2. if i fix the hardware board and hardware setp in project setup wizard, then it should be save on system engring wizard hard board selection, give me the option on that if i want to change then i will able to edit … (point 2 passed on as its own piece of work)
 - 2026-12-08 12:38 — i dont need this remove it and u[date me after all changes are reflected, (screenshot: Requirements input with Extraction preview)
+- 2026-12-08 12:46 — done pushing (screenshot: GitHub main at 4bbcd89)
 
 
 ## Change log
 
+- 2026-12-08 — Deployed `4bbcd89` to AWS (old Requirements input hidden during set-up, saved hardware board locked with Edit): pushed by the engineer, `sudo karnex-pull`, server checkout at `4bbcd89`, containers up, live page loads.
 - 2026-12-08 — The saved hardware board shows locked (answer, board, MCU, schematic) with an Edit button in Project setup and in Collect system specifications; Edit opens every board field again. Frontend 371 pass, tsc clean. Committed on `main`, not pushed, not deployed (AWS runs `3c9641f`).
 - 2026-12-08 — Collect system specifications of a project being set up no longer shows the old Requirements input screen under its steps. Frontend 370 pass, tsc clean. Committed on `main`, not pushed, not deployed (AWS runs `3c9641f`, checked on the server 12:36 IST).
 - 2026-12-08 — Project AI agent: API keys for several providers (OpenAI, Anthropic Claude, Google Gemini, xAI Grok, DeepSeek, Mistral) on AI models and access, one card each with enter / replace / remove / test; a provider's models are shown and offered only after its key is added; Claude through the Messages API, the others through their OpenAI-compatible APIs; the administrator can add an unlisted model with its price. `anthropic` back in `pyproject.toml`, the Dockerfile and `start.bat`'s package check. Backend `test_agent.py` 15 pass (6 new), frontend `agent.test.tsx` 11 pass (3 new), tsc clean; whole backend suite (Linux copy): only the tests that fail without this change fail (2 `test_ide_workspace` build tests, `test_mock_swc_code_is_valid_c`, `test_tool_scan` CRLF check; `test_bench_bridge` needs `tools/`); whole frontend suite 368 pass. Committed on `main`, not pushed, not deployed.
