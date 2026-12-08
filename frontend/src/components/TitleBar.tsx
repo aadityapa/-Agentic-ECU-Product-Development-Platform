@@ -91,7 +91,7 @@ export function TitleBar({ project, onOpenTab, onBack, busy, error, onDismissErr
       )}
       {project && pushed && (
         <button type="button" className="btn btn--sm titlebar__sync" title="Read the project back from K-Stack, show your edits there and refresh the error list"
-          onClick={() => { onOpenTab?.("sync"); requestSync(project.id); }}>
+          onClick={() => { onOpenTab?.("kstack"); requestSync(project.id); }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5" /><path d="M3 21v-5h5" />
           </svg>

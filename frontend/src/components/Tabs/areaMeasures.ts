@@ -6,6 +6,7 @@
 // measure (null) and shows no number. The phase tabs, the area cards and My projects all use these functions.
 
 import { AREAS, areaOpen, areasOf, type AreaDef, type AreaStatus, type PhaseDef } from "./phaseRegistry";
+import { SYS_STAGES, type StageInfo, type SysStageId } from "./sysStages";
 
 /** What the server counted (app/services/progress.py); every field optional: an older server sends nothing. */
 export interface ProgressData {
@@ -28,13 +29,16 @@ export interface ProgressData {
   /** System specification analysis per stage: requirements, reviewed (accepted or set aside), done (accepted and
    *  linked, or set aside), linked, open questions */
   specAnalysis?: Partial<Record<"swdesign" | "vv", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number }>>;
+  /** the System Engineering stages as last worked out (syseng_stages.json): Collect, Analysis, Sync, HW Signals,
+   *  System architecture; absent for a project that never opened them */
+  stages?: Partial<Record<SysStageId, StageInfo>>;
 }
 
 export interface MeasureInput {
   data: ProgressData | null | undefined;
   workflow?: { id: string; state: string }[];
   /** live values of a project being set up (the open set-up steps), over what the server last kept */
-  live?: { steps?: string[]; domain?: boolean; ecu?: boolean } | null;
+  live?: { steps?: string[]; domain?: boolean; ecu?: boolean; stages?: Partial<Record<SysStageId, StageInfo>> } | null;
   /** the project's own ECU type (a project made before the set-up draft existed) */
   ecuType?: string | null;
 }
@@ -107,7 +111,9 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
     const open = total - done;
     return { done, total, text: !analysed && done === 0 ? "Not analysed yet" : open === 0 ? "No open points" : `${done} of ${total} points closed` };
   },
-  // System-level configuration: networks confirmed and the signals placed on pins
+  // Sync: before the stages were worked out (a project that never opened them), the same points as the Analysis
+  sync: (inp) => MEASURES.analysis(inp),
+  // HW Signals (was System-level configuration): networks confirmed and the signals placed on pins
   sysconfig: (inp) => {
     const s = setupOf(inp);
     if (s.mode === "edit") {
@@ -180,12 +186,18 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
   // and no question open
   swspec: (inp) => specMeasure(inp, "swdesign"),
   vvspec: (inp) => specMeasure(inp, "vv"),
-  // no measure (nothing honest to count yet): agent, sync, flashing, flash, automation, summary and every new area
+  // no measure (nothing honest to count yet): agent, flashing, flash, automation, summary and every new area
 };
 
-/** The area's measure, or null when it has none. */
+/** The area's measure, or null when it has none. The System Engineering stages (Collect, Analysis, Sync, HW Signals,
+ *  System architecture) follow their chain (sysStages.ts): live from the open set-up, else as last kept on the server,
+ *  else (a project that never opened them) the counts below. */
 export function measureArea(area: AreaDef, inp: MeasureInput): Measure | null {
   if (area.kind === "new") return null;
+  if ((SYS_STAGES as string[]).includes(area.id)) {
+    const st = inp.live?.stages?.[area.id as SysStageId] ?? inp.data?.stages?.[area.id as SysStageId];
+    if (st) return { done: st.done, total: st.total, text: st.text };
+  }
   return MEASURES[area.id]?.(inp) ?? null;
 }
 

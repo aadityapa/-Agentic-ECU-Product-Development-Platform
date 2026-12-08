@@ -37,8 +37,9 @@ beforeEach(() => {
 });
 
 const save = async (onReview?: () => Promise<void>) => {
-  for (let i = 0; i < 6 && !screen.queryByRole("button", { name: "Save hardware" }); i += 1) {
-    const b = screen.getByRole("button", { name: "Continue" });
+  // H/W Signals: "Connector mapping" leads from merging the duplicates to the pins; every other step: Continue
+  for (let i = 0; i < 10 && !screen.queryByRole("button", { name: "Save hardware" }); i += 1) {
+    const b = screen.getByRole("button", { name: /^(Continue|Connector mapping)$/ });
     await waitFor(() => expect(b).toBeEnabled());
     await userEvent.click(b);
   }

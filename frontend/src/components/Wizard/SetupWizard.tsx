@@ -35,14 +35,21 @@ import { clearDraft, loadDraft, loadFiles, saveDraft, saveFiles, setWizardOpen, 
 import { BusFile, DbcPicker, type DbcChoice } from "./DbcPicker";
 import { FunctionEditor } from "./FunctionEditor";
 import { applyEdit, sourcesOf, type Draft, type EditReview, type FunctionEdit } from "./functionEdits";
-import { RequirementFlow, type AiRun, type FileRun, type ReqPhase } from "./RequirementFlow";
+import { type AiRun, type FileRun, type ReqPhase } from "./RequirementFlow";
+import { AnalysisScreen, SpecFiles, SyncScreen, type SpecRow } from "./SpecStages";
+import { SystemOverview } from "./SystemOverview";
+import { docsKeyOf, fileKey, fingerprint, onStageAction, stageStates, type StageInfo, type StageKeys, type SysStageId } from "../Tabs/sysStages";
+import { sysStagesClient } from "../../api/sysStagesClient";
+import { documentClient } from "../../api/documentClient";
+import { analysisClient } from "../../api/analysisClient";
+import type { EcuDocument } from "../../types/document";
 import { buildIssues } from "./requirementIssues";
-import { choicesOf, defaultNodes } from "./networkNodes";
+import { choicesOf, defaultNodes, netKey } from "./networkNodes";
 import type { AppSignal, Application } from "../../api/workspaceClient";
 import { HsisBoard } from "./HsisBoard";
 import { HwSignals } from "./HwSignalsTab";
 import { RequiredModulesPanel } from "../IdeBuild/RequiredModulesPanel";
-import { applyMerges, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
+import { applyMerges, directionOf, isHardware, pendingGroups, type SignalMerge } from "./hwSignals";
 import { PinMapping, type BusRow } from "./PinMapping";
 import { TestSpecView } from "./TestSpecView";
 import { AgentModelField } from "../Agent/AgentModelField";
@@ -111,7 +118,7 @@ export interface WizardOutcome {
 
 interface Props {
   /** Present when editing an existing project: the name step is skipped. */
-  existing?: { name: string; selection: EcuSelection | null };
+  existing?: { name: string; selection: EcuSelection | null; projectId?: string };
   onFinish: (result: WizardResult) => Promise<WizardOutcome | void>;
   onCancel: () => void;
   /** Leaves the wizard after the project was created. Defaults to onCancel. */
@@ -133,30 +140,35 @@ interface Props {
     onDomain?: (domain: string) => void;
     /** what the set-up knows, for Project setup's project information (shown from here, not stored twice) */
     onFacts?: (facts: SetupFacts) => void;
+    /** the System Engineering stages' states (Collect, Analysis, Sync, HW Signals, System architecture) */
+    onStages?: (stages: Record<SysStageId, StageInfo>) => void;
   };
 }
 
 /** What the set-up steps know about the project, as Project setup shows it. */
 export interface SetupFacts { domain: string; ecu: string; ecuAbbr: string; mcu: string; networks: string[]; folder: string }
 
-export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
+export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "analyse" | "sync" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
 // the board is matched against the finalized signals and counts, not the other way round.
 // "Is the hardware board already fixed?" comes right after the ECU (KARNEX, 2026-12-08): it is asked in Project setup
 // and Collect system specifications; when not fixed, Hardware Design picks or designs the board
-const EDIT_STEPS: StepId[] = ["domain", "ecu", "board", "fns", "io", "net", "pins", "review"];
+// System Engineering runs as one chain (KARNEX, 2026-12-08): specifications -> analysis -> sync -> H/W Signals
+// (merge, then connector mapping) -> features (System architecture). A created project asks the networks as a step
+// of Collect system specifications; a project being set up asks them under its file list (the "reqs" step).
+const EDIT_STEPS: StepId[] = ["domain", "ecu", "board", "net", "analyse", "sync", "io", "pins", "fns", "review"];
 export const STEP_LABEL: Record<StepId, string> = {
-  name: "Project", domain: "Domain", ecu: "ECU", fns: "Functions", reqs: "Requirements", board: "Hardware board", io: "H/W Signals",
-  net: "Networks", pins: "Connector and pins", tools: "K-Stack and IDE", tests: "Tests", review: "Review", ide: "IDE Workspace & Build",
+  name: "Project", domain: "Domain", ecu: "ECU", fns: "Features", reqs: "Specifications", analyse: "Analysis", sync: "Sync", board: "Hardware board",
+  io: "Merge duplicates", net: "Networks", pins: "Connector mapping", tools: "K-Stack and IDE", tests: "Tests", review: "Review", ide: "IDE Workspace & Build",
 };
 const STEP_VIEW: Record<StepId, StageView> = {
   // before the inputs and outputs, the views are about the functions; from them on, about the hardware
-  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", tests: "3d", review: "3d", ide: "3d",
+  name: "fnflow", domain: "fnflow", ecu: "fnflow", fns: "fnflow", reqs: "fnflow", analyse: "fnflow", sync: "fnflow", board: "3d", io: "3d", net: "wiring", pins: "3d", tools: "3d", tests: "3d", review: "3d", ide: "3d",
 };
 // What the 3D model shows at each step: the closed unit, the board with the
 // cover lifted, or the connectors face-on for pin work.
 const STEP_SCENE: Record<StepId, Scene3D> = {
-  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", tests: "closed", review: "closed", ide: "closed",
+  name: "closed", domain: "closed", ecu: "closed", fns: "closed", reqs: "closed", analyse: "closed", sync: "closed", board: "open", io: "open", net: "open", pins: "connectors", tools: "open", tests: "closed", review: "closed", ide: "closed",
 };
 
 /** A function of the ECU and where it came from: the requirement documents, the AI's
@@ -197,7 +209,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const snap = useRef<WizardDraft | null>(editing ? null : resume ? (resume.draft ?? { name: resume.name, step: 1 }) : loadDraft()).current;
   const init = <T,>(key: string, fallback: T): T => {
     if (!snap || !(key in snap)) return fallback;
-    if (key === "reqPhase") return (snap[key] === "issues" ? "issues" : "add") as T;   // a running analysis does not survive a refresh
+    // a running analysis or sync does not survive a refresh: the stage shows its saved state instead
+    if (key === "reqPhase") return (snap[key] === "issues" ? "issues" : snap[key] === "sync" || (snap[key] === "result" && snap.analysis) ? "result" : "add") as T;
     if (key === "fnIo") return Object.fromEntries(Object.entries(snap[key] as object).filter(([, v]) => v && typeof v === "object")) as T;
     return snap[key] as T;
   };
@@ -207,8 +220,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const steps: StepId[] = editing
     ? EDIT_STEPS
     : options
-      ? ["name", "domain", "ecu", "board", "reqs", "fns", "io", "net", "pins", "tools", "tests", "review", "ide"]
-      : ["name", "domain", "ecu", "board", "reqs", "fns", "io", "net", "pins", "tests", "review", "ide"];
+      ? ["name", "domain", "ecu", "board", "reqs", "analyse", "sync", "io", "pins", "fns", "tools", "tests", "review", "ide"]
+      : ["name", "domain", "ecu", "board", "reqs", "analyse", "sync", "io", "pins", "fns", "tests", "review", "ide"];
 
   const [catalog, setCatalog] = useState<CatalogEcu[]>([]);
   const [variants, setVariants] = useState<KarnexVariant[]>([]);
@@ -250,11 +263,24 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [runs, setRuns] = useState<FileRun[]>(init("runs", []));
   const [aiRun, setAiRun] = useState<AiRun>(init("aiRun", { state: "wait", started: 0 }));
   const [took, setTook] = useState(init("took", 0));
-  const [issues, setIssues] = useState<RequirementIssue[]>(init("issues", []));
+  // a created project starts from the issues it saved (answered or skipped further in its Sync stage)
+  const [issues, setIssues] = useState<RequirementIssue[]>(editing ? existing?.selection?.hardware.issues ?? [] : init("issues", []));
   // which node this ECU is in each network description the analysis found
   const [netPick, setNetPick] = useState<Record<string, string>>(init("netPick", {}));
   const [netChoices, setNetChoices] = useState<NetworkChoice[]>(init("netChoices", []));
   const [scanErr, setScanErr] = useState("");
+  // the specification files' history (earlier versions) and which are obsolete (out of scope), by file name
+  const [specObsolete, setSpecObsolete] = useState<string[]>(init("specObsolete", [] as string[]));
+  const [specHistory, setSpecHistory] = useState<Record<string, { size: number; lastModified: number; replaced: number }[]>>(init("specHistory", {}));
+  const [reqOld, setReqOld] = useState<File[]>([]);           // the earlier versions themselves (kept in the browser)
+  // which input each System Engineering stage last finished for (sysStages.ts)
+  const [stageKeys, setStageKeys] = useState<StageKeys>(init("stageKeys", {} as StageKeys));
+  // what the last sync changed against the one before
+  const [syncChanges, setSyncChanges] = useState<string>(init("syncChanges", ""));
+  // a created project: its imported documents (the older Requirements screen adds them), the analysis running
+  const [serverDocs, setServerDocs] = useState<EcuDocument[] | null>(null);
+  const [serverRun, setServerRun] = useState(false);
+  const [stagesLoaded, setStagesLoaded] = useState(!editing);
   const scanRun = useRef(0);
   const scanRef = useRef<RequirementScan | null>(null);
   scanRef.current = scan;
@@ -274,6 +300,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [hwLinks, setHwLinks] = useState<Record<string, string[]>>({});
   const [sigNames, setSigNames] = useState<Record<string, string>>(init("sigNames", {}));
   const [ioTab, setIoTab] = useState<"signals" | "counts">(init("ioTab", "signals"));
+  // System architecture: the features (with their views on the right), or the whole system together
+  const [archTab, setArchTab] = useState<"features" | "overview">("features");
   // which CAN or LIN transceiver of the board each bus uses ("can:0" -> "can:CAN1"); unset: board order
   const [busPick, setBusPick] = useState<Record<string, string>>(init("busPick", {}));
   // the crystal on the board, as the engineer types it (MHz); empty: the HSIS's, or not known yet
@@ -337,10 +365,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   useEffect(() => {
     if (filesBack) return;
     let alive = true;
-    void loadFiles<{ reqDocs?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] }>(createdId).then((f) => {
+    void loadFiles<{ reqDocs?: File[]; reqOld?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] }>(createdId).then((f) => {
       if (!alive) return;
       if (f) {
-        setReqDocs(f.reqDocs ?? []); setDbc(f.dbc ?? []); setLdf(f.ldf ?? []); setCdd(f.cdd ?? []); setOtherFiles(f.otherFiles ?? []);
+        setReqDocs(f.reqDocs ?? []); setReqOld(f.reqOld ?? []); setDbc(f.dbc ?? []); setLdf(f.ldf ?? []); setCdd(f.cdd ?? []); setOtherFiles(f.otherFiles ?? []);
       }
       setFilesBack(true);
     });
@@ -348,13 +376,13 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   }, [filesBack]);
   useEffect(() => {
     if (editing || !filesBack || outcome) return;
-    void saveFiles({ reqDocs, dbc, ldf, cdd, otherFiles }, createdId);
-  }, [editing, filesBack, outcome, reqDocs, dbc, ldf, cdd, otherFiles, createdId]);
+    void saveFiles({ reqDocs, reqOld, dbc, ldf, cdd, otherFiles }, createdId);
+  }, [editing, filesBack, outcome, reqDocs, reqOld, dbc, ldf, cdd, otherFiles, createdId]);
   const draftNow = (): WizardDraft => ({
     step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
     netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, boardAnswer, confirmed, pendingBoard, doneSteps,
     platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId, syncedDocs,
-    merges, sigNames, ioTab, busPick, crystalMhz,
+    merges, sigNames, ioTab, busPick, crystalMhz, specObsolete, specHistory, stageKeys, syncChanges,
   });
   useEffect(() => {
     if (editing || outcome) return;
@@ -752,6 +780,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const channels = useMemo(() => channelsOf(pins), [pins]);
 
   useEffect(() => { setView(STEP_VIEW[stepId]); if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [stepId]);
+  // the analysis or sync finished on the same step: its result starts at the top, not where the run was scrolled
+  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [reqPhase, serverRun]);
 
   // ---- actions ----
   const suggest = async (no: number, own: CustomEcu | null = no === 0 ? custom : null) => {
@@ -937,26 +967,46 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     s ? { ...base, ...s.requirement } : base;
 
   /** Back to the typical counts of the ECU: what the documents added is dropped. */
-  const dropSynced = () => {
-    const typical = ecu && ecu.no !== 0 ? completeRequirement(ecu.requirement) : null;
-    if (typical && scan) { setReq(typical); setCan((c) => resize(c, typical.can, newCan)); setLin((l) => resize(l, typical.lin, newLin)); setChoice(null); }
-    setScan(null);
-    setIssues([]);
-    setNetChoices([]);
-    if (netFrom) { setDbc([]); setLdf([]); setCdd([]); setNetFrom(null); setNetOk(false); }   // they came from the documents
-    setFns((cur) => cur.filter((f) => f.src !== "doc"));
-  };
-
-  /** The documents changed: whatever was analysed or synced no longer describes them. */
+  /** The specification files changed. The stages after Collect go back to Pending (sysStages.ts); what was analysed,
+   *  synced and finalized is kept, to be reviewed again (KARNEX, 2026-12-08). A running analysis is stopped. */
   const changeDocs = (files: File[]) => {
-    ++scanRun.current;
+    if (reqPhase === "run") { ++scanRun.current; setReqPhase(analysis ? "result" : "add"); }
     setReqDocs(files);
-    setSyncedDocs("");                         // the synced result no longer describes the documents
     setScanErr("");
-    setAnalysis(null);
-    setRuns([]);
-    setReqPhase("add");
-    dropSynced();
+  };
+  /** Add: a file with the name of one already in the list is its new version. */
+  const addSpecs = (list: File[]) => {
+    const next = [...reqDocs];
+    const old: File[] = [];
+    const hist = { ...specHistory };
+    for (const f of list) {
+      const at = next.findIndex((x) => x.name === f.name);
+      if (at < 0) { next.push(f); continue; }
+      if (fileKey(next[at]) === fileKey(f)) continue;
+      old.push(next[at]);
+      hist[f.name] = [...(hist[f.name] ?? []), { size: next[at].size, lastModified: next[at].lastModified, replaced: Date.now() }];
+      next[at] = f;
+    }
+    if (old.length) { setReqOld((cur) => [...cur, ...old]); setSpecHistory(hist); }
+    changeDocs(next);
+  };
+  /** Edit: a new version of the file; the old one stays in the file's history. */
+  const newSpecVersion = (name: string, f: File) => {
+    const at = reqDocs.findIndex((x) => x.name === name);
+    if (at < 0) return;
+    const prev = reqDocs[at];
+    const others = reqDocs.filter((x, i) => i !== at && x.name !== f.name);
+    const next = [...others.slice(0, at), f, ...others.slice(at)];
+    const hist = { ...specHistory };
+    hist[f.name] = [...(hist[name] ?? []), { size: prev.size, lastModified: prev.lastModified, replaced: Date.now() }];
+    if (f.name !== name) { delete hist[name]; setSpecObsolete((cur) => cur.filter((x) => x !== name)); }
+    setSpecHistory(hist);
+    setReqOld((cur) => [...cur, prev]);
+    changeDocs(next);
+  };
+  const setObsolete = (name: string, on: boolean) => {
+    setSpecObsolete((cur) => (on ? [...cur.filter((x) => x !== name), name] : cur.filter((x) => x !== name)));
+    if (reqPhase === "run") { ++scanRun.current; setReqPhase(analysis ? "result" : "add"); }
   };
 
   /** "CAN channels" → "CAN channel": every count label ends in its plural noun. */
@@ -973,21 +1023,26 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     return parts.length ? `Found ${parts.slice(0, 5).join(", ")}${parts.length > 5 ? " and more" : ""}.` : "Read. It names no counts or signals.";
   };
 
-  /** Analyse file by file (so the screen can say which one), then let the AI read them all. */
-  const startAnalysis = async () => {
-    const files = reqDocs;
+  /** Analyse file by file (so the screen can say which one), then let the AI read them all. `all` false (the
+   *  Analysis button): files already analysed as they are keep their result; true (Re-Analysis): every file again. */
+  const startAnalysis = async (all = true) => {
+    const files = inScope;
     if (!files.length) return;
+    const prior = new Map(runs.filter((r) => r.key && (r.state === "done" || r.state === "skip" || r.state === "bad")).map((r) => [r.key!, r]));
+    const kept = (f: File) => (!all && prior.has(fileKey(f)) ? prior.get(fileKey(f))! : null);
     const run = ++scanRun.current;
     const mine = () => run === scanRun.current;
     const t0 = Date.now();
     const setRun = (name: string, change: Partial<FileRun>) => { if (mine()) setRuns((cur) => cur.map((r) => (r.name === name ? { ...r, ...change } : r))); };
     setScanErr("");
     setAnalysis(null);
-    setRuns(files.map((f) => ({ name: f.name, state: "wait", sent: 0, found: "" })));
+    setRuns(files.map((f) => kept(f) ?? { name: f.name, key: fileKey(f), state: "wait", sent: 0, found: "" }));
     setAiRun({ state: "wait", started: 0 });
     setReqPhase("run");
     let readable = 0;
     for (const f of files) {
+      const was = kept(f);
+      if (was) { if (was.state === "done") readable += 1; continue; }
       setRun(f.name, { state: "send" });
       try {
         const got = await ecuSelectClient.scanRequirements([f], ecu?.name ?? "", true, (x) => setRun(f.name, x >= 1 ? { state: "read", sent: 1 } : { sent: x }));
@@ -1033,12 +1088,34 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     setTook(Date.now() - t0);
     setNetPick((cur) => defaultNodes(result!.networks ?? [], cur));
     setAnalysis(result);
+    setStageKeys((k) => ({ ...k, analysed: docsKeyOf(files) }));
     setReqPhase("result");
+  };
+
+  /** A created project: the server analyses its imported documents (AI extraction and classification). */
+  const serverKey = (docs: EcuDocument[]) => docsKeyOf(docs.map((d) => ({ name: d.filename, size: d.sizeBytes, lastModified: d.version })));
+  const loadServerDocs = async (): Promise<EcuDocument[] | null> => {
+    const pid = existing?.projectId;
+    if (!pid) return null;
+    const docs = await documentClient.list(pid).catch(() => null);
+    if (docs) setServerDocs(docs);
+    return docs;
+  };
+  const reAnalyseServer = async () => {
+    const pid = existing?.projectId;
+    if (!pid || serverRun) return;
+    setServerRun(true);
+    setScanErr("");
+    try {
+      await analysisClient.analyze(pid);
+      const docs = await loadServerDocs();
+      if (docs) setStageKeys((k) => ({ ...k, analysed: serverKey(docs) }));
+    } catch (e) { setScanErr(errText(e)); } finally { setServerRun(false); }
   };
 
   /** The network and diagnostic databases among the requirement documents are attached to the buses of the
    *  Networks step, where the engineer only confirms them. Nothing the engineer already chose is replaced. */
-  const takeNetworkFiles = async () => {
+  const takeNetworkFiles = async (reqDocs: File[] = inScope) => {
     const kindOf = (n: string) => (/\.k?dbc$/i.test(n) ? "dbc" : /\.k?ldf$/i.test(n) ? "ldf" : /\.(cdd|kdd)$/i.test(n) ? "cdd" : "");
     let found: { file: File; kind: string; kbit: string }[] = reqDocs.filter((f) => kindOf(f.name)).map((f) => ({ file: f, kind: kindOf(f.name), kbit: "" }));
     if (reqDocs.some((f) => /\.(zip|tar|tgz|gz|7z)$/i.test(f.name))) {
@@ -1093,8 +1170,25 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     }
     const nets = choicesOf(s.networks ?? [], netPick);
     setNetChoices(nets);
-    setIssues(buildIssues(s, aiRun.state === "failed", nets));
-    setSyncedDocs(docsKey(reqDocs));
+    // a re-sync keeps the responses given to the issues it finds again
+    const same = (i: RequirementIssue) => `${i.title}|${i.file ?? ""}|${i.feature ?? ""}`;
+    const was = new Map(issues.map((i) => [same(i), i]));
+    setIssues(buildIssues(s, aiRun.state === "failed", nets).map((i) => {
+      const o = was.get(same(i));
+      return o && o.status !== "open" ? { ...i, status: o.status, response: o.response } : i;
+    }));
+    // what changed against the last sync: kept work downstream is only to be reviewed where this flags it
+    const before = scanRef.current?.signals ?? [];
+    if (scanRef.current) {
+      const a = new Set(before.map((x) => x.name)), b = new Set((s.signals ?? []).map((x) => x.name));
+      const added = [...b].filter((x) => !a.has(x)), removed = [...a].filter((x) => !b.has(x));
+      setSyncChanges(added.length || removed.length
+        ? `Since the last sync: ${[added.length && `${added.length} signal${added.length === 1 ? "" : "s"} added (${added.slice(0, 6).join(", ")}${added.length > 6 ? " …" : ""})`,
+          removed.length && `${removed.length} removed (${removed.slice(0, 6).join(", ")}${removed.length > 6 ? " …" : ""})`].filter(Boolean).join(", ")}. Review them on HW Signals.`
+        : "Since the last sync: no signal added or removed.");
+    } else setSyncChanges("");
+    setSyncedDocs(docsKey(inScope));
+    setStageKeys((k) => ({ ...k, synced: k.analysed }));
     setReqPhase("issues");
   };
 
@@ -1170,7 +1264,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
           // the finalized hardware signals with their requirement, for checking the configuration later
           signals: editing ? applyMerges(existing?.selection?.hardware.signals ?? [], merges)
             : docSignals.filter((s) => isHardware(s) && !notConsidered.includes(s.name)),
-          issues: editing ? (existing?.selection?.hardware.issues ?? []) : issues,
+          issues,
           networkNodes: editing ? (existing?.selection?.hardware.networkNodes ?? []) : netChoices,
           boardMode: boardAnswer || (laterPick ? "decide" : "fixed"),
         },
@@ -1178,7 +1272,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         setup: editing ? null : setup,
         dbc: editing ? [] : [...busFiles(dbc, req.can), ...busFiles(ldf, req.lin), ...diagFiles(cdd, req.can), ...otherFiles],
         // going back after the project was created and creating again: only what is new is imported
-        docs: editing ? [] : [...reqDocs, ...extra].filter((f) => !sentDocs.current.has(docKey(f))),
+        docs: editing ? [] : [...inScope, ...extra].filter((f) => !sentDocs.current.has(docKey(f))),
         projectId: createdId ?? undefined,
         keepFiles: editing || !createdId ? undefined
           : [...busFiles(dbc, req.can), ...busFiles(ldf, req.lin), ...diagFiles(cdd, req.can), ...otherFiles].map((d) => d.file.name)
@@ -1201,6 +1295,114 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     }
   };
 
+  // ---- the System Engineering stages (sysStages.ts): every stage's state from what was done and for which input ----
+  const inScope = reqDocs.filter((f) => !specObsolete.includes(f.name));
+  const runFor = new Map(runs.filter((r) => r.key).map((r) => [r.key!, r]));
+  const syncedSet = new Set((stageKeys.synced ?? "").split("\n"));
+  const specRows: SpecRow[] = editing
+    ? (serverDocs ?? []).map((d) => {
+      const analysedNow = !!stageKeys.analysed && stageKeys.analysed === serverKey(serverDocs ?? []);
+      const status: SpecRow["status"] = d.status === "error" ? "bad" : analysedNow ? (d.unitCount ? "analysed" : "notext") : "new";
+      return { name: d.filename, size: d.sizeBytes, status, earlier: Math.max(0, d.version - 1), removable: false,
+        found: d.unreadableNote ?? (d.status === "extracted" ? `${d.unitCount} part${d.unitCount === 1 ? "" : "s"} read` : ""),
+        synced: analysedNow && stageKeys.synced === stageKeys.analysed };
+    })
+    : reqDocs.map((f) => {
+      const run = runFor.get(fileKey(f));
+      const seen = runs.some((r) => r.name === f.name) || (specHistory[f.name]?.length ?? 0) > 0;
+      const status: SpecRow["status"] = specObsolete.includes(f.name) ? "obsolete"
+        : run?.state === "done" ? "analysed" : run?.state === "skip" ? "notext" : run?.state === "bad" ? "bad" : seen ? "changed" : "new";
+      return { name: f.name, size: f.size, status, earlier: specHistory[f.name]?.length ?? 0, found: run?.found ?? "",
+        synced: syncedSet.has(fileKey(f)), removable: !seen };
+    });
+  const nFiles = editing ? serverDocs?.length ?? 0 : inScope.length;
+  const hwMergeKey = fingerprint({ synced: stageKeys.synced ?? "", merges, sigNames });
+  const hwPinKey = fingerprint({ m: hwMergeKey, sig: sigChoices.map, edits, busPick, variantId, notConsidered });
+  const archKey = fingerprint({ p: hwPinKey, fns: fns.filter((f) => f.on && f.text.trim()).map((f) => f.text.trim()), fnEdits, ecuNotes });
+  const stages = stageStates({
+    files: { inScope: nFiles, obsolete: editing ? 0 : reqDocs.length - inScope.length,
+      analysed: specRows.filter((r) => r.status === "analysed" || r.status === "notext" || r.status === "bad").length },
+    docsKey: editing ? serverKey(serverDocs ?? []) : docsKeyOf(inScope),
+    analysing: (editing ? serverRun : reqPhase === "run")
+      ? { done: editing ? 0 : runs.filter((r) => r.state === "done" || r.state === "bad" || r.state === "skip").length, total: editing ? nFiles : runs.length } : null,
+    syncing: reqPhase === "sync",
+    issues: { total: issues.length, open: issues.filter((x) => x.status === "open").length },
+    hwMergeKey, hwPinKey, archKey,
+    hwStarted: merges.length > 0 || Object.keys(sigChoices.map).length > 0,
+    functions: fns.filter((f) => f.on && f.text.trim()).length,
+    keys: stageKeys,
+  });
+  // the network files among the specifications are attached to the buses under the file list as soon as they are
+  // added (the networks are filled in while collecting, KARNEX 2026-12-08); nothing the engineer chose is replaced
+  const scopeKey = docsKeyOf(inScope);
+  useEffect(() => {
+    if (editing || !filesBack || !req || !inScope.length) return;
+    void takeNetworkFiles(inScope);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey, filesBack, !!req]);
+  const syncItems = editing ? (serverDocs ?? []).map((d) => d.filename) : [...inScope.map((f) => f.name), ...syncExtras];
+  const nodesOpen = editing ? 0 : (analysis?.networks ?? []).filter((d) => !netPick[netKey(d)]).length;
+  const openIssues = issues.filter((x) => x.status === "open").length;
+  const stagesKey = JSON.stringify(stages);
+  useEffect(() => { if (stagesLoaded) inline?.onStages?.(stages); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [stagesKey, stagesLoaded]);
+  // a created project keeps its stage keys on the server; a project being set up keeps them with its draft too, and
+  // both send the states there so the progress and the Baseline gate read the same (app/services/syseng_stages.py)
+  const stagesProject = editing ? existing?.projectId ?? null : createdId;
+  useEffect(() => {
+    if (!editing || !existing?.projectId) return;
+    let alive = true;
+    void Promise.all([sysStagesClient.get(existing.projectId).catch(() => null), loadServerDocs()]).then(([rec, docs]) => {
+      if (!alive) return;
+      if (rec?.keys && Object.keys(rec.keys).length) {
+        setStageKeys(rec.keys);
+        if (rec.issues) setIssues(rec.issues);
+      } else if (docs) {
+        // a project made before the stages: what it saved was analysed, synced and finalized as it is now
+        const analysed = docs.length && docs.every((d) => d.status !== "imported") ? serverKey(docs) : undefined;
+        const merged = fingerprint({ synced: analysed ?? "", merges, sigNames });
+        const pinned = fingerprint({ m: merged, sig: sigChoices.map, edits, busPick, variantId, notConsidered });
+        const sel = existing?.selection;
+        setStageKeys(sel ? {
+          analysed, synced: analysed, merged, pinned,
+          arch: fingerprint({ p: pinned, fns: fns.filter((f) => f.on && f.text.trim()).map((f) => f.text.trim()), fnEdits, ecuNotes }),
+        } : { analysed, synced: analysed });
+      }
+      setStagesLoaded(true);
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, existing?.projectId]);
+  const stagesSent = useRef("");
+  useEffect(() => {
+    if (!stagesLoaded || !stagesProject) return;
+    const rec = { keys: stageKeys, stages, ...(editing ? { issues } : {}) };
+    const text = JSON.stringify(rec);
+    if (text === stagesSent.current) return;
+    const t = setTimeout(() => { stagesSent.current = text; void sysStagesClient.save(stagesProject, rec).catch(() => { stagesSent.current = ""; }); }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stagesLoaded, stagesProject, stagesKey, JSON.stringify(stageKeys), editing ? JSON.stringify(issues) : ""]);
+  // a created project's documents are added on the older Requirements screen: read them again on its stages
+  useEffect(() => { if (editing && (stepId === "analyse" || stepId === "sync")) void loadServerDocs(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [editing, stepId]);
+  // "Analysis" pressed where the wizard is not shown (the older Requirements screen of a created project)
+  const startRef = useRef<() => void>(() => undefined);
+  startRef.current = () => { if (editing) void reAnalyseServer(); else void startAnalysis(false); };
+  useEffect(() => onStageAction(() => startRef.current()), []);
+  /** Collect's Analysis button: new and changed files are analysed, and the Analysis stage opens. */
+  const goAnalysis = () => {
+    confirmSteps(["reqs"]);
+    if (nFiles > 0 && stages.analysis.state !== "done" && reqPhase !== "run") void startAnalysis(false);
+    // every file obsolete now: nothing is analysed any more; the work after it is kept, to be reviewed again
+    if (nFiles === 0 && stageKeys.analysed) setStageKeys((k) => ({ ...k, analysed: "", synced: "" }));
+    setStep(steps.indexOf("analyse"));
+  };
+  /** Analysis's Sync All: the Sync stage opens and its animation runs. */
+  const syncAll = () => {
+    confirmSteps(["analyse"]);
+    setReqPhase("sync");
+    setStep(steps.indexOf("sync"));
+  };
+
   const ready: Record<StepId, boolean> = {
     // without the folder options (older backend) only the name is asked
     name: name.trim().length > 0 && (!!inline || !options || pathCheck?.ok === true),
@@ -1208,7 +1410,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     ecu: !!ecu,
     fns: !!ecu && fns.some((f) => f.on && f.text.trim()),
     // no documents: nothing to analyse; with documents: analysed and synced first
-    reqs: !!ecu && (reqDocs.length === 0 || reqPhase === "issues"),
+    // Collect: the networks under the files checked; Analysis and Sync: done for the files as they are now
+    reqs: !!ecu && !!req && (!netFrom || netOk),
+    analyse: nFiles === 0 ? !(editing ? serverRun : reqPhase === "run") : stages.analysis.state === "done",
+    sync: nFiles === 0 || stages.sync.state === "done",
     board: !!ecu,
     io: !!req && hwPending === 0,
     net: !!req && (!netFrom || netOk),
@@ -1256,7 +1461,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]) && (steps[i] !== "ide" || (made && !!createdId));
   // leaving the wizard happens only on the engineer's click (Close / Go to Dashboard), never by itself
   const leave = (tab?: string) => (onDone ? onDone(tab) : onCancel());
-  const next = () => { if (ready[stepId] && step < steps.length - 1) { confirmSteps([stepId]); setStep(step + 1); } };
+  const next = () => {
+    if (!ready[stepId] || step >= steps.length - 1) return;
+    confirmSteps([stepId]);
+    // what each stage was confirmed for: a later change upstream sends it back to Pending (sysStages.ts)
+    if (stepId === "io") setStageKeys((k) => ({ ...k, merged: hwMergeKey }));
+    if (stepId === "pins") setStageKeys((k) => ({ ...k, merged: k.merged ?? hwMergeKey, pinned: hwPinKey }));
+    if (stepId === "fns") setStageKeys((k) => ({ ...k, arch: archKey }));
+    setStep(step + 1);
+  };
   // leaving the board step locks it again (Continue saved it; another step means the edit was left)
   useEffect(() => { if (stepId !== "board") setBoardEdit(false); }, [stepId]);
 
@@ -1278,6 +1491,116 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     networks: (scan?.networks ?? []).map((d) => ({ document: d.document, bus: d.bus, signals: d.signals })),
   }), [fnApps, scan, docSignals, notConsidered, pins]);
   const testSource = useMemo(() => ({ kind: "draft" as const, body: testBody }), [testBody]);
+
+  // "Which networks does it connect to?": under the specification files while a project is set up (KARNEX,
+  // 2026-12-08: filled in while collecting, part of what is analysed), a step of its own in a created project
+  const netSection = () => (
+req && (
+          <>
+            <h2 className="wiz__q">Which networks does it connect to?</h2>
+            <p className="wiz__help">Set how many buses are wired and how each one runs.</p>
+
+            {netFrom && !editing && (
+              <div className={`wiz__fit ${netOk ? "wiz__fit--full" : "wiz__fit--partial"} wiz__netfrom`} role="group" aria-label="Networks from your requirement documents">
+                <p>
+                  Taken from your requirement documents: {[netFrom.can && `${netFrom.can} CAN database${netFrom.can === 1 ? "" : "s"}`,
+                    netFrom.lin && `${netFrom.lin} LIN description${netFrom.lin === 1 ? "" : "s"}`,
+                    netFrom.diag && `${netFrom.diag} diagnostic file${netFrom.diag === 1 ? "" : "s"}`].filter(Boolean).join(", ")}.
+                  Each one is attached to a bus below, with the bus named after its file. Check the bus, the bit rate and what it is used for.
+                </p>
+                <label className="wiz__check">
+                  <input type="checkbox" checked={netOk} onChange={(e) => setNetOk(e.target.checked)} />
+                  I have checked the networks and their files
+                </label>
+              </div>
+            )}
+            <div className="wiz__section">
+              <Counter kind="can" help="CAN buses wired to this ECU" value={req.can} cap={cap("can")} onChange={(n) => setCount("can", n)} />
+              {can.map((c, i) => (
+                <fieldset key={i} className="wiz__bus" style={{ borderLeftColor: KIND.can.color }}>
+                  <legend>CAN {i}</legend>
+                  <label className="wiz__f"><span>Name</span>
+                    <input className="wiz__input" value={c.name} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                  </label>
+                  <label className="wiz__f"><span>Bit rate</span>
+                    <select className="wiz__input" value={c.bitrate} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, bitrate: e.target.value } : x)))}>
+                      {CAN_BITRATES.map((b) => <option key={b}>{b}</option>)}
+                    </select>
+                  </label>
+                  <label className="wiz__f"><span>Used for</span>
+                    <select className="wiz__input" value={c.protocol} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, protocol: e.target.value } : x)))}>
+                      {CAN_PROTOCOLS.map((b) => <option key={b}>{b}</option>)}
+                    </select>
+                  </label>
+                  <label className="wiz__check">
+                    <input type="checkbox" checked={c.canFd} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, canFd: e.target.checked } : x)))} />
+                    CAN FD
+                  </label>
+                  <label className="wiz__check">
+                    <input type="checkbox" checked={c.terminated} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, terminated: e.target.checked } : x)))} />
+                    120 Ω termination in this ECU
+                  </label>
+                  {!editing && <BusFile files={dbc} onFiles={setDbc} channel={`CAN${i}`} busLabel={`CAN ${i}`} ext="dbc" />}
+                </fieldset>
+              ))}
+            </div>
+
+            {!editing && (
+              <div className="wiz__section">
+                <h3 className="wiz__h3">CDD or KDD file for diagnostics</h3>
+                <p className="wiz__hint">The diagnostic description of this ECU, for the diagnostic modules (Dcm, Dem). Choose the CAN bus the diagnostics run on.</p>
+                <DbcPicker files={cdd} onFiles={setCdd} canNames={can.map((c) => c.name)} ext="cdd" bus="CAN" shared />
+              </div>
+            )}
+
+            <div className="wiz__section">
+              <Counter kind="lin" help="LIN buses wired to this ECU" value={req.lin} cap={cap("lin")} onChange={(n) => setCount("lin", n)} />
+              {lin.map((c, i) => (
+                <fieldset key={i} className="wiz__bus" style={{ borderLeftColor: KIND.lin.color }}>
+                  <legend>LIN {i}</legend>
+                  <label className="wiz__f"><span>Name</span>
+                    <input className="wiz__input" value={c.name} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                  </label>
+                  <label className="wiz__f"><span>This ECU is</span>
+                    <select className="wiz__input" value={c.role} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))}>
+                      <option>Master</option><option>Slave</option>
+                    </select>
+                  </label>
+                  <label className="wiz__f"><span>Bit rate</span>
+                    <select className="wiz__input" value={c.bitrate} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, bitrate: e.target.value } : x)))}>
+                      {LIN_BITRATES.map((b) => <option key={b}>{b}</option>)}
+                    </select>
+                  </label>
+                  <label className="wiz__f"><span>Other nodes</span>
+                    <input className="wiz__input" type="number" min={0} max={16} value={c.nodes} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, nodes: Math.max(0, Math.min(16, Number(e.target.value) || 0)) } : x)))} />
+                  </label>
+                  {!editing && <BusFile files={ldf} onFiles={setLdf} channel={`LIN${i}`} busLabel={`LIN ${i}`} ext="ldf" />}
+                </fieldset>
+              ))}
+              {!editing && req.lin === 0 && <p className="wiz__hint">Add a LIN bus to attach its LDF file.</p>}
+            </div>
+
+            {!editing && (
+              <div className="wiz__section">
+                <h3 className="wiz__h3">Other input files</h3>
+                <p className="wiz__hint">Any other file K-Stack needs, for example ARXML. Every file you add here is copied to the K-Stack Input folder.</p>
+                <DbcPicker files={otherFiles} onFiles={setOtherFiles} canNames={[]} ext="any" bus="" />
+              </div>
+            )}
+
+            <div className="wiz__section">
+              <h3 className="wiz__h3">Other networks</h3>
+              {(["ethernet", "flexray", "kline"] as const).map((k) => (
+                <label key={k} className="wiz__check wiz__check--row">
+                  <input type="checkbox" checked={req[k] > 0} onChange={(e) => setCount(k, e.target.checked ? 1 : 0)} />
+                  <span>{KIND[k].label}</span>
+                  <span className="wiz__hint">Only on the High variant</span>
+                </label>
+              ))}
+            </div>
+            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
+          </>
+        ));
 
   const body = () => {
     switch (stepId) {
@@ -1515,13 +1838,38 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
 
             </>)}
             {stepId === "fns" && ecu && (<>
+            <div className="wiz__tabs" role="tablist" aria-label="System architecture">
+              <button type="button" role="tab" aria-selected={archTab === "features"} className={archTab === "features" ? "is-on" : ""} onClick={() => setArchTab("features")}>
+                Features
+              </button>
+              <button type="button" role="tab" aria-selected={archTab === "overview"} className={archTab === "overview" ? "is-on" : ""} onClick={() => setArchTab("overview")}>
+                System architecture overview
+              </button>
+            </div>
+            {archTab === "overview" ? (
+              <SystemOverview ecuName={ecu.abbr ?? ecu.name} projectName={name.trim() || ecu.name}
+                apps={(() => {
+                  // each hardwired signal with the connector pin the HW Signals stage gave it
+                  const at = new Map(pins.filter((p) => p.used && p.label).map((p) => [slugName(p.label), `${p.connector}-${p.pin}`]));
+                  const pinOf = (x: AppSignal): AppSignal => (x.via === "hw" && !x.pin && at.has(slugName(x.name)) ? { ...x, pin: at.get(slugName(x.name)) } : x);
+                  return fnApps.map((a) => ({ ...a, inputs: a.inputs.map(pinOf), outputs: a.outputs.map(pinOf) }));
+                })()}
+                wired={(() => {
+                  // every hardwired signal of HW Signals, with the pin it was mapped to
+                  const at = new Map(pins.filter((p) => p.used && p.label).map((p) => [slugName(p.label), `${p.connector}-${p.pin}`]));
+                  const hw = docSignals.filter(isHardware).map((x) => ({ s: x, a: { name: x.name, via: "hw" as const, kind: x.kind, pin: at.get(slugName(x.name)) } }));
+                  return { inputs: hw.filter((h) => directionOf(h.s) === "in").map((h) => h.a), outputs: hw.filter((h) => directionOf(h.s) === "out").map((h) => h.a) };
+                })()}
+                buses={[...can.map((c, i) => ({ name: c.name || `CAN${i}`, kind: "CAN" as const })), ...lin.map((l, i) => ({ name: l.name || `LIN${i}`, kind: "LIN" as const }))]} />
+            ) : (<>
             <h2 className="wiz__q">What should the {ecu.abbr ?? ecu.name} do?</h2>
             <p className="wiz__help">
-              Nothing is ticked yet. Tick the functions this ECU needs, change their wording, or add your own. The diagrams on the
-              right show only the ticked functions. The board is chosen next.
+              Nothing is ticked yet. Tick the features this ECU needs, change their wording, or add your own. The diagrams on the
+              right show only the ticked features: each one alone or all together, as blocks, a flow diagram and a flow chart.
             </p>
             </>)}
-            {stepId === "fns" && ecu && (() => {
+            </>)}
+            {stepId === "fns" && ecu && archTab === "features" && (() => {
               const row = (f: Fn) => {
                 const i = fns.indexOf(f);
                 return (
@@ -1788,14 +2136,33 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
 
       case "reqs":
         return (
-          <RequirementFlow phase={reqPhase} files={reqDocs} onFiles={changeDocs} runs={runs} ai={aiRun} scan={reqPhase === "issues" ? scan : analysis}
-            ecuName={ecu?.name ?? ""} took={took} error={scanErr} extras={syncExtras} issues={issues} onIssues={setIssues}
-            nodes={netPick} onNode={(k, v) => setNetPick((cur) => ({ ...cur, [k]: v }))}
-            onStart={() => void startAnalysis()} onStop={() => { ++scanRun.current; setReqPhase("add"); }}
-            onSync={() => setReqPhase("sync")} onSynced={applyAnalysis}
-            onChangeDocs={() => setReqPhase("add")}
-            onKeepSynced={syncedDocs && scan && syncedDocs === docsKey(reqDocs) ? () => setReqPhase("issues") : undefined}
-            updating={made || !!outcome} />
+          <SpecFiles rows={specRows} onAdd={addSpecs} onNewVersion={newSpecVersion} onObsolete={setObsolete}
+            onRemove={(n) => changeDocs(reqDocs.filter((x) => x.name !== n))}
+            note={(made || !!outcome) ? (
+              <p className="wiz__hint" role="note">
+                The project exists already. New and changed files are imported with "Update project" on the last step (a changed file as a new version).
+              </p>
+            ) : undefined}>
+            {req && <div className="spec__nets">{netSection()}</div>}
+          </SpecFiles>
+        );
+
+      case "analyse":
+        return (
+          <AnalysisScreen rows={specRows} running={editing ? serverRun : reqPhase === "run"} runs={runs} ai={aiRun}
+            onStop={() => { ++scanRun.current; setReqPhase(analysis ? "result" : "add"); }}
+            onReAnalyse={() => void (editing ? reAnalyseServer() : startAnalysis(true))}
+            info={stages.analysis} scan={editing ? null : analysis} nodes={netPick} onNode={(k, v) => setNetPick((cur) => ({ ...cur, [k]: v }))}
+            error={scanErr} />
+        );
+
+      case "sync":
+        return (
+          <SyncScreen info={stages.sync} syncing={reqPhase === "sync"} items={syncItems}
+            onSynced={editing ? () => { setStageKeys((k) => ({ ...k, synced: k.analysed })); setReqPhase("issues"); } : applyAnalysis}
+            onReSync={() => setReqPhase("sync")} canSync={stages.analysis.state === "done" && nodesOpen === 0}
+            issues={issues} onIssues={setIssues} scan={editing ? null : scan} runs={runs} took={took} ai={aiRun}
+            files={editing ? [] : inScope} ecuName={ecu?.name ?? ""} changes={editing ? undefined : syncChanges} />
         );
 
       case "io":
@@ -1859,112 +2226,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
         );
 
       case "net":
-        return req && (
-          <>
-            <h2 className="wiz__q">Which networks does it connect to?</h2>
-            <p className="wiz__help">Set how many buses are wired and how each one runs.</p>
-
-            {netFrom && !editing && (
-              <div className={`wiz__fit ${netOk ? "wiz__fit--full" : "wiz__fit--partial"} wiz__netfrom`} role="group" aria-label="Networks from your requirement documents">
-                <p>
-                  Taken from your requirement documents: {[netFrom.can && `${netFrom.can} CAN database${netFrom.can === 1 ? "" : "s"}`,
-                    netFrom.lin && `${netFrom.lin} LIN description${netFrom.lin === 1 ? "" : "s"}`,
-                    netFrom.diag && `${netFrom.diag} diagnostic file${netFrom.diag === 1 ? "" : "s"}`].filter(Boolean).join(", ")}.
-                  Each one is attached to a bus below, with the bus named after its file. Check the bus, the bit rate and what it is used for.
-                </p>
-                <label className="wiz__check">
-                  <input type="checkbox" checked={netOk} onChange={(e) => setNetOk(e.target.checked)} />
-                  I have checked the networks and their files
-                </label>
-              </div>
-            )}
-            <div className="wiz__section">
-              <Counter kind="can" help="CAN buses wired to this ECU" value={req.can} cap={cap("can")} onChange={(n) => setCount("can", n)} />
-              {can.map((c, i) => (
-                <fieldset key={i} className="wiz__bus" style={{ borderLeftColor: KIND.can.color }}>
-                  <legend>CAN {i}</legend>
-                  <label className="wiz__f"><span>Name</span>
-                    <input className="wiz__input" value={c.name} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                  </label>
-                  <label className="wiz__f"><span>Bit rate</span>
-                    <select className="wiz__input" value={c.bitrate} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, bitrate: e.target.value } : x)))}>
-                      {CAN_BITRATES.map((b) => <option key={b}>{b}</option>)}
-                    </select>
-                  </label>
-                  <label className="wiz__f"><span>Used for</span>
-                    <select className="wiz__input" value={c.protocol} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, protocol: e.target.value } : x)))}>
-                      {CAN_PROTOCOLS.map((b) => <option key={b}>{b}</option>)}
-                    </select>
-                  </label>
-                  <label className="wiz__check">
-                    <input type="checkbox" checked={c.canFd} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, canFd: e.target.checked } : x)))} />
-                    CAN FD
-                  </label>
-                  <label className="wiz__check">
-                    <input type="checkbox" checked={c.terminated} onChange={(e) => setCan(can.map((x, j) => (j === i ? { ...x, terminated: e.target.checked } : x)))} />
-                    120 Ω termination in this ECU
-                  </label>
-                  {!editing && <BusFile files={dbc} onFiles={setDbc} channel={`CAN${i}`} busLabel={`CAN ${i}`} ext="dbc" />}
-                </fieldset>
-              ))}
-            </div>
-
-            {!editing && (
-              <div className="wiz__section">
-                <h3 className="wiz__h3">CDD or KDD file for diagnostics</h3>
-                <p className="wiz__hint">The diagnostic description of this ECU, for the diagnostic modules (Dcm, Dem). Choose the CAN bus the diagnostics run on.</p>
-                <DbcPicker files={cdd} onFiles={setCdd} canNames={can.map((c) => c.name)} ext="cdd" bus="CAN" shared />
-              </div>
-            )}
-
-            <div className="wiz__section">
-              <Counter kind="lin" help="LIN buses wired to this ECU" value={req.lin} cap={cap("lin")} onChange={(n) => setCount("lin", n)} />
-              {lin.map((c, i) => (
-                <fieldset key={i} className="wiz__bus" style={{ borderLeftColor: KIND.lin.color }}>
-                  <legend>LIN {i}</legend>
-                  <label className="wiz__f"><span>Name</span>
-                    <input className="wiz__input" value={c.name} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                  </label>
-                  <label className="wiz__f"><span>This ECU is</span>
-                    <select className="wiz__input" value={c.role} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))}>
-                      <option>Master</option><option>Slave</option>
-                    </select>
-                  </label>
-                  <label className="wiz__f"><span>Bit rate</span>
-                    <select className="wiz__input" value={c.bitrate} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, bitrate: e.target.value } : x)))}>
-                      {LIN_BITRATES.map((b) => <option key={b}>{b}</option>)}
-                    </select>
-                  </label>
-                  <label className="wiz__f"><span>Other nodes</span>
-                    <input className="wiz__input" type="number" min={0} max={16} value={c.nodes} onChange={(e) => setLin(lin.map((x, j) => (j === i ? { ...x, nodes: Math.max(0, Math.min(16, Number(e.target.value) || 0)) } : x)))} />
-                  </label>
-                  {!editing && <BusFile files={ldf} onFiles={setLdf} channel={`LIN${i}`} busLabel={`LIN ${i}`} ext="ldf" />}
-                </fieldset>
-              ))}
-              {!editing && req.lin === 0 && <p className="wiz__hint">Add a LIN bus to attach its LDF file.</p>}
-            </div>
-
-            {!editing && (
-              <div className="wiz__section">
-                <h3 className="wiz__h3">Other input files</h3>
-                <p className="wiz__hint">Any other file K-Stack needs, for example ARXML. Every file you add here is copied to the K-Stack Input folder.</p>
-                <DbcPicker files={otherFiles} onFiles={setOtherFiles} canNames={[]} ext="any" bus="" />
-              </div>
-            )}
-
-            <div className="wiz__section">
-              <h3 className="wiz__h3">Other networks</h3>
-              {(["ethernet", "flexray", "kline"] as const).map((k) => (
-                <label key={k} className="wiz__check wiz__check--row">
-                  <input type="checkbox" checked={req[k] > 0} onChange={(e) => setCount(k, e.target.checked ? 1 : 0)} />
-                  <span>{KIND[k].label}</span>
-                  <span className="wiz__hint">Only on the High variant</span>
-                </label>
-              ))}
-            </div>
-            {pending ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
-          </>
-        );
+        return netSection();
 
       case "pins":
         return (
@@ -2364,7 +2626,19 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                     {hwPending === 1 ? "1 marked group is not merged" : `${hwPending} marked groups are not merged`}: merge or clear the marks on H/W Signals
                   </button>
                 )}
-                <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>Continue</button>
+                {stepId === "sync" && openIssues > 0 && stages.sync.state !== "off" && (
+                  <span className="wiz__navnote">Answer or skip the {openIssues === 1 ? "open issue" : `${openIssues} open issues`} first</span>
+                )}
+                {stepId === "analyse" && nodesOpen > 0 && stages.analysis.state === "done" && (
+                  <span className="wiz__navnote">Choose the node of this ECU on each network first</span>
+                )}
+                {stepId === "reqs" ? (
+                  <button className={`btn ${nFiles > 0 && stages.analysis.state !== "done" ? "btn--primary" : ""}`} disabled={!ready.reqs} onClick={goAnalysis}>Analysis</button>
+                ) : stepId === "analyse" && nFiles > 0 ? (
+                  <button className="btn btn--primary" disabled={stages.analysis.state !== "done" || nodesOpen > 0} onClick={syncAll}>Sync All</button>
+                ) : (
+                  <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>{stepId === "io" ? "Connector mapping" : "Continue"}</button>
+                )}
               </div>
             )}
           </footer>

@@ -162,9 +162,9 @@ describe("set-up steps inside their areas", () => {
       expect(within(bar).getByRole("tab", { name: p })).toHaveTextContent("0% done");
     const ov = screen.getByTestId("phase-overview");
     expect(within(ov).queryAllByRole("img", { name: "In progress" })).toHaveLength(0);
-    expect(within(ov).getByTestId("area-progress-specs")).toHaveTextContent("0%No specification imported yet");
+    expect(within(ov).getByTestId("area-progress-specs")).toHaveTextContent("0%No specification added yet");
     expect(within(ov).queryByTestId("area-progress-board")).not.toBeInTheDocument();  // no Hardware board & HSIS area any more
-    expect(within(ov).queryByTestId("area-progress-sync")).not.toBeInTheDocument();     // nothing to measure
+    expect(within(ov).getByTestId("area-progress-sync")).toHaveTextContent(/^0%/);      // Sync is a stage of its own now: 0 % until something is analysed
   });
 
   it("Collect system specifications of a project being set up shows its steps, not the old Requirements input screen", async () => {
@@ -172,7 +172,9 @@ describe("set-up steps inside their areas", () => {
     const openArea = { ...project, tabAvailability: { ...project.tabAvailability, requirements: true } } as Project;
     render(<ProjectProvider initialProject={openArea}><Opener tab="specs" /><TabHost /></ProjectProvider>);
     // the area is open: its set-up steps show (Hardware board, Requirements), the old screen under them does not
-    expect(await screen.findByText("Is the hardware board already fixed?")).toBeInTheDocument();
+    const steps = await screen.findByRole("tablist", { name: "Set-up steps" });
+    expect(within(steps).getByRole("tab", { name: /Hardware board/ })).toBeInTheDocument();
+    expect(within(steps).getByRole("tab", { name: /Specifications/ })).toBeInTheDocument();
     expect(screen.queryByText(/This opens when/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Requirements input" })).not.toBeInTheDocument();
     expect(screen.queryByText("Extraction preview")).not.toBeInTheDocument();

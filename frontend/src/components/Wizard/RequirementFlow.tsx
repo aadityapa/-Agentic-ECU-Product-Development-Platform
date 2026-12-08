@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ecuSelectClient, type DeepJob, type RequirementIssue, type RequirementScan } from "../../api/ecuSelectClient";
 import { MiniMarkdown } from "./MiniMarkdown";
 import { filterIssues, NO_FILTER, options, type IssueFilter } from "./requirementIssues";
 import { choicesOf, docLabel, netKey, NOT_ON } from "./networkNodes";
 
-// The requirement step of the wizard, after the ECU and its functions:
-//   add      "Do you have any requirement documents?" and Start analysis
-//   run      which file is analysed now, and what is read in it
-//   result   everything the analysis found
-//   sync     the files move into the Sync button; the result goes into the project setup
-//   issues   what needs the engineer's attention, with filters, a response box and Skip
+// The pieces of the System Engineering stages (KARNEX, 2026-12-08), put together in SpecStages.tsx:
+//   Running       which file is analysed now, and what is read in it (Analysis)
+//   NodeQuestion  which node this ECU is on each network description (Analysis, before Sync All)
+//   SyncAnimation the analysed files moving into the project (Sync, only after Sync All or Re-Sync)
+//   IssueList     the ambiguities and errors of the sync, with a response box, Skip and Skip all (Sync)
+//   Found         what the analysis found, taken over by the sync (Sync, folded)
 
 export type ReqPhase = "add" | "run" | "result" | "sync" | "issues";
 export interface FileRun {
   name: string;
+  /** the file version this run read (name|size|lastModified) */
+  key?: string;
   state: "wait" | "send" | "read" | "done" | "bad" | "skip";
   sent: number;            // share sent to the server, 0..1 (measured)
   found: string;           // what was found in it, or why it failed
@@ -33,106 +35,10 @@ const SYNC_STEP_MS = NO_WAIT ? 0 : 950;     // one item flying into the Sync but
 const SYNC_END_MS = NO_WAIT ? 0 : 1600;     // the finishing burst, before the issues are shown
 const SYNC_START_MS = NO_WAIT ? 0 : 700;    // the screen is seen first, then the sync starts by itself
 
-interface Props {
-  phase: ReqPhase;
-  files: File[];
-  onFiles: (f: File[]) => void;
-  runs: FileRun[];
-  ai: AiRun;
-  scan: RequirementScan | null;
-  ecuName?: string;
-  took: number;
-  error: string;
-  /** What goes into the project besides the files, for the sync screen ("9 functions"). */
-  extras: string[];
-  issues: RequirementIssue[];
-  onIssues: (list: RequirementIssue[]) => void;
-  /** The node this ECU is in each network description found, by netKey ("-": not on it). */
-  nodes: Record<string, string>;
-  onNode: (key: string, node: string) => void;
-  onStart: () => void;
-  onStop: () => void;
-  onSync: () => void;      // show the sync screen
-  onSynced: () => void;    // the animation ended: take the result over
-  /** After the sync: back to the file list, to add, replace or remove documents. */
-  onChangeDocs?: () => void;
-  /** The documents are those of the synced result: go back to it without analysing again. */
-  onKeepSynced?: () => void;
-  /** The project exists: what changes here goes into it with "Update project". */
-  updating?: boolean;
-}
+export const ACCEPT_SPECS = ACCEPT;
+export { kb, count };
 
-export function RequirementFlow(p: Props) {
-  if (p.phase === "run") return <Running {...p} />;
-  if (p.phase === "result") return <Result {...p} />;
-  if (p.phase === "sync") return <Sync {...p} />;
-  if (p.phase === "issues") return <Issues {...p} />;
-  return <Add {...p} />;
-}
-
-function Add({ files, onFiles, onStart, error, onKeepSynced, updating }: Props) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const add = (list: FileList | null) => {
-    if (!list) return;
-    const next = [...files];
-    for (const f of Array.from(list)) {
-      const at = next.findIndex((x) => x.name === f.name);
-      if (at >= 0) next[at] = f; else next.push(f);
-    }
-    onFiles(next);
-    if (input.current) input.current.value = "";
-  };
-  return (
-    <>
-      <h2 className="wiz__q">Do you have any requirement documents?</h2>
-      <p className="wiz__help">
-        Add the specifications of this ECU, as many files as you have. They are analysed to find its inputs, outputs and
-        networks, and imported into the project. No documents? Press Continue.
-      </p>
-      {updating && (
-        <p className="wiz__hint" role="note">
-          The project exists already. Add, replace or remove documents here, analyse and sync them, then press "Update project" on the last step:
-          new and changed documents are imported (a changed file as a new version), and network files you take out are taken out of the K-Stack input.
-        </p>
-      )}
-      <div className={`reqf__drop${over ? " is-over" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
-        <div>
-          <strong>Drop files here</strong>
-          <span>Excel, Word, PDF, CSV, text, XML, ARXML, DBC, LDF, CDD, KDD, or a ZIP package of them. As many files as you have.</span>
-        </div>
-        <input ref={input} type="file" accept={ACCEPT} multiple hidden aria-label="Add requirement documents" onChange={(e) => add(e.target.files)} />
-        <button type="button" className="btn" onClick={() => input.current?.click()}>{files.length ? "Add more documents" : "Add documents"}</button>
-      </div>
-      {files.length > 0 && (
-        <div className="reqf__box">
-          <div className="reqf__box-h">{count(files.length, "document")} added</div>
-          <ul className="reqf__files" aria-label="Requirement documents">
-            {files.map((f) => (
-              <li key={f.name}>
-                <span className="reqf__name">{f.name}</span>
-                <span className="reqf__dim">{kb(f.size)}</span>
-                <button type="button" className="wiz__fn-x" aria-label={`Remove ${f.name}`} onClick={() => onFiles(files.filter((x) => x.name !== f.name))}>×</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {error && <p className="wiz__error" role="alert">{error}</p>}
-      {files.length > 0 && (
-        <div className="reqf__actions">
-          <span className="reqf__dim">Nothing is changed until you sync the result.</span>
-          {onKeepSynced && <button type="button" className="btn" onClick={onKeepSynced}>Keep the synced result</button>}
-          <button type="button" className="btn btn--primary" onClick={onStart}>Start analysis</button>
-        </div>
-      )}
-    </>
-  );
-}
-
-function Running({ runs, ai, onStop }: Props) {
+export function Running({ runs, ai, onStop }: { runs: FileRun[]; ai: AiRun; onStop: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 200); return () => clearInterval(t); }, []);
   const done = runs.filter((r) => r.state === "done" || r.state === "bad" || r.state === "skip").length;
@@ -194,7 +100,7 @@ function Running({ runs, ai, onStop }: Props) {
 }
 
 /** The AI studies every document in full and writes one engineering report. Takes minutes. */
-function DeepAnalysis({ files, ecuName }: { files: File[]; ecuName: string }) {
+export function DeepAnalysis({ files, ecuName }: { files: File[]; ecuName: string }) {
   const [job, setJob] = useState<DeepJob | null>(null);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
@@ -263,7 +169,7 @@ function DeepAnalysis({ files, ecuName }: { files: File[]; ecuName: string }) {
 }
 
 /** "Which node is this ECU?" for every DBC, LDF and communication matrix found. */
-function NodeQuestion({ scan, nodes, onNode }: Props) {
+export function NodeQuestion({ scan, nodes, onNode }: { scan: RequirementScan | null; nodes: Record<string, string>; onNode: (key: string, node: string) => void }) {
   const docs = scan?.networks ?? [];
   if (!docs.length) return null;
   const chosen = choicesOf(docs, nodes);
@@ -310,14 +216,11 @@ function NodeQuestion({ scan, nodes, onNode }: Props) {
   );
 }
 
-function Result(p: Props) {
-  const { scan, runs, took, ai, onStart, onSync, nodes } = p;
+/** What the analysis found: counts, signals, features, the package overview. */
+export function Found({ scan, runs, took, ai }: { scan: RequirementScan | null; runs: FileRun[]; took: number; ai: AiRun }) {
   const [full, setFull] = useState(false);
   if (!scan) return null;
   const nets = scan.networks ?? [];
-  const unanswered = nets.filter((d) => !nodes[netKey(d)]).length;
-  const chosen = choicesOf(nets, nodes);
-  const txAll = new Set(chosen.flatMap((c) => c.tx)).size, rxAll = new Set(chosen.flatMap((c) => c.rx)).size;
   const r = scan.requirement;
   const outs = (r.hsOut ?? 0) + (r.lsOut ?? 0) + (r.hbridge ?? 0) + (r.pwmOut ?? 0);
   const signals = scan.signals ?? [];
@@ -327,17 +230,15 @@ function Result(p: Props) {
     ...(specs.length ? [[specs.length, "features"], [reqTotal, "numbered requirements"]] as [number, string][]
       : [[scan.applications?.length ?? 0, "applications"]] as [number, string][]), [signals.length, "hardwired signals"], [(r.di ?? 0) + (r.wss ?? 0), "digital inputs"],
     [r.ai ?? 0, "analog inputs"], [outs, "outputs"], [(r.can ?? 0) + (r.lin ?? 0), "CAN and LIN buses"],
-    ...(nets.length ? [[txAll, "network signals sent (Tx)"], [rxAll, "network signals received (Rx)"]] as [number, string][] : []),
     ...(scan.internals?.length ? [[scan.internals.length, "internal variables"]] as [number, string][] : []),
   ];
+  void nets;
   const secs = Math.max(1, Math.round(took / 1000));
   return (
     <>
-      <h2 className="wiz__q">Analysis complete</h2>
       <p className="wiz__help">
         {count(runs.filter((x) => x.state === "done").length, "document")} analysed in {secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`}
         {ai.state === "done" ? ", checked by the AI" : ai.state === "failed" ? "; the AI check did not finish" : ai.state === "skipped" ? "; no AI on this server, so the text search was used" : ""}.
-        This is what was found.
       </p>
       <ul className="reqf__tiles" aria-label="Found in the documents">
         {tiles.map(([n, l]) => <li key={l}><strong>{n}</strong><span>{l}</span></li>)}
@@ -429,15 +330,6 @@ function Result(p: Props) {
           </div>
         </div>
       )}
-      <DeepAnalysis files={p.files} ecuName={p.ecuName ?? ""} />
-      <NodeQuestion {...p} />
-      <div className="reqf__actions">
-        <button type="button" className="btn" onClick={onStart}>Analyse again</button>
-        <span className="reqf__sync-go">
-          {unanswered > 0 && <span className="reqf__dim">Choose the node first</span>}
-          <button type="button" className="btn btn--primary" disabled={unanswered > 0} onClick={onSync}>Sync all files</button>
-        </span>
-      </div>
     </>
   );
 }
@@ -453,8 +345,7 @@ const tagOf = (name: string) => {
   return m ? m[1].toUpperCase() : /function/i.test(name) ? "FN" : "DATA";
 };
 
-function Sync({ files, extras, onSynced }: Props) {
-  const items = useMemo(() => [...files.map((f) => f.name), ...extras], [files, extras]);
+export function SyncAnimation({ items, onSynced }: { items: string[]; onSynced: () => void }) {
   const [n, setN] = useState(-1);          // -1: not started; then the item flying in now (all before it are in)
   const ended = useRef(false);
   // "Sync all files" was the request: start on our own, a moment after the screen is shown
@@ -492,7 +383,7 @@ function Sync({ files, extras, onSynced }: Props) {
       <h2 className="wiz__q">{n < 0 ? "Sync everything into the project" : done ? "Everything is in the project" : "Syncing everything into the project"}</h2>
       <p className="wiz__help" role="status">
         {n < 0 ? "Starting. Every file moves in, and what the analysis found is taken over into the project setup and the functions."
-          : done ? `All ${count(total, "item")} are in. Opening the issues…` : `${inCount} of ${total} in. ${items[n]} is moving in.`}
+          : done ? `All ${count(total, "item")} are in. Listing the issues…` : `${inCount} of ${total} in. ${items[n]} is moving in.`}
       </p>
       <div className={`reqs${n < 0 ? " is-idle" : done ? " is-done" : " is-busy"}`}>
         <svg className="reqs__fx" viewBox={`0 0 ${SW} ${SH}`} preserveAspectRatio="none" aria-hidden>
@@ -575,7 +466,7 @@ function Sync({ files, extras, onSynced }: Props) {
   );
 }
 
-function Issues({ issues, onIssues, scan, files, onChangeDocs }: Props) {
+export function IssueList({ issues, onIssues, scan }: { issues: RequirementIssue[]; onIssues: (list: RequirementIssue[]) => void; scan: RequirementScan | null }) {
   const [filter, setFilter] = useState<IssueFilter>(NO_FILTER);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const shown = filterIssues(issues, filter);
@@ -594,20 +485,14 @@ function Issues({ issues, onIssues, scan, files, onChangeDocs }: Props) {
   const r = scan?.requirement ?? {};
   return (
     <>
-      <h2 className="wiz__q">
-        {issues.length === 0 ? "Sync finished. Nothing needs your attention" : `Sync finished. ${count(issues.length, "thing")} need${issues.length === 1 ? "s" : ""} your attention`}
-      </h2>
+      <h3 className="wiz__h3">
+        {issues.length === 0 ? "Nothing needs your attention" : `Ambiguities and errors (${issues.length})`}
+      </h3>
       <p className="wiz__help">
         {issues.length === 0
-          ? "The documents were taken over without a problem. Press Continue."
-          : "Answer an issue in its text box, or skip it. Your responses are saved with the project. Nothing here blocks you: press Continue when you are done."}
+          ? "The specifications were taken over without a problem."
+          : "Answer an issue in its text box, or skip it. Your responses are saved with the project. Continue opens once none is open."}
       </p>
-      {onChangeDocs && (
-        <div className="reqf__actions">
-          <span className="reqf__dim">{count(files.length, "document")} synced: {files.map((f) => f.name).join(", ") || "none"}.</span>
-          <button type="button" className="btn" onClick={onChangeDocs}>Add or change documents</button>
-        </div>
-      )}
       {issues.length > 0 && (
         <div className="reqf__filters">
           <div className="reqf__filter-row">

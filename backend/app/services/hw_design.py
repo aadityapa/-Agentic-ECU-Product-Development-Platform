@@ -900,7 +900,7 @@ def builtin_review(d: HwDesign) -> list[ReviewFinding]:
         if not t.ok:
             out.append(ReviewFinding(stage="arch" if t in d.trace else "schematic", severity="must",
                                      finding=f"{t.check}: not met." + (f" {t.detail}" if t.detail else ""),
-                                     suggestion="Complete the pin mapping in System-level configuration, then regenerate."))
+                                     suggestion="Complete the pin mapping in HW Signals (Connector mapping), then regenerate."))
     for b in d.budgets:
         if b.note.startswith("below"):
             out.append(ReviewFinding(stage="arch", severity="check",

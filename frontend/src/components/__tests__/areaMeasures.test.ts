@@ -104,9 +104,9 @@ describe("the measures", () => {
   });
 
   it("areas with nothing honest to count have no measure", () => {
-    for (const id of ["agent", "sync", "flashing", "flash", "automation", "summary", "release", "milestones"])
+    for (const id of ["agent", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "ide", "build",
+    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "ide", "build",
       "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "delivery"]);
   });
 
@@ -136,10 +136,21 @@ describe("the measures", () => {
 describe("phases", () => {
   it("average of the measured areas, each equal, closed areas counting 0", () => {
     const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
-    // System Engineering: specs 100, analysis 100, sysconfig 100, sysarch 0, baseline 0 -> 60
-    expect(phaseMeasure(phase("syseng"), inp)).toBe(60);
+    // System Engineering: specs 100, analysis 100, sync (as the analysis) 100, sysconfig 100, sysarch 0, baseline 0 -> 67
+    expect(phaseMeasure(phase("syseng"), inp)).toBe(67);
     // Software Design: System specification analysis 0, K-Stack 100, IDE 0, build 0 -> 25
     expect(phaseMeasure(phase("swdesign"), inp)).toBe(25);
+  });
+
+  it("System Engineering stages: once worked out they are the measure, live over what the server kept", () => {
+    const kept = { specs: { state: "done" as const, done: 2, total: 2, text: "2 specification files analysed" },
+      analysis: { state: "pending" as const, done: 0, total: 2, text: "Specifications changed · analyse again" } };
+    const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, stages: kept });
+    expect(measureArea(area("analysis"), inp)).toEqual({ done: 0, total: 2, text: "Specifications changed · analyse again" });
+    expect(pctOf("specs", inp)).toBe(100);
+    const live = { ...inp, live: { stages: { analysis: { state: "done" as const, done: 2, total: 2, text: "2 files analysed" } } } };
+    expect(pctOf("analysis", live)).toBe(100);
+    expect(measuredStatus(area("analysis"), measureArea(area("analysis"), inp), {})).toBe("pending");
   });
 
   it("a set-up project with requirements, architecture and build not started is not shown as finished", () => {

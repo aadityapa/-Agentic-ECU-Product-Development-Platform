@@ -15,9 +15,10 @@ describe("phaseRegistry", () => {
     expect(ids("config")).toEqual(["Project setup", "AI agent & access"]);
     expect(ids("syseng")).toEqual([
       "Collect system specifications", "Analysis", "Sync",
-      "System-level configuration", "System architecture", "Baseline",
+      "HW Signals", "System architecture", "Baseline",
     ]);
-    expect(ids("swdesign")).toEqual(["System specification analysis", "Development Environment Setup", "K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
+    // the AUTOSAR layered architecture is Software Design's, beside K-Stack (KARNEX, 2026-12-08)
+    expect(ids("swdesign")).toEqual(["System specification analysis", "Development Environment Setup", "K-Stack", "Software architecture", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     expect(ids("hwdesign")).toEqual(["Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);
     expect(ids("vv")).toEqual(["Test environment", "System specification analysis", "Test specification", "Flash", "Automation", "Report analysis", "Delivery report"]);
     expect(ids("status")).toEqual(["Status summary", "Milestones", "Risks & issues", "Report export"]);
@@ -45,15 +46,17 @@ describe("phaseRegistry", () => {
   });
 
   it("locks an area while the workflow holds its tab; new areas are never open", () => {
-    const sysarch = AREAS.find((a) => a.id === "sysarch")!;
-    expect(areaOpen(sysarch, { architecture: false })).toBe(false);
-    expect(areaOpen(sysarch, { architecture: true })).toBe(true);
+    const swarch = AREAS.find((a) => a.id === "swarch")!;
+    expect(areaOpen(swarch, { clarifications: false })).toBe(false);
+    expect(areaOpen(swarch, { clarifications: true })).toBe(true);
+    // System architecture (the features) is a System Engineering stage: never held by the older workflow
+    expect(areaOpen(AREAS.find((a) => a.id === "sysarch")!, {})).toBe(true);
     expect(areaOpen(AREAS.find((a) => a.id === "testenv")!, {})).toBe(true);
     expect(areaOpen(AREAS.find((a) => a.id === "bom")!, {})).toBe(true);
     expect(areaOpen(AREAS.find((a) => a.id === "risks")!, {})).toBe(false);
     const project = { tabAvailability: { requirements: true }, workflow: [{ id: "requirements", label: "R", state: "done" as const }] };
     expect(areaStatus(AREAS.find((a) => a.id === "specs")!, project)).toBe("done");
-    expect(areaStatus(sysarch, project)).toBe("locked");
+    expect(areaStatus(swarch, project)).toBe("locked");
     expect(areaStatus(AREAS.find((a) => a.id === "risks")!, project)).toBe("new");
   });
 
@@ -70,7 +73,8 @@ describe("phaseRegistry", () => {
       { id: "requirements", state: "done" }, { id: "clarifications", state: "active" }, { id: "architecture", state: "pending" },
       { id: "build", state: "pending" },
     ];
-    expect(phaseProgress(PHASES[1], wf)).toEqual({ done: 1, total: 3 });
+    expect(phaseProgress(PHASES[1], wf)).toEqual({ done: 1, total: 1 });
+    expect(phaseProgress(PHASES[2], wf)).toEqual({ done: 0, total: 3 });
     expect(phaseProgress(PHASES[0], wf)).toBeNull();
   });
 });

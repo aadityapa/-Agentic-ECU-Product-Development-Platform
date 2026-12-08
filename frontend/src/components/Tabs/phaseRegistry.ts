@@ -32,8 +32,8 @@ export interface PhaseDef {
 
 export const PHASES: PhaseDef[] = [
   { id: "config", label: "Project Configuration", desc: "The project itself: name, domain and ECU, and the AI agent with who may use it.", stages: [] },
-  { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements", "clarifications", "architecture"] },
-  { id: "swdesign", label: "Software Design", desc: "The development environment, K-Stack configuration, the IDE workspace, the build, and the software release.", stages: ["build"] },
+  { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements"] },
+  { id: "swdesign", label: "Software Design", desc: "The development environment, K-Stack configuration, the software architecture, the IDE workspace, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
   { id: "hwdesign", label: "Hardware Design", desc: "The ECU hardware: architecture, circuits, schematic, PCB and bill of materials.", stages: [] },
   { id: "vv", label: "Validation & Verification", desc: "The test bench, the test specification and its automation, runs and the delivery report.", stages: ["simulation", "reports"] },
   { id: "status", label: "Project Status Report", desc: "Where the project stands: summary, milestones, risks and issues, and the report.", stages: [] },
@@ -44,16 +44,17 @@ export const AREAS: AreaDef[] = [
   { id: "setup", label: "Project setup", desc: "Project name, domain and ECU.", phase: "config", kind: "existing", icon: "gear", tab: "settings" },
   { id: "agent", label: "AI agent & access", desc: "Give the AI agent a task and approve its changes; models and access per engineer.", phase: "config", kind: "existing", icon: "chat", tab: "agent" },
   // System Engineering
-  { id: "specs", label: "Collect system specifications", desc: "Whether the hardware board is fixed; import or author requirements; upload DBC, LDF, DID and DTC files.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
-  { id: "analysis", label: "Analysis", desc: "Requirement analysis, clarifications and the H/W signals, with their duplicates merged into one.", phase: "syseng", kind: "existing", icon: "pulse" },
-  { id: "sync", label: "Sync", desc: "Sync from K-Stack: edits made in the K-Stack workspace, conflicts and errors since the last push.", phase: "syseng", kind: "existing", icon: "share" },
-  { id: "sysconfig", label: "System-level configuration", desc: "Pin mapping, MCU peripherals and buses of the applications.", phase: "syseng", kind: "existing", icon: "plug" },
-  { id: "sysarch", label: "System architecture", desc: "The layered architecture of the ECU, its software components and ARXML.", phase: "syseng", kind: "existing", icon: "sitemap", tab: "architecture" },
+  { id: "specs", label: "Collect system specifications", desc: "The project's specification files: add, keep, upload a new version or set obsolete; the networks it connects to.", phase: "syseng", kind: "existing", icon: "doc", tab: "requirements" },
+  { id: "analysis", label: "Analysis", desc: "Every specification file with its analysis status; Re-Analysis and Sync All.", phase: "syseng", kind: "existing", icon: "pulse" },
+  { id: "sync", label: "Sync", desc: "The analysed specifications synced into the project, with the ambiguities and errors to answer or skip.", phase: "syseng", kind: "existing", icon: "share" },
+  { id: "sysconfig", label: "HW Signals", desc: "The hardware signals finalized: duplicates merged, then the connector and pin mapping.", phase: "syseng", kind: "existing", icon: "plug" },
+  { id: "sysarch", label: "System architecture", desc: "Every feature with its inputs and outputs, flow diagram and flow chart, and the complete system overview.", phase: "syseng", kind: "existing", icon: "sitemap" },
   { id: "baseline", label: "Baseline", desc: "Freeze System Engineering as an approved baseline (SYS-BL vX.Y) in a milestone; the later phases work on it.", phase: "syseng", kind: "existing", icon: "check" },
   // Software Design
   { id: "swspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the software requirement, SWC and ports each one is allocated to.", phase: "swdesign", kind: "existing", icon: "doc" },
   { id: "devenv", label: "Development Environment Setup", desc: "The project directory, K-Stack and its version, the IDE workspace and the compiler and its version, in one place.", phase: "swdesign", kind: "existing", icon: "gear" },
   { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
+  { id: "swarch", label: "Software architecture", desc: "The ECU's layered AUTOSAR architecture: platform, software components, RTE, BSW and ARXML.", phase: "swdesign", kind: "existing", icon: "sitemap", tab: "clarifications" },
   { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
   { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
   { id: "release", label: "Release software", desc: "Make a release from a passed build, marked with its System Engineering baseline: files, hashes and release notes.", phase: "swdesign", kind: "existing", icon: "box" },
@@ -88,8 +89,9 @@ export const TAB_TO_AREA: Record<string, string> = {
   requirements: "specs",
   // the Hardware board & HSIS area is gone (KARNEX, 2026-12-08): the board question sits in Project setup and here
   board: "specs",
-  clarifications: "analysis",
-  architecture: "sysarch",
+  // the ECU breakdown, its platform and the AUTOSAR architecture belong to Software Design (KARNEX, 2026-12-08)
+  clarifications: "swarch",
+  architecture: "swarch",
   build: "build",
   ide: "ide",
   testenv: "testenv",

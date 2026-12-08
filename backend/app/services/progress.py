@@ -118,6 +118,8 @@ def gather(project_dir: Path) -> dict:
         # System Engineering baselines: how many, the latest's state, whether the draft changed since
         "baseline": _baseline(d),
         # System specification analysis per stage (swdesign, vv): requirements, reviewed, done, open questions
+        # the System Engineering stages as the studio last worked them out (api/syseng_stages.py)
+        "stages": {k: v for k, v in _dict(_dict(_read(d / "syseng_stages.json")).get("stages")).items() if isinstance(v, dict)},
         "specAnalysis": {k: v for k, v in _dict(_dict(_read(d / "spec_analysis.json")).get("summary")).items()
                          if k in ("swdesign", "vv") and isinstance(v, dict)},
     }
@@ -137,7 +139,7 @@ def _baseline(d: Path) -> dict:
 # The same measures as the page's (frontend/src/components/Tabs/areaMeasures.ts) for the System Engineering areas
 # before Baseline: a baseline is taken only when each is at 100 % (or with a waiver). Keep the two in step.
 GATE_AREAS = (("board", "Board (Project setup)"), ("specs", "Collect system specifications"), ("analysis", "Analysis"),
-              ("sysconfig", "System-level configuration"), ("sysarch", "System architecture"))
+              ("sync", "Sync"), ("sysconfig", "HW Signals"), ("sysarch", "System architecture"))
 
 
 def _plural(n: int, one: str) -> str:
@@ -198,6 +200,15 @@ def measures(data: dict, workflow: list | None = None) -> dict[str, tuple[int, i
     accepted = any(isinstance(w, dict) and w.get("id") == "architecture" and w.get("state") == "done" for w in workflow or [])
     out["sysarch"] = (int(made) + int(accepted), 2, "Architecture produced and accepted" if accepted else
                       "Architecture produced, not accepted yet" if made else "No architecture yet")
+    # Sync has no count of its own before the stages; a project that never opened them counts it as its analysis
+    out["sync"] = out["analysis"]
+
+    # the System Engineering stages (KARNEX, 2026-12-08): once the studio has worked them out, they are the measure
+    # (a change upstream sends every later stage back to 0 %; areaMeasures.ts reads the same)
+    for key, st in _dict(data.get("stages")).items():
+        if key in out and isinstance(st, dict):
+            total = int(st.get("total") or 0)
+            out[key] = (min(int(st.get("done") or 0), total), total, str(st.get("text") or ""))
     return out
 
 

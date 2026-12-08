@@ -90,9 +90,9 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     expect(screen.queryByRole("tab", { name: "Status summary" })).not.toBeInTheDocument();
     await userEvent.click(phaseTab(/System Engineering/));
     expect(cardNames()).toEqual(["Collect system specifications", "Analysis", "Sync",
-      "System-level configuration", "System architecture", "Baseline"]);
+      "HW Signals", "System architecture", "Baseline"]);
     await userEvent.click(phaseTab(/Software Design/));
-    expect(cardNames()).toEqual(["System specification analysis", "Development Environment Setup", "K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
+    expect(cardNames()).toEqual(["System specification analysis", "Development Environment Setup", "K-Stack", "Software architecture", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     await userEvent.click(phaseTab(/Validation & Verification/));
     expect(cardNames()).toEqual(["Test environment", "System specification analysis", "Test specification", "Flash", "Automation", "Report analysis", "Delivery report"]);
   });
@@ -119,9 +119,9 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
   });
 
   it("keeps an area locked while the workflow has not reached it", async () => {
-    renderWith({ dashboard: true, settings: true, architecture: false });
-    await userEvent.click(phaseTab(/System Engineering/));
-    await openCard("System architecture");
+    renderWith({ dashboard: true, settings: true, clarifications: false });
+    await userEvent.click(phaseTab(/Software Design/));
+    await openCard("Software architecture");
     expect(screen.getByTestId("area-locked")).toHaveTextContent("opens when the project's workflow reaches it");
   });
 

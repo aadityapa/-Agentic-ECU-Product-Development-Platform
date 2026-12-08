@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Project } from "../../types/project";
 import type { EcuDocument, ExtractedUnit } from "../../types/document";
 import { documentClient } from "../../api/documentClient";
-import { analysisClient } from "../../api/analysisClient";
 import { useProject } from "../../state/projectStore";
 import { AuxUploads } from "../AuxUploads";
+import { requestStageAction } from "./sysStages";
 
 // Phase 3 Requirements tab. Left: imported documents + manual editor with a
 // drag-and-drop upload zone. Right: extraction preview with source references.
@@ -18,7 +18,7 @@ export function Requirements({ project }: { project: Project }) {
   const [dragOver, setDragOver] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const { refreshProject, setActiveTab } = useProject();
+  const { setActiveTab } = useProject();
 
   const refresh = useCallback(async () => {
     try {
@@ -73,20 +73,12 @@ export function Requirements({ project }: { project: Project }) {
     }
   };
 
-  const doAnalyze = async () => {
+  // the Analysis button always opens the Analysis stage, which analyses the documents (KARNEX, 2026-12-08)
+  const doAnalyze = () => {
     setAnalyzing(true);
-    setError(null);
-    try {
-      await analysisClient.analyze(project.id);
-      await refreshProject();
-      setActiveTab("dashboard");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setAnalyzing(false);
-    }
+    requestStageAction("analyse");
+    setActiveTab("analysis");
   };
-
   const hasExtracted = docs.some((d) => d.status === "extracted");
 
   return (
@@ -150,10 +142,10 @@ export function Requirements({ project }: { project: Project }) {
               disabled={analyzing}
               data-testid="analyze-btn"
             >
-              {analyzing ? "Analyzing…" : "Analyze requirements"}
+              {analyzing ? "Opening Analysis…" : "Analysis"}
             </button>
             <span className="analyze-bar__hint">
-              Runs AI extraction, classification and ECU identification.
+              Opens the Analysis stage, which analyses the documents with AI extraction and classification.
             </span>
           </div>
         )}

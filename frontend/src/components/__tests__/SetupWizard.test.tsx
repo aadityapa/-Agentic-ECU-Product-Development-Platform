@@ -26,29 +26,49 @@ beforeEach(() => {
   vi.spyOn(workspaceClient, "suggestDomain").mockResolvedValue({ name: "", suggestions: [], provider: "built-in" });
 });
 
-// Continue is enabled once the step's answers (and the folder check) are in.
+// Continue is enabled once the step's answers (and the folder check) are in. On H/W Signals it reads "Connector mapping".
 const cont = async (asTicked = false) => {
-  // on the Functions step nothing is ticked for the engineer: these tests take every function
+  // on the Features step nothing is ticked for the engineer: these tests take every function
   if (!asTicked && screen.queryByText(/^What should the .* do\?$/)) {
     await screen.findAllByRole("checkbox", { name: /^Include / });
     for (const c of screen.getAllByRole("checkbox", { name: /^Include / })) if (!(c as HTMLInputElement).checked) await userEvent.click(c);
   }
-  const b = screen.getByRole("button", { name: "Continue" });
+  const b = screen.getByRole("button", { name: /^(Continue|Connector mapping)$/ });
   await waitFor(() => expect(b).toBeEnabled());
   await userEvent.click(b);
 };
-// from the ECU list: its functions, the requirement step (no documents), then the hardware board
-// on the requirement step: add the documents, analyse them, sync, and land on the issues list
+// Collect system specifications: its Analysis button (always opens the Analysis stage)
+const analysisBtn = async () => {
+  const b = screen.getByRole("button", { name: "Analysis" });
+  await waitFor(() => expect(b).toBeEnabled());
+  await userEvent.click(b);
+};
+// on Collect system specifications: add the documents, press Analysis, then Sync All, and land on the synced Sync stage
 const analyse = async (files: File[]) => {
   await userEvent.upload(screen.getByLabelText("Add requirement documents"), files, { applyAccept: false });
-  await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Sync all files" }, { timeout: 8000 }));
+  await analysisBtn();
+  const sync = await screen.findByRole("button", { name: "Sync All" });
+  await waitFor(() => expect(sync).toBeEnabled(), { timeout: 8000 });
+  await userEvent.click(sync);
   // the sync starts by itself
-  await screen.findByText(/^Sync finished/, {}, { timeout: 8000 });
+  await waitFor(() => expect(screen.getByRole("status", { name: "Sync status" })).toHaveTextContent(/Synced/), { timeout: 8000 });
+  // Continue waits for the issues the sync raised: these tests skip them
+  const skip = screen.queryByRole("button", { name: /^Skip all \d+ open$/ });
+  if (skip) await userEvent.click(skip);
 };
-// from the ECU list: requirements (none), functions, inputs and outputs, then the board
-// from the ECU list: the board question, requirements (none), functions, then inputs and outputs (H/W Signals)
-const toIo = async () => { await cont(); await cont(); await cont(); await cont(); };
+// from Collect system specifications without documents: Analysis and Sync have nothing to do, then H/W Signals
+const throughSpecs = async () => { await analysisBtn(); await cont(); await cont(); };
+// from the ECU list: the board question, Collect (no documents), Analysis, Sync, then H/W Signals (inputs and outputs)
+const toIo = async () => { await cont(); await cont(); await throughSpecs(); };
+// from H/W Signals: connector mapping (every proposed pin confirmed), then the features (System architecture)
+const toFns = async () => {
+  await cont();
+  const all = screen.queryByRole("button", { name: /^Confirm all \d+$/ });
+  if (all) await userEvent.click(all);
+  await cont();
+};
+// from the synced Sync stage: H/W Signals, connector mapping, then the features
+const syncToFns = async () => { await cont(); await toFns(); };
 // from the ECU list: the board question ("Is the hardware board already fixed?")
 const toBoard = async () => { await cont(); };
 
@@ -115,15 +135,13 @@ describe("SetupWizard", () => {
     await cont();
     expect(screen.getByText("Is the hardware board already fixed?")).toBeInTheDocument();
     await cont();
-    expect(screen.getByText("Do you have any requirement documents?")).toBeInTheDocument();
-    await cont();
-    expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
-    await cont();
+    // Collect system specifications: the file list, and the networks under it
+    expect(screen.getByText("System specifications")).toBeInTheDocument();
+    expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
+    await throughSpecs();
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
     await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(
       0, expect.objectContaining({ can: 1, di: 0 }), expect.objectContaining({ name: "Tipper control unit" })));
-    await cont();
-    expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
   });
 
   it("walks name, domain, ECU, board, requirements, functions, I/O, networks, pins and creates the project", async () => {
@@ -158,28 +176,9 @@ describe("SetupWizard", () => {
     expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
     await cont();
 
-    // then the requirement documents; without any, Continue goes on
-    expect(screen.getByText("Do you have any requirement documents?")).toBeInTheDocument();
-    await cont();
-    // then the functions: the engineer can drop a suggestion and add their own
-    expect(screen.getByText("What should the BCM do?")).toBeInTheDocument();
-    expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
-    expect(screen.getByText(/Built-in suggestion/)).toBeInTheDocument();
-    // nothing is ticked for the engineer, so the wizard waits for a choice
-    expect(screen.getByLabelText("Include Central locking")).not.toBeChecked();
-    expect(screen.getByLabelText("Include Wiper control")).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await userEvent.click(screen.getByLabelText("Include Central locking"));
-    await userEvent.type(screen.getByLabelText("Add a function"), "Horn control{enter}");
-    await cont(true);
-    // then the inputs and outputs, against the fixed board
-    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "More Digital inputs" }));
-    await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ di: 3 }), null));
-    await cont();
-
+    // then Collect system specifications: no documents here; the networks are filled in under the file list
+    expect(screen.getByText("System specifications")).toBeInTheDocument();
+    expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
     const can1 = screen.getByRole("group", { name: "CAN 0" });
     await userEvent.clear(within(can1).getByLabelText("Name"));
     await userEvent.type(within(can1).getByLabelText("Name"), "Body CAN");
@@ -210,7 +209,16 @@ describe("SetupWizard", () => {
     // any other file is taken too
     await userEvent.upload(screen.getByLabelText("Add other files"), new File(["<AUTOSAR/>"], "System.arxml"));
     expect(screen.getByText("System.arxml")).toBeInTheDocument();
-    await cont();
+
+    // Analysis and Sync have nothing to do without documents
+    await throughSpecs();
+    // then the inputs and outputs, against the fixed board
+    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More Digital inputs" }));
+    await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ di: 3 }), null));
+    await cont(); // Connector mapping
 
     expect(screen.getByText("What is wired to each pin?")).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
@@ -218,6 +226,17 @@ describe("SetupWizard", () => {
     await userEvent.type(screen.getByLabelText("Signal name for IP-1"), "Door ajar");
     await cont();
 
+    // then System architecture: the features; the engineer can drop a suggestion and add their own
+    expect(screen.getByText("What should the BCM do?")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("Central locking")).toBeInTheDocument();
+    expect(screen.getByText(/Built-in suggestion/)).toBeInTheDocument();
+    // nothing is ticked for the engineer, so the wizard waits for a choice
+    expect(screen.getByLabelText("Include Central locking")).not.toBeChecked();
+    expect(screen.getByLabelText("Include Wiper control")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await userEvent.click(screen.getByLabelText("Include Central locking"));
+    await userEvent.type(screen.getByLabelText("Add a function"), "Horn control{enter}");
+    await cont(true);
     // K-Stack and IDE, asked once the Open ECU is configured: the platform
     // starts on the one that suits the board's MCU (Renesas here)
     expect(screen.getByText("Which K-Stack and IDE for this Open ECU?")).toBeInTheDocument();
@@ -312,30 +331,30 @@ describe("SetupWizard", () => {
     // after creating: back to the networks, a database taken out and one added; the update follows the wizard
     expect(result.keepFiles).toBeUndefined();                                    // a new project: nothing to take out
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    for (let i = 0; i < 4; i += 1) await userEvent.click(screen.getByRole("button", { name: "Back" })); // past the Tests step too
+    for (let i = 0; i < 8; i += 1) await userEvent.click(screen.getByRole("button", { name: "Back" })); // back to Collect
     expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove Comfort_CAN.kdbc" }));
     await userEvent.upload(within(screen.getByRole("group", { name: "CAN 1" })).getByLabelText("DBC or KDBC file for CAN 1"), new File(["BU_: BCM"], "Chassis_CAN.dbc"));
-    await cont(); await cont(); await cont(); await cont(); // and the Tests step
+    await analysisBtn(); await cont(); await cont(); await cont(); await cont(); await cont(true); await cont(); await cont(); // and the Tests step
     await userEvent.click(screen.getByRole("button", { name: "Update project" }));
     await waitFor(() => expect(onFinish).toHaveBeenCalledTimes(2));
     const again = onFinish.mock.calls[1][0];
     expect(again.projectId).toBe("p1");
     expect(again.dbc.map((d: { file: File }) => d.file.name)).toContain("Chassis_CAN.dbc");
     expect(again.keepFiles).toEqual(["Body_CAN.dbc", "Chassis_CAN.dbc", "Wiper.ldf", "BCM_Diag.cdd", "Brake_Diag.kdd", "System.arxml"]);
-    // step 13: the IDE Workspace & Build screen; the wizard never leaves for the Dashboard by itself
+    // step 14: the IDE Workspace & Build screen; the wizard never leaves for the Dashboard by itself
     // (an updated project is "created" again until its code is generated again)
     expect(await screen.findByText("Truck BCM was created")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem").filter((li) => li.closest(".wiz__steps"))).toHaveLength(13);
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest(".wiz__steps"))).toHaveLength(14);
     expect(screen.queryByRole("button", { name: "Go to the project" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Continue to IDE Workspace & Build" }));
     expect(screen.getByRole("button", { name: /IDE Workspace & Build/, current: "step" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "IDE Workspace & Build" })).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
-    // Back shows what was created again, and step 13 is one click away
+    // Back shows what was created again, and step 14 is one click away
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByText("Truck BCM was created")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /^13\s*IDE Workspace & Build$/ }));   // the step in the header
+    await userEvent.click(screen.getByRole("button", { name: /^14\s*IDE Workspace & Build$/ }));   // the step in the header
     await userEvent.click(await screen.findByRole("button", { name: "Go to Dashboard" }));
     expect(onDone).toHaveBeenCalledWith("dashboard");
   });
@@ -437,25 +456,34 @@ describe("SetupWizard", () => {
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
 
     const files = [new File(["a"], "spec.txt", { type: "text/plain" }), new File(["b"], "scan.png", { type: "image/png" })];
+    expect(screen.getByText("System specifications")).toBeInTheDocument();
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), files, { applyAccept: false });
-    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
-    expect(await screen.findByText("Analysis complete", {}, { timeout: 8000 })).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Specification files" });
+    expect(within(list).getAllByText("New")).toHaveLength(2);
+    // Analysis analyses the new files and opens the Analysis stage, which shows only the files with their status
+    await analysisBtn();
+    const status = await screen.findByRole("list", { name: "Analysis status" }, { timeout: 8000 });
     expect(scan).toHaveBeenCalledWith([files[0]], expect.any(String), true, expect.any(Function));
     expect(scan).toHaveBeenCalledWith([files[1]], expect.any(String), true, expect.any(Function));
     expect(scan).toHaveBeenLastCalledWith(files, expect.any(String));
-    const perFile = screen.getByRole("list", { name: "Found in each file" });
-    expect(within(perFile).getByText("No text was found in the file.")).toBeInTheDocument();
-    expect(within(perFile).getByText(/Found 1 application, 7 high-side outputs, 2 CAN channels/)).toBeInTheDocument();
+    expect(within(status).getByText("No text was found in the file.")).toBeInTheDocument();
+    expect(within(status).getByText(/Found 1 application, 7 high-side outputs, 2 CAN channels/)).toBeInTheDocument();
+    expect(within(status).getAllByText("Not synced")).toHaveLength(2);
     // the result is not in the setup before the sync
     expect(ecuSelectClient.match).not.toHaveBeenCalledWith(21, expect.objectContaining({ hsOut: 7 }), null);
 
-    await userEvent.click(screen.getByRole("button", { name: "Sync all files" }));
+    // Sync All opens the Sync stage and runs its animation
+    await userEvent.click(screen.getByRole("button", { name: "Sync All" }));
     const items = screen.getByRole("list", { name: "Items to sync" });
     expect(within(items).getByText(/^spec\.txt:/)).toBeInTheDocument();
     expect(within(items).getByText(/^2 functions from the documents:/)).toBeInTheDocument();
     expect(document.querySelectorAll(".reqs__card").length).toBeLessThanOrEqual(1);    // one file on screen at a time
-    expect(await screen.findByText("Sync finished. 2 things need your attention", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(await screen.findByText("Ambiguities and errors (2)", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Sync status" })).toHaveTextContent("Synced · 2 issues open");
     await waitFor(() => expect(ecuSelectClient.match).toHaveBeenLastCalledWith(21, expect.objectContaining({ can: 2, hsOut: 7 }), null));
+    // Continue waits for every issue to be answered or skipped
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByText("Answer or skip the 2 open issues first")).toBeInTheDocument();
 
     // the issues: an unreadable file and the open point of an application
     const issues = screen.getByRole("list", { name: "Issues" });
@@ -474,34 +502,44 @@ describe("SetupWizard", () => {
     await userEvent.selectOptions(screen.getByLabelText("File"), "scan.png");
     await userEvent.click(screen.getByRole("button", { name: "Skip: scan.png could not be read" }));
     expect(screen.queryByRole("button", { name: /Skip all/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Sync status" })).toHaveTextContent(/Done · 100%/);
 
-    // next come the functions: those of the documents were added once; then the board follows the documents
+    // then H/W Signals, the connector mapping, and the features: those of the documents were added once
     await cont();
+    expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
+    await toFns();
     expect(screen.getByDisplayValue("Lamp outage detection")).toBeInTheDocument();
     expect(screen.getAllByDisplayValue(/central locking/i)).toHaveLength(1);
-    await cont();                       // inputs and outputs
     // the board question, asked before the documents, now uses what they ask for
     await userEvent.click(screen.getByRole("button", { name: /^4\s*Hardware board$/ }));
     await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
     expect(await screen.findByText(/Chosen from the inputs and outputs you finalized and what your requirement documents ask for/)).toBeInTheDocument();
     expect(screen.getByText(/Using 2 counts from your requirement documents \(7 high-side outputs, 2 CAN channels\)/)).toBeInTheDocument();
 
-    // removing the documents drops what they added: back to the typical counts
-    await userEvent.click(screen.getByRole("button", { name: "Change the documents" }));
-    expect(screen.getByText(/^Sync finished/)).toBeInTheDocument();
-    // after the sync the documents can still be added, replaced or removed
-    await userEvent.click(screen.getByRole("button", { name: "Add or change documents" }));
-    expect(screen.getByRole("list", { name: "Requirement documents" })).toHaveTextContent("spec.txt");
-    await userEvent.click(screen.getByRole("button", { name: "Keep the synced result" }));   // nothing changed: back to it
-    expect(screen.getByText(/^Sync finished/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add or change documents" }));
-    await userEvent.click(screen.getByRole("button", { name: "Remove scan.png" }));
-    expect(screen.queryByRole("button", { name: "Keep the synced result" })).not.toBeInTheDocument();   // changed: analyse again
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Sync all files" }, { timeout: 8000 }));
-    expect(await screen.findByText(/^Sync finished/, {}, { timeout: 8000 })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    // back on Collect system specifications every file is still listed, with its state; setting one obsolete
+    // sends Analysis back to Pending, and Sync after it
+    await userEvent.click(screen.getByRole("button", { name: /^5\s*Specifications$/ }));
+    const again = screen.getByRole("list", { name: "Specification files" });
+    expect(within(again).getByText("Analysed")).toBeInTheDocument();
+    expect(within(again).getByText("Could not be read")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove spec.txt" })).not.toBeInTheDocument();   // analysed: obsolete, not removed
+    await userEvent.click(within(again).getAllByRole("button", { name: "Obsolete" })[1]);
+    expect(within(again).getByText("Obsolete", { selector: ".spec__status" })).toBeInTheDocument();
+    scan.mockClear();
+    await analysisBtn();
+    // only what changed is read again: spec.txt keeps its result, the files together are checked once more
+    await waitFor(() => expect(scan).toHaveBeenLastCalledWith([files[0]], expect.any(String)));
+    expect(scan).not.toHaveBeenCalledWith([files[0]], expect.any(String), true, expect.any(Function));
+    expect(await screen.findByText(/\(1 obsolete left out\)/, {}, { timeout: 8000 })).toBeInTheDocument();
+    // the Sync stage shows the state it is in, without running the animation
+    await userEvent.click(screen.getByRole("button", { name: /^7\s*Sync$/ }));
+    expect(screen.queryByRole("list", { name: "Items to sync" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Sync status" })).toHaveTextContent("New analysis results · sync again");
+    await userEvent.click(within(screen.getByRole("status", { name: "Sync status" })).getByRole("button", { name: "Sync All" }));
+    expect(await screen.findByText("Ambiguities and errors (1)", {}, { timeout: 8000 })).toBeInTheDocument();
+    // the response given before is kept on the issue the new sync finds again
+    expect(screen.getByLabelText("Your response to: Open point for Exterior lighting")).toHaveValue("55 W per lamp");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     await cont();
   });
 
@@ -523,7 +561,7 @@ describe("SetupWizard", () => {
     expect(later).toBeChecked();
     expect(screen.queryByRole("radiogroup", { name: "Karnex board" })).not.toBeInTheDocument();
     expect(screen.getByText(/Hardware Design → Hardware architecture picks/)).toBeInTheDocument();
-    await cont(); await cont(); await cont();    // requirements (none), functions, then inputs and outputs
+    await cont(); await throughSpecs();    // Collect (no documents), Analysis, Sync, then H/W Signals
 
     // no board yet: every board's fit is shown, no board-specific limits or peripherals
     const fit = await screen.findByRole("status", { name: "Boards that fit" });
@@ -533,9 +571,7 @@ describe("SetupWizard", () => {
     expect(screen.getByText(/asked on the K-Stack and IDE step/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
     expect(screen.getByText("Best fit so far, not confirmed")).toBeInTheDocument();
-    await cont();
-    expect(screen.getByRole("status", { name: "Boards that fit" })).toBeInTheDocument();
-    await cont();
+    await cont();   // Connector mapping
 
     // before the pins the board has to be confirmed
     expect(screen.getByText("Which board?")).toBeInTheDocument();
@@ -602,7 +638,7 @@ describe("SetupWizard", () => {
     await userEvent.click(within(await screen.findByRole("region", { name: "Saved hardware board" })).getByRole("button", { name: "Edit" }));
     expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    await cont(); await cont(); await cont();    // requirements (none), functions, then inputs and outputs
+    await cont(); await throughSpecs();    // Collect (no documents), Analysis, Sync, then H/W Signals
     // on the inputs and outputs, the chosen board's limits are shown
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Boards that fit" })).not.toBeInTheDocument();
@@ -690,12 +726,12 @@ describe("SetupWizard", () => {
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
-    expect(screen.getByText("Do you have any requirement documents?")).toBeInTheDocument();
-    // nothing is analysed until the engineer asks for it
+    expect(screen.getByText("System specifications")).toBeInTheDocument();
+    // nothing is analysed until the engineer asks for it: Analysis is the way on
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "spec.txt"), { applyAccept: false });
     expect(ecuSelectClient.scanRequirements).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+    await analysisBtn();
     // the file is done, the AI check is the one running now
     const list = await screen.findByRole("list", { name: "Files being analysed" });
     await waitFor(() => expect(within(list).getByText(/Found 1 CAN channel\./)).toBeInTheDocument());
@@ -703,12 +739,16 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("button", { name: "Stop analysis" })).toBeInTheDocument();
     finish({ ...quick, provider: "openai:gpt-test", requirement: { can: 2 },
       evidence: [{ key: "can", label: "CAN channels", value: 2, quote: "two CAN buses", document: "spec.txt", assumed: false }] });
-    expect(await screen.findByText("Analysis complete", {}, { timeout: 8000 })).toBeInTheDocument();
+    // the Analysis stage then shows only the files with their status
+    expect(await screen.findByText("Analysis of the specifications", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText(/1 file analysed/)).toBeInTheDocument();
+    expect(screen.queryByText("two CAN buses")).not.toBeInTheDocument();
+    // what was found is shown with the sync that takes it over
+    await userEvent.click(screen.getByRole("button", { name: "Sync All" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show what the sync took over" }, { timeout: 8000 }));
     expect(screen.getByText(/checked by the AI/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show the full analysis report" }));
     expect(within(screen.getByLabelText("Full analysis report")).getByText("two CAN buses")).toBeInTheDocument();
-    // not synced yet: the wizard does not go on
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
   it("proposes a pin for every named signal and asks the engineer to confirm or change it", async () => {
@@ -734,9 +774,8 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "loads.xlsx")]);
-    await cont(); await cont();
-    await cont();                       // inputs and outputs
-    await cont();
+    await cont();                       // H/W Signals (inputs and outputs)
+    await cont();                       // Connector mapping
 
     const section = await screen.findByLabelText("Signals from your documents");
     const door = within(section).getByRole("combobox", { name: "Pin for Door switch" }) as HTMLSelectElement;
@@ -777,9 +816,8 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "loads.xlsx")]);
-    await cont(); await cont();
-    await cont();                       // inputs and outputs
-    await cont();
+    await cont();                       // H/W Signals (inputs and outputs)
+    await cont();                       // Connector mapping
     const section = await screen.findByLabelText("Signals from your documents");
     await userEvent.click(within(section).getByRole("button", { name: "Do not consider Door switch" }));
     expect(within(section).getByText("Not considered")).toBeInTheDocument();
@@ -789,7 +827,7 @@ describe("SetupWizard", () => {
     expect(within(section).queryByText("Not considered")).not.toBeInTheDocument();
     await userEvent.click(within(section).getByRole("button", { name: "Do not consider Door switch" }));
     await userEvent.click(within(section).getByRole("button", { name: "Confirm Oil pressure" }));
-    await cont(); await cont();
+    await cont(); await cont(); await cont();   // Features, K-Stack and IDE
     await cont(); // the Tests step
     expect(screen.getByLabelText("Signals not considered")).toHaveTextContent("Door switch");
     await userEvent.click(screen.getByRole("button", { name: /Create project/ }));
@@ -815,9 +853,8 @@ describe("SetupWizard", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "loads.xlsx")]);
-    await cont(); await cont();
-    await cont();                       // inputs and outputs
-    await cont();
+    await cont();                       // H/W Signals (inputs and outputs)
+    await cont();                       // Connector mapping
     const section = await screen.findByLabelText("Signals from your documents");
     const oil = within(section).getByRole("combobox", { name: "Pin for Oil pressure" }) as HTMLSelectElement;
     expect(oil.value).toBe("ai:AN_IN_1");
@@ -849,7 +886,7 @@ describe("SetupWizard", () => {
     expect(bus.value).toBe("can:CAN0");
     expect(within(bus).getByRole("option", { name: /IP-1 \(not allowed by the HSIS\)/ })).toBeDisabled();
     await userEvent.click(within(section).getByRole("button", { name: "Confirm Oil pressure" }));
-    await cont(); await cont();
+    await cont(); await cont(); await cont();   // Features, K-Stack and IDE
     await cont(); // the Tests step
     await userEvent.click(screen.getByRole("button", { name: /Create project/ }));
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
@@ -878,7 +915,7 @@ describe("H/W Signals", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "VCU_2W_Signal_Matrix.xlsx")]);
-    await cont(); await cont();         // functions, then inputs and outputs (H/W Signals)
+    await cont();                       // H/W Signals
 
     expect(screen.getByRole("tab", { name: "H/W Signals (7)" })).toHaveAttribute("aria-selected", "true");
     const table = screen.getByRole("table", { name: "Hardware signals" });
@@ -887,7 +924,7 @@ describe("H/W Signals", () => {
     expect(within(table).getByText(/A numbered pair with HW_APS2_Volt: usually a redundant sensor/)).toBeInTheDocument();
     // the board was fixed on the board question: the pins needed are compared with it
     expect(await screen.findByText("Against Karnex Open ECU — Low variant.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Connector mapping" })).toBeEnabled();
 
     await userEvent.click(within(table).getByRole("button", { name: "Duplicates of HW_BrkSwF" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "FrontBrakeSwitch is the same wire as HW_BrkSwF" }));
@@ -899,8 +936,8 @@ describe("H/W Signals", () => {
     expect(within(dialog).getByText("FrontBrakeSwitch")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(within(table).queryByText(/^Merged:/)).not.toBeInTheDocument();
-    // marked and not merged: going on would keep the duplicate, so Continue waits
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    // marked and not merged: going on would keep the duplicate, so Connector mapping waits
+    expect(screen.getByRole("button", { name: "Connector mapping" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /1 marked group is not merged/ })).toBeInTheDocument();
     expect(within(group).getByRole("button", { name: "Clear the marks of HW_BrkSwF" })).toBeInTheDocument();
     expect(screen.getByText(/signals after the merge/).closest("p")).toHaveTextContent("7 signals after the merge");
@@ -913,8 +950,7 @@ describe("H/W Signals", () => {
     await userEvent.click(screen.getByRole("button", { name: "Set the counts to these" }));
     expect(screen.getByRole("tab", { name: "Counts" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("How many inputs and outputs?")).toBeInTheDocument();
-    await cont();                       // networks
-    await cont();
+    await cont();                       // Connector mapping
 
     // on the pins: more signals than pins; those without a pin are a warning, not a stop
     const section = await screen.findByLabelText("Signals from your documents");
@@ -978,23 +1014,24 @@ describe("network nodes", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "VCU_2W_Signal_Matrix.xlsx"), { applyAccept: false });
-    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
-    const q = await screen.findByRole("region", { name: "Network nodes" });
+    await analysisBtn();
+    // part of the analysis: which node this ECU is on each network
+    const q = await screen.findByRole("region", { name: "Network nodes" }, { timeout: 8000 });
     // no node looked like this ECU: the sync waits for the answer
     expect(within(q).getByText(/1 file needs an answer/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sync all files" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sync All" })).toBeDisabled();
+    expect(screen.getByText("Choose the node of this ECU on each network first")).toBeInTheDocument();
     const pick = within(q).getByLabelText("This ECU in VCU_2W_Signal_Matrix.xlsx (CAN_Messages)");
     expect(within(pick).getByRole("option", { name: "VCU (sends 2, receives 1)" })).toBeInTheDocument();
     await userEvent.selectOptions(pick, "VCU");
     expect(within(q).getByText("Tx 2")).toBeInTheDocument();
     expect(within(q).getByText("Rx 1")).toBeInTheDocument();
-    expect(screen.getByText("network signals sent (Tx)")).toBeInTheDocument();
     // not on this network is an answer too
     await userEvent.selectOptions(pick, "-");
     expect(within(q).getByText("not used")).toBeInTheDocument();
     await userEvent.selectOptions(pick, "VCU");
-    await userEvent.click(screen.getByRole("button", { name: "Sync all files" }));
-    expect(await screen.findByText(/^Sync finished/, {}, { timeout: 8000 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sync All" }));
+    await waitFor(() => expect(screen.getByRole("status", { name: "Sync status" })).toHaveTextContent(/Synced/), { timeout: 8000 });
   });
 
   it("shows the documents' functions in one card and the AI's suggestions in another", async () => {
@@ -1010,11 +1047,8 @@ describe("network nodes", () => {
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
-    await userEvent.upload(screen.getByLabelText("Add requirement documents"), new File(["a"], "spec.docx"), { applyAccept: false });
-    await userEvent.click(screen.getByRole("button", { name: "Start analysis" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Sync all files" }, { timeout: 8000 }));
-    await screen.findByText(/^Sync finished/, {}, { timeout: 8000 });
-    await cont();
+    await analyse([new File(["a"], "spec.docx")]);
+    await syncToFns();
     const docs = screen.getByRole("region", { name: "Functions from your requirement documents" });
     const ai = screen.getByRole("region", { name: "AI suggestions" });
     // the documents' functions and applications; the AI's "Central locking" is not repeated there
@@ -1053,7 +1087,7 @@ describe("network nodes", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "FS.docx")]);
-    await cont(true);
+    await syncToFns();
     await userEvent.click(screen.getByLabelText("Include Power window"));
     await userEvent.click(screen.getByLabelText("Include Central locking"));
     await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
@@ -1154,12 +1188,11 @@ describe("network nodes", () => {
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
-    await analyse([new File(["a"], "VCU_Body_CAN.dbc"), new File(["b"], "VCU_Diagnostic_CAN.dbc"), new File(["c"], "VCU_LIN1.ldf"), new File(["d"], "VCU_UDS.kdd")]);
-    await cont();                       // functions
-    await cont();                       // inputs and outputs
-    await cont();                       // networks
-    expect(await screen.findByText("Which networks does it connect to?")).toBeInTheDocument();
-    const note = screen.getByRole("group", { name: "Networks from your requirement documents" });
+    // added on Collect system specifications: the networks under the file list take them straight away
+    await userEvent.upload(screen.getByLabelText("Add requirement documents"),
+      [new File(["a"], "VCU_Body_CAN.dbc"), new File(["b"], "VCU_Diagnostic_CAN.dbc"), new File(["c"], "VCU_LIN1.ldf"), new File(["d"], "VCU_UDS.kdd")], { applyAccept: false });
+    expect(screen.getByText("Which networks does it connect to?")).toBeInTheDocument();
+    const note = await screen.findByRole("group", { name: "Networks from your requirement documents" });
     expect(note).toHaveTextContent("2 CAN databases, 1 LIN description, 1 diagnostic file");
     // each bus is named after its file, carries the file, and the diagnostic bus is marked as such
     const can0 = screen.getByRole("group", { name: "CAN 0" }), can1 = screen.getByRole("group", { name: "CAN 1" });
@@ -1168,12 +1201,14 @@ describe("network nodes", () => {
     expect(within(can1).getByLabelText("Name")).toHaveValue("VCU Diagnostic CAN");
     expect(within(can1).getByLabelText("Used for")).toHaveValue("Diagnostics (UDS)");
     expect(can1).toHaveTextContent("VCU_Diagnostic_CAN.dbc");
-    expect(screen.getByText("VCU_LIN1.ldf")).toBeInTheDocument();
-    expect(screen.getByText("VCU_UDS.kdd")).toBeInTheDocument();
-    // the engineer confirms before going on
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    // the file list above names them too
+    const nets = screen.getByRole("group", { name: "LIN 0" }).closest(".spec__nets") as HTMLElement;
+    expect(within(nets).getByText("VCU_LIN1.ldf")).toBeInTheDocument();
+    expect(within(nets).getByText("VCU_UDS.kdd")).toBeInTheDocument();
+    // the engineer confirms before the analysis
+    expect(screen.getByRole("button", { name: "Analysis" })).toBeDisabled();
     await userEvent.click(within(note).getByLabelText("I have checked the networks and their files"));
-    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Analysis" })).toBeEnabled();
   });
 
   it("lets the reviewer change a signal's details and add requirements, for a function and for the whole ECU", async () => {
@@ -1191,7 +1226,7 @@ describe("network nodes", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "FS.docx")]);
-    await cont(true);
+    await syncToFns();
     await userEvent.click(screen.getByLabelText("Include Power window"));
     await userEvent.click(screen.getByRole("tab", { name: "Functions" }));
     await userEvent.click(within(screen.getByLabelText("Port diagram of Power window")).getByRole("button", { name: "Edit BCM_Lock" }));
@@ -1286,7 +1321,7 @@ describe("network nodes", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "m.xlsx")]);
-    await cont(true);
+    await syncToFns();
     // a document function is never asked about; an AI suggestion is, with the document's signals passed along
     await userEvent.click(screen.getByLabelText("Include Power window"));
     expect(io).not.toHaveBeenCalled();
@@ -1323,7 +1358,7 @@ describe("network nodes", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "m.xlsx")]);
-    await cont();
+    await syncToFns();
     // nothing ticked: no viewer at all; a ticked function brings it with the function views
     expect(screen.queryByLabelText("Live hardware view")).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText("Include Power window"));
@@ -1360,7 +1395,7 @@ describe("network nodes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Body/ }));
     await cont();
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
-    await cont(); await cont(); await cont();   // the ECU, the board question, requirements (none)
+    await toIo(); await toFns();   // the board question, Collect, Analysis and Sync (no documents), H/W Signals, pins
     await userEvent.click(await screen.findByLabelText("Include Wiper control"));
     await userEvent.click(screen.getByLabelText("Include Central locking"));
     await userEvent.click(screen.getByDisplayValue("Wiper control"));
@@ -1387,8 +1422,8 @@ describe("network nodes", () => {
     const many = Array.from({ length: 45 }, (_, i) => new File(["a"], `VCU2W_FS_${String(i + 1).padStart(2, "0")}.docx`));
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), many.slice(0, 30), { applyAccept: false });
     await userEvent.upload(screen.getByLabelText("Add requirement documents"), many.slice(30), { applyAccept: false });
-    expect(screen.getByText("45 documents added")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "Requirement documents" })).getAllByRole("listitem")).toHaveLength(45);
+    expect(screen.getByText("45 specification files")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Specification files" })).getAllByRole("listitem")).toHaveLength(45);
   });
 
   it("takes the applications of the documents as functions even when the AI named none", async () => {
@@ -1404,7 +1439,7 @@ describe("network nodes", () => {
     await userEvent.click(screen.getByRole("radio", { name: /BCM/ }));
     await cont(); await cont(); // the ECU, then "Is the hardware board already fixed?"
     await analyse([new File(["a"], "m.xlsx")]);
-    await cont();
+    await syncToFns();
     expect(within(screen.getByRole("region", { name: "Functions from your requirement documents" })).getByDisplayValue("Power window")).toBeInTheDocument();
   });
 

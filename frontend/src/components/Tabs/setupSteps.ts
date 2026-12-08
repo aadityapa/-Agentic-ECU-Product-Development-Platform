@@ -15,22 +15,27 @@ export const AREA_STEPS: Record<string, StepId[]> = {
   // "Is the hardware board already fixed?" (the board step) is asked in Project setup and in Collect system
   // specifications (KARNEX, 2026-12-08); not fixed: Hardware Design picks or designs the board
   setup: ["ecu", "board"],
-  specs: ["board", "reqs"],
-  analysis: ["fns", "io"],
-  sysconfig: ["net", "pins"],
+  // System Engineering as one chain of stages (KARNEX, 2026-12-08): Collect (the files and, in a project being set
+  // up, the networks under them; a created project asks the networks as their own step) -> Analysis -> Sync ->
+  // HW Signals (merge duplicates, then connector mapping) -> System architecture (the features)
+  specs: ["board", "reqs", "net"],
+  analysis: ["analyse"],
+  sync: ["sync"],
+  sysconfig: ["io", "pins"],
+  sysarch: ["fns"],
   kstack: ["tools", "review"],
   testspec: ["tests"],
 };
 
 /** Step -> its area ("ide" is the IDE & Workspace area's own screen). */
 export const STEP_AREA: Record<StepId, string> = {
-  name: "setup", domain: "setup", ecu: "setup", reqs: "specs", fns: "analysis", io: "analysis", board: "specs",
-  net: "sysconfig", pins: "sysconfig", tools: "kstack", review: "kstack", tests: "testspec", ide: "ide",
+  name: "setup", domain: "setup", ecu: "setup", board: "specs", reqs: "specs", net: "specs", analyse: "analysis", sync: "sync",
+  io: "sysconfig", pins: "sysconfig", fns: "sysarch", tools: "kstack", review: "kstack", tests: "testspec", ide: "ide",
 };
 
 /** The steps of each mode, as the wizard has them (new: a project still being set up; edit: a set-up project). */
-export const NEW_STEPS: StepId[] = ["name", "domain", "ecu", "board", "reqs", "fns", "io", "net", "pins", "tools", "tests", "review", "ide"];
-export const EDIT_STEPS: StepId[] = ["domain", "ecu", "board", "fns", "io", "net", "pins", "review"];
+export const NEW_STEPS: StepId[] = ["name", "domain", "ecu", "board", "reqs", "analyse", "sync", "io", "pins", "fns", "tools", "tests", "review", "ide"];
+export const EDIT_STEPS: StepId[] = ["domain", "ecu", "board", "net", "analyse", "sync", "io", "pins", "fns", "review"];
 
 export type SetupMode =
   | { kind: "new"; draft: WizardDraft | null }

@@ -19,10 +19,8 @@ import { Requirements } from "../Tabs/Requirements";
 import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import { BuildPage } from "../Tabs/BuildPage";
-import { AnalysisPanel } from "../Tabs/AnalysisPanel";
 import { WorkspacePanel } from "../Tabs/WorkspacePanel";
 import { PeripheralSettingsPanel } from "../Tabs/PeripheralSettingsPanel";
-import { ApplicationDiagramPanel } from "../Tabs/ApplicationDiagramPanel";
 import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
@@ -38,6 +36,7 @@ import { MilestonesSection } from "./MilestonesSection";
 import { StageBaselineBar } from "./StageBaselineBar";
 import { MilestonesOverview } from "./MilestonesOverview";
 import { BuildBaselineChip, ReleasePanel } from "./ReleasePanel";
+import type { SysStageId, StageInfo } from "./sysStages";
 import "./phases.css";
 
 // The project view: a row of six phase tabs (a phase opens its overview: one card per area), a small "‹ Phase
@@ -94,42 +93,36 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     // while the project is being set up, the Requirements step above is the one place to add documents;
     // the old "Requirements input" screen is not shown under it (engineer, 2026-12-08)
     case "specs": return settingUp ? null : <Requirements project={project} />;
-    case "analysis": return (
+    // System Engineering as one chain of stages (KARNEX, 2026-12-08): Analysis, Sync and HW Signals are the set-up
+    // steps above and nothing else; the AI ECU identification is gone, the ECU breakdown, its platform and the AUTOSAR
+    // architecture moved to Software Design → Software architecture, Sync from K-Stack and the MCU peripherals to
+    // K-Stack, the application diagram to the System architecture overview
+    case "analysis": return null;
+    case "sync": return null;
+    case "sysconfig": return null;
+    // System architecture: the features (with the overview) are the set-up step above; the reprogramming procedure
+    // and the questions from Software Design and V&V sit under them
+    case "sysarch": return (
       <>
-        <AreaHead area={area} />
-        <AnalysisPanel project={project} />
         <ReprogrammingCard key={`rp-${project.id}`} projectId={project.id} onOpenBaseline={() => open("baseline")} />
-        {av?.clarifications ? <Clarifications project={project} />
-          : <p className="ph-note">Clarifications open once the requirement analysis is done.</p>}
         <SpecQuestionsPanel key={project.id} projectId={project.id} />
       </>
     );
-    case "sync": return (
+    case "swarch": return (
       <>
-        <AreaHead area={area}><p className="ph-note">Sync from K-Stack is in the K-Stack panel below, beside the push.</p></AreaHead>
-        <WorkspacePanel project={project} />
+        <AreaHead area={area} />
+        <Clarifications project={project} />
+        {av?.architecture ? <ArchitecturePage project={project} />
+          : <p className="ph-note">The layered architecture opens once the platform above is confirmed.</p>}
       </>
     );
-    case "sysconfig": return (
-      <>
-        <AreaHead area={area}>
-          <p className="ph-note">
-            Pins need a board: a fixed one from Project setup or Collect system specifications, or the one Hardware Design picks.{" "}
-            <button type="button" className="ph-link" onClick={() => open("specs")}>Open Collect system specifications</button>
-          </p>
-        </AreaHead>
-        <PeripheralSettingsPanel project={project} />
-        <ApplicationDiagramPanel project={project} />
-      </>
-    );
-    case "sysarch": return <ArchitecturePage project={project} />;
     case "baseline": return <BaselinePanel key={project.id} projectId={project.id} />;
     case "milestones": return <MilestonesOverview key={project.id} projectId={project.id} onOpen={open} />;
     case "release": return <ReleasePanel key={project.id} projectId={project.id} onOpen={open} />;
     case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
-    case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /></>);
+    case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /><PeripheralSettingsPanel project={project} /></>);
     case "ide": return <IdeWorkspacePage key={project.id} project={project} onOpenTab={open} />;
     case "build": return <BuildPage project={project} />;
     case "testenv": return (
@@ -223,9 +216,11 @@ export function TabHost() {
   const [domainLater, setDomainLater] = useState(false);       // the engineer closed the pop-up: ask again only on request
   const [facts, setFacts] = useState<SetupFacts | null>(null);
   const [ecuEdit, setEcuEdit] = useState(false);               // "Change" the ECU from the project information
+  // the System Engineering stages as the set-up steps work them out now (sysStages.ts)
+  const [liveStages, setLiveStages] = useState<Record<SysStageId, StageInfo> | null>(null);
   useEffect(() => {
     setMode(null); setReady(null); setConfirmed(null); setPdata(null); setPicks({}); setLastStep(null);
-    setDomain(""); setPickedDomain(null); setAskDomain(false); setDomainLater(false); setFacts(null); setEcuEdit(false);
+    setDomain(""); setPickedDomain(null); setAskDomain(false); setDomainLater(false); setFacts(null); setEcuEdit(false); setLiveStages(null);
     if (!project) return;
     let alive = true;
     void loadSetupMode(project.id).then((m) => { if (alive) setMode(m); });
@@ -262,7 +257,8 @@ export function TabHost() {
   // with the open set-up steps' live values (steps confirmed, domain, ECU) over what it last kept
   const measureIn: MeasureInput = {
     data: pdata, workflow: project?.workflow, ecuType: project?.ecuType,
-    live: mode?.kind === "new" ? { steps: confirmed ?? undefined, domain: facts ? !!facts.domain : undefined, ecu: facts ? !!facts.ecu : undefined } : null,
+    live: mode?.kind === "new" ? { steps: confirmed ?? undefined, domain: facts ? !!facts.domain : undefined, ecu: facts ? !!facts.ecu : undefined, stages: liveStages ?? undefined }
+      : liveStages ? { stages: liveStages } : null,
   };
   // the title bar shows the ECU picked in the set-up until the project itself has one (it gets it on Create)
   const setupEcuName = mode?.kind === "new" ? facts?.ecu || null : null;
@@ -295,12 +291,12 @@ export function TabHost() {
           onFinish={async (r) => { const out = await createConfigured(r); setActiveTab("kstack"); return out; }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts, onStages: setLiveStages }}
         />
       ) : (
         <SetupWizard
           key={`${project.id}:edit`}
-          existing={{ name: project.name, selection: mode.selection }}
+          existing={{ name: project.name, selection: mode.selection, projectId: project.id }}
           onFinish={async (r) => {
             const saved = await ecuSelectClient.confirm(project.id, r.ecuNo, r.requirement, r.variantId, r.hardware, r.custom);
             setMode({ kind: "edit", selection: saved });
@@ -308,7 +304,7 @@ export function TabHost() {
           }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts, onStages: setLiveStages }}
         />
       )}
       {askDomain && (
