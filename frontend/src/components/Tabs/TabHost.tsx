@@ -198,6 +198,8 @@ export function TabHost() {
   // The set-up steps (the old wizard's) live in their areas: one SetupWizard per project, kept while the project
   // is open, shown inline in the area of the step it is on and hidden elsewhere.
   const [mode, setMode] = useState<SetupMode | null>(null);
+  // bumped when a stage moves to another baseline: the area below is opened again and reads that baseline
+  const [baselineRev, setBaselineRev] = useState(0);
   const [ready, setReady] = useState<Partial<Record<StepId, boolean>> | null>(null);
   const [confirmed, setConfirmed] = useState<StepId[] | null>(null);
   // what the server counted as done in this project (for the progress of every area)
@@ -356,7 +358,8 @@ export function TabHost() {
         {wizard}
         {project && infoShown && <MilestonesSection key={project.id} projectId={project.id} />}
         {project && areaUsable && (curPhase === "hwdesign" || curPhase === "swdesign" || curPhase === "vv") && (
-          <StageBaselineBar key={`${project.id}:${curPhase}`} projectId={project.id} stage={curPhase} onOpenBaseline={() => setActiveTab("baseline")} />
+          <StageBaselineBar key={`${project.id}:${curPhase}`} projectId={project.id} stage={curPhase} onOpenBaseline={() => setActiveTab("baseline")}
+            onChanged={() => setBaselineRev((n) => n + 1)} />
         )}
         {project && areaUsable && (curArea === "build" || curArea === "ide") && (
           <BuildBaselineChip key={`${project.id}:build`} projectId={project.id} onOpen={setActiveTab} />
@@ -364,7 +367,7 @@ export function TabHost() {
         {project && place.kind === "area" && (
           place.area.kind === "new" ? <NewArea area={place.area} />
             : !areaOpen(place.area, project.tabAvailability) ? <LockedArea area={place.area} />
-              : <AreaScreen area={place.area} project={project} open={setActiveTab} settingUp={mode?.kind === "new"} />
+              : <AreaScreen key={`${place.area.id}:${baselineRev}`} area={place.area} project={project} open={setActiveTab} settingUp={mode?.kind === "new"} />
         )}
       </div>
     </div>

@@ -10,8 +10,10 @@ import "./baselines.css";
 // banner when a newer approved baseline exists (see the impact, adopt it as a change request). The stage's AI and
 // generators read that baseline, never the live draft. Without a baseline: "No approved baseline yet".
 
-export function StageBaselineBar({ projectId, stage, onOpenBaseline }: {
+export function StageBaselineBar({ projectId, stage, onOpenBaseline, onChanged }: {
   projectId: string; stage: StageId; onOpenBaseline: () => void;
+  /** the stage now works on another baseline: the screens below read it again (features, requirements, signals) */
+  onChanged?: (baselineId: string) => void;
 }) {
   const [state, setState] = useState<BaselineState | null>(null);
   const [pick, setPick] = useState("");
@@ -45,6 +47,7 @@ export function StageBaselineBar({ projectId, stage, onOpenBaseline }: {
     try {
       const r = await baselinesClient.selectStage(projectId, stage, id, reason);
       setState(r.state); setPick(""); setReason(""); setDiff(null);
+      onChanged?.(id);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const impact = async (id: string) => {

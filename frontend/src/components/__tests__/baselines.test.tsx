@@ -192,7 +192,8 @@ describe("Stage baseline bar", () => {
       },
     });
     const u = userEvent.setup();
-    render(<StageBaselineBar projectId="p1" stage="swdesign" onOpenBaseline={() => undefined} />);
+    const changed: string[] = [];
+    render(<StageBaselineBar projectId="p1" stage="swdesign" onOpenBaseline={() => undefined} onChanged={(id) => changed.push(id)} />);
     expect(await screen.findByTestId("stage-baseline-chip")).toHaveTextContent("B-sample · Working on SYS-BL v1.1");
     const older = screen.getByRole("option", { name: /SYS-BL v1.0/ }) as HTMLOptionElement;
     expect(older.disabled).toBe(true);
@@ -206,6 +207,8 @@ describe("Stage baseline bar", () => {
     await u.click(adopt);
     expect(sent).toEqual({ baselineId: "BL-003", reason: "Horn pin moved" });
     expect(await screen.findByTestId("stage-baseline-chip")).toHaveTextContent("Working on SYS-BL v1.2");
+    // the screen below (System specification analysis …) reads the new baseline
+    expect(changed).toEqual(["BL-003"]);
   });
 });
 
