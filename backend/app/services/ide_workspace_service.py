@@ -463,8 +463,15 @@ class IdeWorkspaceService:
         sw_version = release_service.ReleaseService(self.data_dir).next_version(project_id)
         if not clean:
             release_service.write_release_sources(ctx.proj, mark, sw_version, ctx.ws.projectName or "")
+        # and with the development environment it ran with (Development Environment Setup)
+        from app.services.dev_env import DevEnvService
+        try:
+            env = DevEnvService(self.workspaces).mark(project_id)
+            env = {k: env[k] for k in ("id", "fingerprint", "short", "text")}
+        except Exception:  # noqa: BLE001 - the record must not stop a build
+            env = None
         meta = {"configuration": ctx.state["configuration"], "config": cfg, "clean": clean,
-                "baseline": mark, "swVersion": sw_version,
+                "baseline": mark, "swVersion": sw_version, "environment": env,
                 "toolchainLabel": (tc or {}).get("label", ""), "ideLabel": ide["label"],
                 "outputRel": out_dir.relative_to(ctx.proj).as_posix()}
         try:

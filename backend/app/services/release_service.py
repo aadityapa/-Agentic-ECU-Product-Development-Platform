@@ -76,6 +76,13 @@ def mark_for(project_id: str, data_dir: Path | None = None) -> dict:
             "text": f"{ms.get('name', '')} · {b['label']}" if ms.get("name") else b["label"], "traceable": True}
 
 
+def _env_text(env: dict | None) -> str:
+    """The development environment a build ran with, for the release notes."""
+    if not env:
+        return "not recorded (built before Development Environment Setup)"
+    return " · ".join(x for x in (env.get("id") or "not saved", env.get("text") or "", f"fingerprint {env.get('short', '')}") if x)
+
+
 def _c(s: str) -> str:
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -250,7 +257,7 @@ class ReleaseService:
                "baseline": mark, "signature": {"status": check["status"], "text": check["text"],
                                                "signers": [f"{s['signerName']} ({s['meaning']})" for s in check["signatures"]]},
                "build": {k: build.get(k) for k in ("id", "at", "status", "configuration", "toolchain", "ide", "errors", "warnings",
-                                                   "seconds", "outputDir")} | {"memory": build.get("memory") or []},
+                                                   "seconds", "outputDir", "environment")} | {"memory": build.get("memory") or []},
                "crs": crs, "previous": prev["version"] if prev else "", "files": files}
         notes_files = []
         for fmt in ("docx", "pdf"):
@@ -318,6 +325,7 @@ class ReleaseService:
                         ("h", "Build"),
                         ("kv", [("Build", b.get("id") or "-"), ("Built at", b.get("at") or "-"), ("Configuration", b.get("configuration") or "-"),
                                 ("Toolchain", b.get("toolchain") or "-"), ("IDE", b.get("ide") or "-"),
+                                ("Environment", _env_text(b.get("environment"))),
                                 ("Errors / warnings", f"{b.get('errors', 0)} / {b.get('warnings', 0)}")])]
         mem = b.get("memory") or []
         if mem:
@@ -344,7 +352,7 @@ class ReleaseService:
         for h in self.builds(project_id)[:20]:
             full = self.build(project_id, h["id"]) or h
             row = {k: full.get(k) for k in ("id", "at", "status", "configuration", "toolchain", "ide", "errors", "warnings",
-                                             "outputs", "baseline", "swVersion")}
+                                             "outputs", "baseline", "swVersion", "environment")}
             row["eligible"] = self.eligibility(project_id, full, state)
             builds.append(row)
         rels = []

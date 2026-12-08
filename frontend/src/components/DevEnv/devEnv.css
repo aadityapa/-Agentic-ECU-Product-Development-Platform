@@ -1,0 +1,21 @@
+/* Development Environment Setup — the approved mock-up, in the IDE page's dark studio style (ideBuild.css). */
+.denv__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.denv__tiles .ideb__tilen { font-size: 11px; color: var(--ib-dim); margin-top: 2px; }
+.denv__cols { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.denv__left { flex: 3 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.denv__right { flex: 2 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.denv__sec { display: flex; flex-direction: column; gap: 12px; }
+.denv__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.denv__wide { grid-column: 1 / -1; }
+.denv .ideb__input { width: 100%; box-sizing: border-box; min-height: 36px; }
+.denv .ideb__input[readonly] { color: var(--ib-soft); background: transparent; }
+.denv__tree { background: var(--ib-deep); border: 1px solid var(--ib-line); border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.9; }
+.denv__treerow { display: flex; flex-wrap: wrap; gap: 12px; padding-left: 16px; }
+.denv__tname { min-width: 110px; }
+.denv__tpurpose { font-family: "IBM Plex Sans", "Segoe UI", sans-serif; color: var(--ib-dim); flex: 1; }
+.denv__radio { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ib-text); }
+.denv__checks, .denv__hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
+.denv__checks li { display: flex; gap: 10px; align-items: flex-start; }
+.denv__dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex: none; }
+.denv__dot--ok { background: var(--ib-ok); } .denv__dot--warn { background: var(--ib-warn); } .denv__dot--err { background: var(--ib-err); }
+.denv__hist li { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--ib-line); padding-top: 8px; }

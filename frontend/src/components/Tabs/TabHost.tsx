@@ -26,6 +26,7 @@ import { ApplicationDiagramPanel } from "../Tabs/ApplicationDiagramPanel";
 import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
+import { DevEnvArea } from "../DevEnv/DevEnvArea";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
 import { ReprogrammingCard } from "../Reprogramming/ReprogrammingCard";
@@ -127,6 +128,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "release": return <ReleasePanel key={project.id} projectId={project.id} onOpen={open} />;
     case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
+    case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /></>);
     case "ide": return <IdeWorkspacePage key={project.id} project={project} onOpenTab={open} />;
     case "build": return <BuildPage project={project} />;

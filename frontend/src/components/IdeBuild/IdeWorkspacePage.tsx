@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../types/project";
 import {
   checkKStack, hhmm, ideClient, kb,
-  type BuildResult, type FileNode, type FilesView, type IdeView, type KStackStatus, type ModulesView, type Problem,
+  type BuildResult, type FileNode, type FilesView, type IdeView, type Installations, type KStackStatus, type ModulesView, type Problem,
 } from "../../api/ideClient";
 import { RequiredModulesPanel } from "./RequiredModulesPanel";
 import "./ideBuild.css";
@@ -10,7 +10,7 @@ import "./ideBuild.css";
 // IDE Workspace & Build: create the IDE project from K-Stack's output, keep it in sync, and build it here.
 // Layout as in the approved mock-up (dark studio style).
 
-type Ask = { title: string; label: string; value: string; multiline?: boolean; onOk: (v: string) => Promise<void> | void } | null;
+export type Ask = { title: string; label: string; value: string; multiline?: boolean; onOk: (v: string) => Promise<void> | void } | null;
 
 const ORIGIN_TAG: Record<string, string> = {
   template: "Template", kstack: "K-Stack", rte: "RTE", static: "Static BSW", swc: "SWC", pinplan: "Pin plan",
@@ -173,6 +173,7 @@ export function IdeWorkspacePage({ project, onOpenTab }: { project: Project; onO
   const ideDef = view.ides.find((i) => i.id === s.ide);
   const inst = view.installations.ides.find((i) => i.id === s.ide);
   const tcInst = inst?.toolchains.find((t) => t.id === s.toolchain);
+  const tcName = ideDef?.toolchains.find((t) => t.id === s.toolchain)?.label ?? s.toolchain;
   const mods = view.modules;
   const kstackRows = mods.modules.filter((m) => !m.removed && m.where !== "outside");
   const last = view.build.last;
@@ -239,23 +240,14 @@ export function IdeWorkspacePage({ project, onOpenTab }: { project: Project; onO
         )}
 
         <div className="ideb__bar">
-          <fieldset className="ideb__fs">
-            <legend className="ideb__legend">IDE</legend>
-            <div className="ideb__seg">
-              {view.ides.map((i) => (
-                <button key={i.id} type="button" className="ideb__segbtn" aria-pressed={s.ide === i.id} disabled={!!busy}
-                  onClick={() => s.ide !== i.id && void setSetting({ ide: i.id })}>{i.label}</button>
-              ))}
-            </div>
-          </fieldset>
-          <label className="ideb__lbl">Toolchain
-            <select className="ideb__input" value={s.toolchain} disabled={!!busy} onChange={(e) => void setSetting({ toolchain: e.target.value })}>
-              {(ideDef?.toolchains ?? []).map((t) => {
-                const found = inst?.toolchains.find((x) => x.id === t.id);
-                return <option key={t.id} value={t.id}>{t.label}{found?.version ? ` ${found.version}` : found && !found.found ? " (not found)" : ""}</option>;
-              })}
-            </select>
-          </label>
+          {/* the IDE and its compiler are chosen in Development Environment Setup (KARNEX, 2026-12-08) */}
+          <div className="ideb__fs" role="group" aria-label="IDE and compiler">
+            <span className="ideb__legend">IDE · compiler</span>
+            <span className="ideb__v">
+              {ideDef?.label ?? s.ide}{inst?.found && inst.version ? ` ${inst.version}` : ""} · {tcName}{tcInst?.found && tcInst.version ? ` ${tcInst.version}` : ""}
+              {" "}<button type="button" className="ideb__link" onClick={() => onOpenTab?.("devenv")}>Change in Development Environment Setup</button>
+            </span>
+          </div>
           <label className="ideb__lbl">Configuration
             <select className="ideb__input" value={s.configuration} disabled={!!busy} onChange={(e) => void setSetting({ configuration: e.target.value as "Debug" | "Release" })}>
               <option>Debug</option><option>Release</option>
@@ -320,7 +312,6 @@ export function IdeWorkspacePage({ project, onOpenTab }: { project: Project; onO
                 </ul>
               )}
             </div>
-            <InstallationsCard view={view} busy={!!busy} setAsk={setAsk} act={act} setView={setView} />
           </section>
 
           <section aria-label="Build" className="ideb__right">
@@ -472,7 +463,7 @@ function BswCard({ view, rows, busy, onCheck, onCopy }: {
 }
 
 // ------------------------------------------------------------ project files
-type Act = (name: string, fn: () => Promise<unknown>) => Promise<unknown>;
+export type Act = (name: string, fn: () => Promise<unknown>) => Promise<unknown>;
 
 async function filesOfDrop(dt: DataTransfer): Promise<{ name: string; file: File }[]> {
   const out: { name: string; file: File }[] = [];
@@ -625,10 +616,12 @@ function IncludesCard({ id, view, busy, setAsk, act, reload }: {
 }
 
 // ------------------------------------------------------------ installations
-function InstallationsCard({ view, busy, setAsk, act, setView }: {
-  view: IdeView; busy: boolean; setAsk: (a: Ask) => void; act: Act; setView: (f: (v: IdeView | null) => IdeView | null) => void;
+/** What is installed, with the supported ranges, Scan again and Set path (in Development Environment Setup). */
+export function InstallationsCard({ view, busy, setAsk, act, onInstallations }: {
+  view: { installations: Installations; settings: { ide: string; toolchain: string } }; busy: boolean; setAsk: (a: Ask) => void; act: Act;
+  onInstallations: (i: Installations) => void;
 }) {
-  const put = (installations: IdeView["installations"]) => setView((v) => (v ? { ...v, installations } : v));
+  const put = onInstallations;
   const status = (st: string, range: string) => ({
     ok: { cls: "ideb__ok", text: "OK" }, old: { cls: "ideb__warn", text: "Update needed" }, new: { cls: "ideb__warn", text: "Newer than supported" },
     missing: { cls: "ideb__err", text: "Not found" }, unknown: { cls: "ideb__warn", text: "Version not read" },
@@ -639,7 +632,7 @@ function InstallationsCard({ view, busy, setAsk, act, setView }: {
   });
   return (
     <div className="ideb__card ideb__pad">
-      <div className="ideb__row" style={{ justifyContent: "space-between" }}><h2 className="ideb__h3">IDE installations</h2>
+      <div className="ideb__row" style={{ justifyContent: "space-between" }}><h2 className="ideb__h3">Found on this PC</h2>
         <button type="button" className="ideb__btn ideb__btn--xs" disabled={busy} onClick={() => act("scan", async () => put(await ideClient.scan()))}>{busy ? "…" : "Scan again"}</button></div>
       <div className="ideb__scroll">
         <table className="ideb__table ideb__table--tight">
@@ -670,7 +663,7 @@ function InstallationsCard({ view, busy, setAsk, act, setView }: {
   );
 }
 
-function AskDialog({ ask, close }: { ask: NonNullable<Ask>; close: () => void }) {
+export function AskDialog({ ask, close }: { ask: NonNullable<Ask>; close: () => void }) {
   const [v, setV] = useState(ask.value);
   return (
     <div className="ideb__dialog" role="dialog" aria-modal="true" aria-label={ask.title}>

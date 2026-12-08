@@ -17,7 +17,7 @@ describe("phaseRegistry", () => {
       "Collect system specifications", "Analysis", "Sync",
       "System-level configuration", "System architecture", "Baseline",
     ]);
-    expect(ids("swdesign")).toEqual(["System specification analysis", "K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
+    expect(ids("swdesign")).toEqual(["System specification analysis", "Development Environment Setup", "K-Stack", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     expect(ids("hwdesign")).toEqual(["Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);
     expect(ids("vv")).toEqual(["Test environment", "System specification analysis", "Test specification", "Flash", "Automation", "Report analysis", "Delivery report"]);
     expect(ids("status")).toEqual(["Status summary", "Milestones", "Risks & issues", "Report export"]);

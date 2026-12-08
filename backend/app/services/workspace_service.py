@@ -514,7 +514,7 @@ class WorkspaceService:
 
     def _note_toolchain(self, project_id: str, ws: ProjectWorkspace) -> None:
         """The stated tool chain goes into the project's assistant file."""
-        labels = {"workspaceVersion": "Workspace version", "targetDevice": "Target device", "devicePackage": "Device package", "compiler": "Compiler",
+        labels = {"kstackVersion": "K-Stack version", "workspaceVersion": "Workspace version", "targetDevice": "Target device", "devicePackage": "Device package", "compiler": "Compiler",
                   "compilerVersion": "Compiler version", "sipPath": "SIP package path"}
         lines = [f"{labels[k]}: {v}" for k, v in ws.toolchain.items() if k in labels]
         if ws.platformLabel:

@@ -1,0 +1,148 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DevEnvArea } from "../DevEnv/DevEnvArea";
+import type { DevEnvView } from "../../api/devEnvClient";
+import type { Project } from "../../types/project";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const project = { id: "p1", name: "BCM_Front" } as unknown as Project;
+
+const view = (over: Partial<DevEnvView> = {}): DevEnvView => ({
+  projectName: "BCM_Front", created: true, hosted: false,
+  project: { root: "D:\\ECU Projects\\BCM_Front", folders: [
+    { key: "userData", name: "01_User_Data", purpose: "Files you supply: DBC files, documents", path: "D:\\ECU Projects\\BCM_Front\\01_User_Data", exists: true, elsewhere: false },
+    { key: "kstack", name: "02_KStack", purpose: "K-Stack project, module configuration, inputs", path: "D:\\ECU Projects\\BCM_Front\\02_KStack", exists: true, elsewhere: false },
+    { key: "workspace", name: "03_Workspace", purpose: "IDE project for the chosen platform", path: "D:\\ECU Projects\\BCM_Front\\03_Workspace", exists: true, elsewhere: false },
+    { key: "aiData", name: "04_AI_Data", purpose: "What the assistant decided and generated", path: "D:\\ECU Projects\\BCM_Front\\04_AI_Data", exists: false, elsewhere: false },
+  ] },
+  kstack: { exe: "", version: "", targetDevice: "S32K144", devicePackage: "", kpaPath: "D:\\ECU Projects\\BCM_Front\\02_KStack\\BCM_Front.kpa",
+    folder: "D:\\ECU Projects\\BCM_Front\\02_KStack", installFolder: "" },
+  mcu: "S32K144",
+  settings: { ide: "s32ds", toolchain: "arm-gcc", configuration: "Debug", ideVersion: "3.5", compilerVersion: "10.2.0", sipPath: "",
+    workspaceFolder: "D:\\ECU Projects\\BCM_Front\\03_Workspace" },
+  installed: {
+    ide: { id: "s32ds", label: "S32 Design Studio", found: true, path: "C:/NXP/S32DS.3.5/eclipse/s32ds.exe", version: "3.5", source: "registry", supported: { min: "3.5" }, rangeText: "3.5 or later", status: "ok" },
+    compiler: { id: "arm-gcc", label: "ARM GCC", found: true, path: "C:/NXP/gcc/bin/arm-none-eabi-gcc.exe", version: "10.2.0", source: "inside the IDE", supported: { min: "10.2" }, rangeText: "10.2 or later", status: "ok" },
+  },
+  ides: [
+    { id: "aurix", label: "AURIX Studio", rangeText: "1.9 – 1.10", toolchains: [{ id: "tasking", label: "TASKING VX", rangeText: "6.3r1 or later" }, { id: "aurix-gcc", label: "AURIX GCC", rangeText: "11.3 or later" }] },
+    { id: "s32ds", label: "S32 Design Studio", rangeText: "3.5 or later", toolchains: [{ id: "arm-gcc", label: "ARM GCC", rangeText: "10.2 or later" }] },
+    { id: "cmake", label: "CMake only", rangeText: "3.20 or later", toolchains: [{ id: "arm-gcc", label: "ARM GCC", rangeText: "10.2 or later" }, { id: "tasking", label: "TASKING VX", rangeText: "6.3r1 or later" }] },
+  ],
+  installations: { at: "", computer: "PC", hosted: false, todo: "", ides: [
+    { id: "s32ds", label: "S32 Design Studio", found: true, path: "C:/NXP/S32DS.3.5/eclipse/s32ds.exe", version: "3.5", source: "registry", supported: { min: "3.5" }, rangeText: "3.5 or later", status: "ok",
+      toolchains: [{ id: "arm-gcc", label: "ARM GCC", found: true, path: "C:/NXP/gcc/bin/arm-none-eabi-gcc.exe", version: "10.2.0", source: "inside the IDE", supported: {}, rangeText: "10.2 or later", status: "ok" }] },
+    { id: "aurix", label: "AURIX Studio", found: false, path: "", version: "", source: "", supported: { min: "1.9", max: "1.10" }, rangeText: "1.9 – 1.10", status: "missing",
+      toolchains: [{ id: "tasking", label: "TASKING VX", found: false, path: "", version: "", source: "", supported: {}, rangeText: "6.3r1 or later", status: "missing" }] }] },
+  workspaceAt: "",
+  checks: [
+    { level: "warn", text: "Missing in the project folder: 04_AI_Data. Apply to project makes them again." },
+    { level: "warn", text: "No K-Stack program chosen: K-Stack cannot be opened or run from the studio." },
+    { level: "ok", text: "S32 Design Studio 3.5 is installed and supported (3.5 or later)." },
+  ],
+  record: { id: "ENV-01", fingerprint: "7f3a12c2aa", short: "7f3a12c2", text: "S32 Design Studio 3.5 · ARM GCC 10.2.0",
+    history: [{ id: "ENV-01", at: "2026-12-08T13:05:00", by: "Asha", fingerprint: "7f3a12c2aa",
+      changes: [{ field: "compilerVersion", label: "Compiler version", old: "9.2.0", new: "10.2.0" }] }] },
+  ...over,
+});
+
+type Handler = (init?: RequestInit) => unknown;
+function serve(routes: Record<string, Handler>) {
+  const calls: { key: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${String(url).split("?")[0]}`;
+    let body: unknown = init?.body;
+    if (typeof body === "string") { try { body = JSON.parse(body); } catch { /* text */ } }
+    calls.push({ key, body });
+    const h = routes[key];
+    if (!h) return new Response(JSON.stringify({ detail: `no route ${key}` }), { status: 404, headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify(h(init)), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  return calls;
+}
+
+const base = { "GET /api/projects/p1/dev-env": () => view(),
+  "GET /api/workspace/options": () => ({ defaultLocation: "D:\\ECU Projects", folders: [], kstack: [], platforms: [], canBrowse: false, hosted: false }) };
+
+describe("Development Environment Setup", () => {
+  it("shows the project directory, K-Stack, the IDE workspace, the compiler, the checks and the record", async () => {
+    serve(base);
+    render(<DevEnvArea project={project} />);
+    await screen.findByTestId("dev-env");
+    expect(screen.getByRole("heading", { name: "Development Environment Setup" })).toBeInTheDocument();
+    for (const h of ["1 · Project directory", "2 · K-Stack", "3 · IDE workspace", "4 · Compiler", "Found on this PC", "Environment check", "Environment record"])
+      expect(screen.getByRole("heading", { name: h })).toBeInTheDocument();
+    const tree = screen.getByLabelText("Project folders");
+    expect(within(tree).getByText("02_KStack")).toBeInTheDocument();
+    expect(within(tree).getByText("missing")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("D:\\ECU Projects\\BCM_Front\\02_KStack\\BCM_Front.kpa")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "S32 Design Studio" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Compiler path")).toHaveValue("C:/NXP/gcc/bin/arm-none-eabi-gcc.exe");
+    expect(screen.getByText("No K-Stack program chosen: K-Stack cannot be opened or run from the studio.")).toBeInTheDocument();
+    expect(screen.getByText("2 to look at")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Environment history" })).toHaveTextContent("Compiler version 10.2.0 (was 9.2.0)");
+    expect(screen.getByText("ENV-01 · 7f3a12c2")).toBeInTheDocument();
+    // AURIX is not installed: it can be located by hand
+    expect(screen.getByRole("button", { name: "Set path" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save environment" })).toBeDisabled();
+  });
+
+  it("saves only what changed; another IDE takes its own compiler", async () => {
+    const calls = serve({ ...base, "PUT /api/projects/p1/dev-env": () => view({ settings: { ...view().settings, ide: "aurix", toolchain: "tasking" },
+      record: { ...view().record, id: "ENV-02" } }) });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    await user.click(await screen.findByRole("button", { name: "AURIX Studio" }));
+    expect(screen.getByRole("combobox", { name: "Compiler" })).toHaveValue("tasking");
+    await user.type(screen.getByLabelText("K-Stack version"), "2.0.50");
+    expect(screen.getByText("3 changes not saved yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save environment" }));
+    await waitFor(() => expect(calls.find((c) => c.key === "PUT /api/projects/p1/dev-env")?.body)
+      .toEqual({ ide: "aurix", toolchain: "tasking", kstackVersion: "2.0.50" }));
+    expect(await screen.findByText(/Saved as ENV-02/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save environment" })).toBeDisabled();
+  });
+
+  it("applies the environment to the project", async () => {
+    const calls = serve({ ...base, "POST /api/projects/p1/dev-env/apply": () => ({ ...view({ workspaceAt: "2026-12-08T13:20:00" }),
+      steps: ["K-Stack project and project files written.", "Include paths: 12 written to .cproject"] }) });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    await user.click(await screen.findByRole("button", { name: "Apply to project" }));
+    expect(await screen.findByText("Include paths: 12 written to .cproject")).toBeInTheDocument();
+    expect(calls.some((c) => c.key === "PUT /api/projects/p1/dev-env")).toBe(false);
+  });
+
+  it("makes the project folder when there is none", async () => {
+    const none = view({ created: false, project: { root: "", folders: [] }, kstack: { ...view().kstack, kpaPath: "", folder: "" } });
+    const calls = serve({ ...base, "GET /api/projects/p1/dev-env": () => none, "POST /api/projects/p1/dev-env/folder": () => view() });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    expect(await screen.findByRole("button", { name: "Apply to project" })).toBeDisabled();
+    const where = screen.getByLabelText("Where the project folder goes");
+    await waitFor(() => expect(where).toHaveValue("D:\\ECU Projects"));
+    await user.click(screen.getByLabelText("In another folder"));
+    await user.type(screen.getByRole("textbox", { name: "Workspace folder" }), "D:\\WS");
+    await user.click(screen.getByRole("button", { name: "Create project folder" }));
+    await waitFor(() => expect(calls.find((c) => c.key === "POST /api/projects/p1/dev-env/folder")?.body)
+      .toEqual({ location: "D:\\ECU Projects", workspaceLocation: "D:\\WS" }));
+    expect(await screen.findByText(/Project folder made/)).toBeInTheDocument();
+  });
+
+  it("checks this PC and takes the K-Stack it found", async () => {
+    const calls = serve({ ...base,
+      "POST /api/ide/installations/scan": () => view().installations,
+      "POST /api/workspace/scan-tools": () => ({ defaultLocation: "", folders: [], platforms: [], canBrowse: false, hosted: false,
+        kstack: [{ id: "k0", label: "KSTACK Configurator", path: "C:\\KSTACK 2.0.50\\KstackConfigurator.exe", found: true, vendors: [], note: "" }],
+        scanned: { computer: "PC", at: "2026-12-08T13:12:00", tools: [{ kind: "kstack", id: "kstack", label: "K-Stack", path: "C:\\KSTACK 2.0.50\\KstackConfigurator.exe", version: "" }] } }),
+    });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    await user.click(await screen.findByRole("button", { name: "Check this PC" }));
+    expect(await screen.findByDisplayValue("C:\\KSTACK 2.0.50\\KstackConfigurator.exe")).toBeInTheDocument();
+    expect(screen.getByLabelText("K-Stack version")).toHaveValue("2.0.50");
+    expect(calls.some((c) => c.key === "POST /api/ide/installations/scan")).toBe(true);
+  });
+});

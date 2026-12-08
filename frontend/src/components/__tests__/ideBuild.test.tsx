@@ -114,7 +114,9 @@ describe("IDE Workspace & Build tab", () => {
     // actions and settings
     expect(screen.getByRole("button", { name: "Open in AURIX Studio" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "AURIX Studio" })).toHaveAttribute("aria-pressed", "true");
+    // the IDE and compiler are shown here and changed in Development Environment Setup
+    expect(screen.getByRole("group", { name: "IDE and compiler" })).toHaveTextContent("AURIX Studio 1.10.6 · TASKING VX");
+    expect(screen.getByRole("button", { name: "Change in Development Environment Setup" })).toBeInTheDocument();
     expect(screen.getByDisplayValue("03_Workspace\\Aurix_TC375_BCM")).toBeInTheDocument();
     // tiles, banner
     expect(screen.getByText("2 new folders")).toBeInTheDocument();
@@ -132,8 +134,8 @@ describe("IDE Workspace & Build tab", () => {
     expect(within(tree).getByText("Excluded")).toBeInTheDocument();
     // ready to build: the blocker is named
     expect(screen.getByRole("list", { name: "Why the build is blocked" })).toHaveTextContent("Wdg is not licensed");
-    // installations: MPLAB X can be located by hand
-    expect(screen.getByRole("button", { name: "Set path" })).toBeInTheDocument();
+    // what is installed moved to Development Environment Setup
+    expect(screen.queryByRole("heading", { name: "Found on this PC" })).toBeNull();
     // last build: log, problems with their source, memory, history
     expect(await screen.findByText("Variable not used".toLowerCase())).toBeInTheDocument();
     expect(screen.getByTestId("build-log")).toHaveTextContent("Build finished: 0 errors, 1 warnings");
@@ -143,7 +145,7 @@ describe("IDE Workspace & Build tab", () => {
     expect(screen.getByRole("list", { name: "Build history" })).toHaveTextContent("Passed · 1 W");
   });
 
-  it("writes new K-Stack folders to the include paths and changes the IDE", async () => {
+  it("writes new K-Stack folders to the include paths and sends the IDE choice to Development Environment Setup", async () => {
     const calls = serve({
       "GET /api/projects/p1/ide": () => view(),
       "GET /api/projects/p1/ide/files": () => files,
@@ -153,12 +155,13 @@ describe("IDE Workspace & Build tab", () => {
       "PUT /api/projects/p1/ide/settings": () => view({ settings: { ...view().settings, ide: "s32ds", toolchain: "arm-gcc" } }),
     });
     const user = userEvent.setup();
-    render(<IdeWorkspacePage project={project} />);
+    const opened: string[] = [];
+    render(<IdeWorkspacePage project={project} onOpenTab={(t) => opened.push(t)} />);
     await user.click(await screen.findByRole("button", { name: "Add to include paths" }));
     await waitFor(() => expect(calls.some((c) => c.key === "POST /api/projects/p1/ide/includes/sync")).toBe(true));
-    await user.click(screen.getByRole("button", { name: "S32 Design Studio" }));
-    await waitFor(() => expect(calls.find((c) => c.key === "PUT /api/projects/p1/ide/settings")?.body).toEqual({ ide: "s32ds" }));
-    expect(await screen.findByRole("button", { name: "Open in S32 Design Studio" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change in Development Environment Setup" }));
+    expect(opened).toEqual(["devenv"]);
+    expect(screen.queryByRole("button", { name: "S32 Design Studio" })).toBeNull();
   });
 
   it("builds: checks licences first, then follows the log and shows the problems", async () => {

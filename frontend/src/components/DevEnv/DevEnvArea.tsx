@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Project } from "../../types/project";
+import { devEnvClient, type DevEnvView, type EnvDraft } from "../../api/devEnvClient";
+import { checkKStack, ideClient, type KStackStatus } from "../../api/ideClient";
+import { KStackAgent } from "../../api/kstackAgent";
+import {
+  PcScanError, checkThisComputer, keepScan, savedScan, scanSummary, scanWithAgent, versionOf, type ToolScan,
+} from "../../api/pcTools";
+import { workspaceClient } from "../../api/workspaceClient";
+import { COMPILER_VERSIONS, WORKSPACE_VERSIONS } from "../Wizard/toolVersions";
+import { AskDialog, InstallationsCard, type Ask } from "../IdeBuild/IdeWorkspacePage";
+import "../IdeBuild/ideBuild.css";
+import "./devEnv.css";
+
+// Development Environment Setup (Software Design): the project directory, K-Stack and its version, the IDE
+// workspace and the compiler and its version, in one place. Layout as in the approved mock-up
+// (https://claude.ai/artifact/YXnfzARh6eCtCdvGvajG7w). K-Stack, IDE & Workspace and Build read these settings.
+
+/** The compiler names of toolVersions.ts for the build's toolchain ids. */
+const COMPILER_NAME: Record<string, string> = {
+  "arm-gcc": "GCC (arm-none-eabi)", tasking: "TASKING", "aurix-gcc": "HighTec GCC", ccrh: "CC-RH",
+};
+
+const DOT: Record<string, string> = { ok: "denv__dot--ok", warn: "denv__dot--warn", error: "denv__dot--err" };
+
+function when(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.toLocaleDateString(undefined, { day: "2-digit", month: "short" })} ${d.toTimeString().slice(0, 5)}`;
+}
+
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab?: (tab: string) => void }) {
+  const id = project.id;
+  const [view, setView] = useState<DevEnvView | null>(null);
+  const [draft, setDraft] = useState<EnvDraft>({});
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; steps?: string[] } | null>(null);
+  const [busy, setBusy] = useState("");
+  const [ask, setAsk] = useState<Ask>(null);
+  const [kstack, setKstack] = useState<KStackStatus | null>(null);
+  const [scan, setScan] = useState<ToolScan | null>(null);
+  const [kstackPaths, setKstackPaths] = useState<string[]>([]);
+  const [location, setLocation] = useState("");
+  const [wsElsewhere, setWsElsewhere] = useState(false);
+  const [wsLocation, setWsLocation] = useState("");
+  const agent = useRef<KStackAgent | null>(null);
+
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+  const act = async (name: string, fn: () => Promise<unknown>) => {
+    setBusy(name);
+    setError(null);
+    try {
+      return await fn();
+    } catch (e) {
+      fail(e);
+      return undefined;
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const load = useCallback(async () => {
+    try {
+      const v = await devEnvClient.view(id);
+      setView(v);
+      setError(null);
+      if (v.hosted) setScan(savedScan());
+      return v;
+    } catch (e) {
+      fail(e);
+      return null;
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void (async () => {
+      const v = await load();
+      workspaceClient.options().then((o) => {
+        setKstackPaths(o.kstack.map((k) => k.path).filter(Boolean));
+        if (!location && o.defaultLocation) setLocation(o.defaultLocation);
+      }).catch(() => undefined);
+      const k = await checkKStack(id, undefined, v?.mcu ?? "").catch(() => null);
+      if (k) setKstack(k.status);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // the values on screen: what is saved, with the engineer's edits over it
+  const cur = useMemo(() => {
+    if (!view) return null;
+    const s = view.settings;
+    return {
+      kstackExe: draft.kstackExe ?? view.kstack.exe, kstackVersion: draft.kstackVersion ?? view.kstack.version,
+      targetDevice: draft.targetDevice ?? (view.kstack.targetDevice || view.mcu),
+      ide: draft.ide ?? s.ide, ideVersion: draft.ideVersion ?? s.ideVersion, toolchain: draft.toolchain ?? s.toolchain,
+      compilerVersion: draft.compilerVersion ?? s.compilerVersion, configuration: draft.configuration ?? s.configuration,
+      sipPath: draft.sipPath ?? s.sipPath,
+    };
+  }, [view, draft]);
+
+  if (!view || !cur) {
+    return (
+      <div className="ideb denv">
+        <div className="ideb__main" style={{ paddingTop: 18 }}>
+          <h1 className="ideb__title">Development Environment Setup</h1>
+          {error ? <div className="ideb__error" role="alert">{error}</div> : <p className="ideb__sub">Loading…</p>}
+        </div>
+      </div>
+    );
+  }
+
+  const changed = (Object.keys(draft) as (keyof EnvDraft)[]).filter((k) => {
+    const saved: Record<string, string> = {
+      kstackExe: view.kstack.exe, kstackVersion: view.kstack.version, targetDevice: view.kstack.targetDevice || view.mcu,
+      ide: view.settings.ide, ideVersion: view.settings.ideVersion, toolchain: view.settings.toolchain,
+      compilerVersion: view.settings.compilerVersion, configuration: view.settings.configuration, sipPath: view.settings.sipPath,
+    };
+    return (draft[k] ?? "") !== (saved[k] ?? "");
+  });
+  const dirty = changed.length > 0;
+  const set = (patch: EnvDraft) => setDraft((d) => ({ ...d, ...patch }));
+
+  const ideDef = view.ides.find((i) => i.id === cur.ide);
+  const pickIde = (ide: string) => {
+    const def = view.ides.find((i) => i.id === ide);
+    const keep = def?.toolchains.some((t) => t.id === cur.toolchain);
+    set({ ide, ...(keep ? {} : { toolchain: def?.toolchains[0]?.id ?? "" }) });
+  };
+  const instIde = view.installations.ides.find((i) => i.id === cur.ide);
+  const instTc = instIde?.toolchains.find((t) => t.id === cur.toolchain);
+  const tcDef = ideDef?.toolchains.find((t) => t.id === cur.toolchain);
+
+  // version lists: what is installed first, then the released versions
+  const foundOf = (kind: "platform" | "compiler" | "kstack", match: (label: string, id: string) => boolean) =>
+    (scan?.tools ?? []).filter((t) => t.kind === kind && match(t.label, t.id)).map(versionOf);
+  const ideVersions = uniq([instIde?.found ? instIde.version : "", ...foundOf("platform", (_l, i) => i === cur.ide),
+    ...(WORKSPACE_VERSIONS[cur.ide] ?? [])]);
+  const compilerVersions = uniq([instTc?.found ? instTc.version : "",
+    ...foundOf("compiler", (l) => !!tcDef && l.toLowerCase().includes(tcDef.label.toLowerCase().split(" ")[0])),
+    ...(COMPILER_VERSIONS[COMPILER_NAME[cur.toolchain] ?? ""] ?? [])]);
+  const kstackFound = uniq([...kstackPaths, ...(scan?.tools ?? []).filter((t) => t.kind === "kstack").map((t) => t.path)]);
+  const kstackVersions = uniq([kstack?.version ?? "", ...(scan?.tools ?? []).filter((t) => t.kind === "kstack").map(versionOf)]);
+
+  const save = () => act("save", async () => {
+    const body: EnvDraft = {};
+    for (const k of changed) (body as Record<string, string>)[k] = (draft[k] ?? "") as string;
+    const v = await devEnvClient.save(id, body);
+    setView(v);
+    setDraft({});
+    setNotice({ text: v.record.id ? `Saved as ${v.record.id}.` : "Saved." });
+  });
+  const apply = () => act("apply", async () => {
+    if (dirty) {
+      const body: EnvDraft = {};
+      for (const k of changed) (body as Record<string, string>)[k] = (draft[k] ?? "") as string;
+      await devEnvClient.save(id, body);
+      setDraft({});
+    }
+    const v = await devEnvClient.apply(id);
+    setView(v);
+    setNotice({ text: "Applied to the project: the K-Stack project and the IDE project were written from these settings.", steps: v.steps });
+  });
+  const createFolder = () => act("folder", async () => {
+    const v = await devEnvClient.createFolder(id, location.trim(), wsElsewhere ? wsLocation.trim() : "");
+    setView(v);
+    setNotice({ text: `Project folder made: ${v.project.root}.` });
+  });
+
+  /** One click: the PC app scans itself; on the hosted site the KStack Local Agent on this PC scans it. */
+  const checkPc = () => act("scan", async () => {
+    let found: ToolScan | null = null;
+    if (view.hosted) {
+      try {
+        found = await scanWithAgent((agent.current ??= new KStackAgent()), (code) => setNotice({ text: `Confirm the code ${code} in the K-Stack dialog on your PC.` }));
+      } catch (e) {
+        if (e instanceof PcScanError && e.reason === "no-agent")
+          throw new Error("The KStack Local Agent is not running on this PC: start it (tray icon) and check again.");
+        throw e;
+      }
+      keepScan(found);
+    } else {
+      const [inst, o] = await Promise.all([ideClient.scan(), checkThisComputer().catch(() => null)]);
+      setView((v) => (v ? { ...v, installations: inst } : v));
+      found = (o?.scanned as ToolScan | null | undefined) ?? null;
+      if (o) setKstackPaths(o.kstack.map((k) => k.path).filter(Boolean));
+    }
+    setScan(found);
+    setNotice({ text: found ? scanSummary(found) : "Checked this PC." });
+    // nothing chosen yet: take what was found
+    const k = found?.tools.find((t) => t.kind === "kstack");
+    if (k && !cur.kstackExe) set({ kstackExe: k.path, ...(cur.kstackVersion ? {} : { kstackVersion: versionOf(k) }) });
+  });
+
+  const issues = view.checks.filter((c) => c.level !== "ok").length;
+  const errors = view.checks.filter((c) => c.level === "error").length;
+  const tile = (ok: boolean | null) => (ok === null ? "ideb__warn" : ok ? "ideb__ok" : "ideb__err");
+  const ideOk = view.installed.ide ? ["ok", "unknown"].includes(view.installed.ide.status) : false;
+  const tcOk = view.installed.compiler ? ["ok", "unknown"].includes(view.installed.compiler.status) : false;
+
+  return (
+    <div className="ideb denv" data-testid="dev-env">
+      <div className="ideb__main" style={{ paddingTop: 14 }}>
+        <div className="ideb__head">
+          <div style={{ maxWidth: 760 }}>
+            <h1 className="ideb__title">Development Environment Setup</h1>
+            <p className="ideb__sub">One place for the tools this project is built with: the project directory, K-Stack and its version,
+              the IDE workspace, and the compiler and its version. K-Stack, IDE &amp; Workspace and Build read their settings from here.</p>
+          </div>
+          <div className="ideb__actions">
+            <button type="button" className="ideb__btn" disabled={!!busy} aria-busy={busy === "scan"} onClick={() => void checkPc()}>
+              {busy === "scan" ? "Checking this PC…" : "Check this PC"}</button>
+            <button type="button" className="ideb__btn ideb__btn--hi" disabled={!!busy || !dirty} onClick={() => void save()}>
+              {busy === "save" ? "Saving…" : "Save environment"}</button>
+            <button type="button" className="ideb__btn ideb__btn--go" disabled={!!busy || !view.created} onClick={() => void apply()}
+              title={view.created ? "Write the K-Stack project and the IDE project from these settings" : "Create the project folder first"}>
+              {busy === "apply" ? "Applying…" : "Apply to project"}</button>
+          </div>
+        </div>
+
+        {error && <div className="ideb__error" role="alert">{error}</div>}
+        {notice && (
+          <div className="ideb__notice" role="status">
+            {notice.text} <button type="button" className="ideb__link" onClick={() => setNotice(null)}>Close</button>
+            {notice.steps && notice.steps.length > 0 && <ul>{notice.steps.map((st) => <li key={st}>{st}</li>)}</ul>}
+          </div>
+        )}
+        {dirty && <div className="ideb__banner" role="status"><span>{changed.length} change{changed.length === 1 ? "" : "s"} not saved yet.</span>
+          <button type="button" className="ideb__bannerbtn" onClick={() => setDraft({})}>Undo</button></div>}
+        {view.hosted && (
+          <div className="ideb__notice">This site runs on a server: Check this PC asks the KStack Local Agent on your PC. Builds run in the IDE on your PC.</div>
+        )}
+
+        <div className="denv__tiles">
+          <div className="ideb__tile"><div className="ideb__k">K-Stack</div>
+            <div className={`ideb__tilev ${tile(kstack ? kstack.connected : null)}`}>{cur.kstackVersion || kstack?.version || "Version not stated"}</div>
+            <div className="ideb__tilen">{kstack ? kstack.text : "Checking the K-Stack agent…"}</div></div>
+          <div className="ideb__tile"><div className="ideb__k">IDE</div>
+            <div className={`ideb__tilev ${tile(ideOk)}`}>{ideDef?.label ?? cur.ide}</div>
+            <div className="ideb__tilen">{view.installed.ide?.found ? `installed ${view.installed.ide.version}` : "not installed here"}</div></div>
+          <div className="ideb__tile"><div className="ideb__k">Compiler</div>
+            <div className={`ideb__tilev ${tile(tcOk)}`}>{tcDef?.label ?? cur.toolchain}</div>
+            <div className="ideb__tilen">{view.installed.compiler?.found ? `installed ${view.installed.compiler.version}` : "not installed here"}</div></div>
+          <div className="ideb__tile"><div className="ideb__k">Environment</div>
+            <div className={`ideb__tilev ${errors ? "ideb__err" : issues ? "ideb__warn" : "ideb__ok"}`}>{issues ? `${issues} to look at` : "Ready to build"}</div>
+            <div className="ideb__tilen">MCU {view.mcu || "not chosen"}</div></div>
+        </div>
+
+        <div className="denv__cols">
+          <div className="denv__left">
+            {/* 1 · project directory */}
+            <section className="ideb__card ideb__pad denv__sec" aria-label="Project directory">
+              <h2 className="ideb__h3">1 · Project directory</h2>
+              {view.created ? (
+                <>
+                  <label className="ideb__lbl">Project folder<input className="ideb__input ideb__mono" readOnly value={view.project.root} /></label>
+                  <div className="denv__tree ideb__mono" aria-label="Project folders">
+                    <div className="ideb__dim">{view.project.root}</div>
+                    {view.project.folders.map((f) => (
+                      <div key={f.key} className="denv__treerow">
+                        <span className="denv__tname">{f.name}</span>
+                        <span className="denv__tpurpose">{f.elsewhere ? `Not used: the workspace is in ${f.path}` : f.purpose}</span>
+                        <span className={f.exists || view.hosted ? "ideb__ok" : "ideb__err"}>{f.exists ? "exists" : view.hosted ? "on your PC" : "missing"}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="ideb__small" style={{ margin: 0 }}>This project has no project folder yet. It holds 01_User_Data, 02_KStack, 03_Workspace and 04_AI_Data.</p>
+                  <label className="ideb__lbl">Where the project folder goes
+                    <input className="ideb__input ideb__mono" value={location} placeholder="D:\ECU Projects" onChange={(e) => setLocation(e.target.value)} /></label>
+                  <fieldset className="ideb__fs">
+                    <legend className="ideb__legend">Workspace folder</legend>
+                    <label className="denv__radio"><input type="radio" name="denv-ws" checked={!wsElsewhere} onChange={() => setWsElsewhere(false)} /> Inside the project folder, in 03_Workspace</label>
+                    <label className="denv__radio"><input type="radio" name="denv-ws" checked={wsElsewhere} onChange={() => setWsElsewhere(true)} /> In another folder</label>
+                    {wsElsewhere && <input className="ideb__input ideb__mono" aria-label="Workspace folder" placeholder="D:\Workspaces" value={wsLocation} onChange={(e) => setWsLocation(e.target.value)} />}
+                  </fieldset>
+                  <div><button type="button" className="ideb__btn ideb__btn--hi" disabled={!!busy || !location.trim()} onClick={() => void createFolder()}>
+                    {busy === "folder" ? "Creating…" : "Create project folder"}</button></div>
+                </>
+              )}
+            </section>
+
+            {/* 2 · K-Stack */}
+            <section className="ideb__card ideb__pad denv__sec" aria-label="K-Stack">
+              <div className="ideb__row" style={{ justifyContent: "space-between" }}>
+                <h2 className="ideb__h3">2 · K-Stack</h2>
+                <span className={`ideb__small ${kstack?.connected ? "ideb__ok" : "ideb__warn"}`}>{kstack ? kstack.text : "Checking…"}</span>
+              </div>
+              <div className="denv__grid">
+                <label className="ideb__lbl">K-Stack version
+                  <input className="ideb__input" list="denv-kv" value={cur.kstackVersion} placeholder="For example 2.0.50" onChange={(e) => set({ kstackVersion: e.target.value })} />
+                  <datalist id="denv-kv">{kstackVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
+                <label className="ideb__lbl">Target device in K-Stack
+                  <input className="ideb__input ideb__mono" value={cur.targetDevice} placeholder="For example S32K144" onChange={(e) => set({ targetDevice: e.target.value })} /></label>
+                <label className="ideb__lbl denv__wide">K-Stack program
+                  <input className="ideb__input ideb__mono" list="denv-kexe" value={cur.kstackExe} placeholder="C:\Program Files\KSTACK Configurator\KstackConfigurator.exe"
+                    onChange={(e) => set({ kstackExe: e.target.value })} />
+                  <datalist id="denv-kexe">{kstackFound.map((p) => <option key={p} value={p} />)}</datalist></label>
+                <label className="ideb__lbl denv__wide">K-Stack project directory
+                  <input className="ideb__input ideb__mono" readOnly value={view.kstack.kpaPath || view.kstack.folder || "Made with the project folder (02_KStack)"} /></label>
+              </div>
+              <p className="ideb__small" style={{ margin: 0 }}>The crystal and MCU peripherals stay with the K-Stack configuration:{" "}
+                <button type="button" className="ideb__link" onClick={() => onOpenTab?.("kstack")}>open K-Stack</button>.</p>
+            </section>
+
+            {/* 3 · IDE workspace */}
+            <section className="ideb__card ideb__pad denv__sec" aria-label="IDE workspace">
+              <h2 className="ideb__h3">3 · IDE workspace</h2>
+              <div className="ideb__seg" role="group" aria-label="IDE">
+                {view.ides.map((i) => (
+                  <button key={i.id} type="button" className="ideb__segbtn" aria-pressed={cur.ide === i.id} disabled={!!busy}
+                    onClick={() => cur.ide !== i.id && pickIde(i.id)}>{i.label}</button>
+                ))}
+              </div>
+              <div className="denv__grid">
+                <label className="ideb__lbl">IDE version
+                  <input className="ideb__input" list="denv-iv" value={cur.ideVersion} placeholder={ideVersions[0] || "Version"} onChange={(e) => set({ ideVersion: e.target.value })} />
+                  <datalist id="denv-iv">{ideVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
+                <label className="ideb__lbl">Configuration
+                  <select className="ideb__input" value={cur.configuration} onChange={(e) => set({ configuration: e.target.value })}>
+                    <option>Debug</option><option>Release</option></select></label>
+                <label className="ideb__lbl denv__wide">SIP / SDK package
+                  <input className="ideb__input ideb__mono" value={cur.sipPath} placeholder="Folder of the SIP or SDK" onChange={(e) => set({ sipPath: e.target.value })} /></label>
+                <label className="ideb__lbl denv__wide">IDE workspace folder
+                  <input className="ideb__input ideb__mono" readOnly value={view.settings.workspaceFolder || "Made with the project folder (03_Workspace)"} /></label>
+              </div>
+              <p className="ideb__small" style={{ margin: 0 }}>Supported: {ideDef?.rangeText || "any version"}. Apply to project makes the IDE project for this IDE.</p>
+            </section>
+
+            {/* 4 · compiler */}
+            <section className="ideb__card ideb__pad denv__sec" aria-label="Compiler">
+              <h2 className="ideb__h3">4 · Compiler</h2>
+              <div className="denv__grid">
+                <label className="ideb__lbl">Compiler
+                  <select className="ideb__input" value={cur.toolchain} onChange={(e) => set({ toolchain: e.target.value })}>
+                    {(ideDef?.toolchains ?? []).map((t) => {
+                      const f = instIde?.toolchains.find((x) => x.id === t.id);
+                      return <option key={t.id} value={t.id}>{t.label}{f?.found ? ` (found ${f.version || ""})`.replace(" )", ")") : ""}</option>;
+                    })}
+                  </select></label>
+                <label className="ideb__lbl">Compiler version
+                  <input className="ideb__input" list="denv-cv" value={cur.compilerVersion} placeholder={compilerVersions[0] || "Version"} onChange={(e) => set({ compilerVersion: e.target.value })} />
+                  <datalist id="denv-cv">{compilerVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
+                <label className="ideb__lbl denv__wide">Compiler path
+                  <input className="ideb__input ideb__mono" readOnly value={instTc?.found ? instTc.path : "Not found on this PC"} /></label>
+              </div>
+              <p className={`ideb__small ${instTc && !instTc.found && !view.hosted ? "ideb__err" : ""}`} style={{ margin: 0 }}>
+                Supported: {tcDef?.rangeText || "any version"}.{instTc && !instTc.found && !view.hosted ? " Not found on this PC: install it, choose another, or set its path. Build stays blocked until then." : ""}</p>
+            </section>
+          </div>
+
+          <div className="denv__right">
+            {view.hosted ? (
+              <section className="ideb__card ideb__pad denv__sec" aria-label="Found on this PC">
+                <h2 className="ideb__h3">Found on this PC</h2>
+                {scan ? (
+                  <div className="ideb__scroll"><table className="ideb__table ideb__table--tight">
+                    <thead><tr><th>Tool</th><th>Installed</th><th>Where</th></tr></thead>
+                    <tbody>{scan.tools.map((t) => (
+                      <tr key={`${t.kind}-${t.path}`}><td>{t.label}</td><td className="ideb__mono">{versionOf(t) || "?"}</td><td className="ideb__mono ideb__small">{t.path}</td></tr>
+                    ))}</tbody>
+                  </table></div>
+                ) : <p className="ideb__small" style={{ margin: 0 }}>Not checked yet: press Check this PC.</p>}
+                {scan && <p className="ideb__small" style={{ margin: 0 }}>{scanSummary(scan)}</p>}
+              </section>
+            ) : (
+              <InstallationsCard view={{ installations: view.installations, settings: { ide: cur.ide, toolchain: cur.toolchain } }} busy={!!busy}
+                setAsk={setAsk} act={act} onInstallations={(installations) => setView((v) => (v ? { ...v, installations } : v))} />
+            )}
+
+            <section className="ideb__card ideb__pad denv__sec" aria-label="Environment check">
+              <h2 className="ideb__h3">Environment check</h2>
+              <ul className="denv__checks">
+                {view.checks.map((c) => (
+                  <li key={c.text}><span className={`denv__dot ${DOT[c.level]}`} aria-label={c.level === "ok" ? "OK" : c.level === "warn" ? "Check" : "Problem"} />{c.text}</li>
+                ))}
+              </ul>
+              {dirty && <p className="ideb__small" style={{ margin: 0 }}>The check is for the saved settings: save to check your changes.</p>}
+            </section>
+
+            <section className="ideb__card ideb__pad denv__sec" aria-label="Environment record">
+              <div className="ideb__row" style={{ justifyContent: "space-between" }}>
+                <h2 className="ideb__h3">Environment record</h2>
+                <span className="ideb__small ideb__mono">{view.record.id || "Not saved yet"} · {view.record.short}</span>
+              </div>
+              <p className="ideb__small" style={{ margin: 0 }}>Saved with the project and written into every build and software release, so a release can be rebuilt with the same tools.</p>
+              {view.record.history.length === 0 ? <p className="ideb__small" style={{ margin: 0 }}>No changes saved here yet.</p> : (
+                <ul className="denv__hist" aria-label="Environment history">
+                  {view.record.history.map((h) => (
+                    <li key={h.id}>
+                      <span className="ideb__mono ideb__dim">{h.id} · {when(h.at)}{h.by ? ` · ${h.by}` : ""}</span>
+                      <span>{h.changes.map((c) => `${c.label} ${c.new || "(none)"}${c.old ? ` (was ${c.old})` : ""}`).join("; ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </div>
+      </div>
+      {ask && <AskDialog ask={ask} close={() => setAsk(null)} />}
+    </div>
+  );
+}
