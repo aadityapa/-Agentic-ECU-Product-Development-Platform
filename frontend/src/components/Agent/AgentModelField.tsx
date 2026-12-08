@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { agentClient, usd, type Access, type ProjectAgentSettings } from "../../api/agentClient";
+import { agentClient, usd, type Access, type ModelInfo, type ProjectAgentSettings } from "../../api/agentClient";
 import "./agent.css";
 
 /** The models this engineer may use, from the administrator's settings. Loaded once per page. */
@@ -31,8 +31,12 @@ export function AgentModelField({ value, onChange, label = "AI model for this pr
         <span className="field__label">{label}</span>
         <select className="field__input" aria-label={label} value={value} disabled={disabled || !acc.models.length}
           onChange={(e) => onChange(e.target.value)}>
-          {acc.models.map((m) => (
-            <option key={m.id} value={m.id}>{m.id} · {m.use.toLowerCase()}{m.id === acc.defaultModel ? " (default)" : ""}</option>
+          {groups(acc.models).map(([provider, ms]) => (
+            <optgroup key={provider} label={provider}>
+              {ms.map((m) => (
+                <option key={m.id} value={m.id}>{m.id} · {m.use.toLowerCase()}{m.id === acc.defaultModel ? " (default)" : ""}</option>
+              ))}
+            </optgroup>
           ))}
           {acc.notAllowed.map((m) => (
             <option key={m.id} value={m.id} disabled>{m.id} · not allowed for you, ask your admin</option>
@@ -40,7 +44,7 @@ export function AgentModelField({ value, onChange, label = "AI model for this pr
         </select>
       </label>
       {!acc.keyConfigured && acc.models.length > 0 && (
-        <p className="agent__warn agent__small">The administrator has not set the OpenAI API key yet.</p>
+        <p className="agent__warn agent__small">The administrator has not added an AI provider's API key yet.</p>
       )}
       {!acc.models.length && <p className="agent__warn agent__small">No model is allowed for your account yet. Ask your administrator.</p>}
       {acc.monthlyLimitUsd !== null && (
@@ -48,6 +52,16 @@ export function AgentModelField({ value, onChange, label = "AI model for this pr
       )}
     </div>
   );
+}
+
+/** The models by provider, in the order the server lists them. */
+function groups(models: ModelInfo[]): [string, ModelInfo[]][] {
+  const out = new Map<string, ModelInfo[]>();
+  for (const m of models) {
+    const k = m.providerLabel ?? m.provider;
+    out.set(k, [...(out.get(k) ?? []), m]);
+  }
+  return [...out.entries()];
 }
 
 /** The project's AI agent settings, in the project's Settings tab. */
@@ -76,7 +90,7 @@ export function ProjectAgentSettingsCard({ projectId }: { projectId: string }) {
     <fieldset className="card agent__settings">
       <legend>AI agent</legend>
       <AgentModelField label="Model for this project" value={model} onChange={(m) => { setModel(m); if (m !== s.model) save({ model: m }); }} />
-      <p className="agent__dim agent__small">Only the models your administrator allowed for you are listed. The API key and limits are set by the administrator.</p>
+      <p className="agent__dim agent__small">Only the models your administrator allowed for you are listed. The API keys and limits are set by the administrator.</p>
       <label className="field">
         <span className="field__label">Max steps per run (up to {acc.maxSteps})</span>
         <input className="field__input agent__steps-in" type="number" min={1} max={acc.maxSteps} placeholder={String(acc.maxSteps)}

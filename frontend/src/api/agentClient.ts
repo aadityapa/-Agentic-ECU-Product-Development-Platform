@@ -1,7 +1,10 @@
 // The project AI agent (per project) and its studio-wide settings (administrator).
-// The OpenAI key never reaches the browser: only its source and last four characters.
+// An API key never reaches the browser: only its source and last four characters.
 
-export interface ModelInfo { id: string; provider: "openai"; label: string; use: string; inPerM: number; outPerM: number }
+export type ProviderId = "openai" | "anthropic" | "google" | "xai" | "deepseek" | "mistral";
+export interface ModelInfo {
+  id: string; provider: ProviderId; providerLabel?: string; label: string; use: string; inPerM: number; outPerM: number; custom?: boolean;
+}
 
 export interface Access {
   username: string;
@@ -53,6 +56,7 @@ export interface AgentState { settings: ProjectAgentSettings; model: string; mem
 
 export interface AdminConfig {
   models: Record<string, boolean>;
+  customModels: ModelInfo[];
   defaultModel: string;
   maxOutputTokens: number;
   maxSteps: number;
@@ -66,9 +70,11 @@ export interface AdminConfig {
   users: Record<string, UserAccess>;
 }
 export interface UserAccess { agent: boolean; models: string[]; monthlyLimitUsd: number | null }
-export interface KeyStatus { configured: boolean; source: "" | "env" | "stored"; sourceText: string; last4: string }
+export interface KeyStatus { provider: ProviderId; configured: boolean; source: "" | "env" | "stored"; sourceText: string; last4: string }
+/** An AI provider: its key status and how many models it has (shown once the key is set). */
+export interface ProviderInfo { id: ProviderId; label: string; env: string; placeholder: string; keyUrl: string; models: number; key: KeyStatus }
 export interface UserRow extends UserAccess { username: string; name: string; role: "admin" | "engineer"; custom: boolean; usedUsd: number }
-export interface AdminState { config: AdminConfig; key: KeyStatus; models: ModelInfo[]; tools: Record<string, string>; lockedTools: string[]; users: UserRow[] }
+export interface AdminState { config: AdminConfig; providers: ProviderInfo[]; models: ModelInfo[]; tools: Record<string, string>; lockedTools: string[]; users: UserRow[] }
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
@@ -102,9 +108,10 @@ export const agentClient = {
   clearMemory: (projectId: string): Promise<void> => send("DELETE", `${P(projectId)}/memory`).then((r) => json<void>(r)),
   admin: (): Promise<AdminState> => fetch("/api/admin/ai").then((r) => json<AdminState>(r)),
   saveAdmin: (c: Partial<AdminConfig>): Promise<AdminState> => send("PUT", "/api/admin/ai", c).then((r) => json<AdminState>(r)),
-  setKey: (key: string): Promise<KeyStatus> => send("PUT", "/api/admin/ai/key", { key }).then((r) => json<KeyStatus>(r)),
-  testKey: (): Promise<{ ok: boolean; message: string }> =>
-    send("POST", "/api/admin/ai/test").then((r) => json<{ ok: boolean; message: string }>(r)),
+  setKey: (provider: ProviderId, key: string): Promise<KeyStatus> =>
+    send("PUT", "/api/admin/ai/key", { provider, key }).then((r) => json<KeyStatus>(r)),
+  testKey: (provider: ProviderId): Promise<{ ok: boolean; message: string }> =>
+    send("POST", "/api/admin/ai/test", { provider }).then((r) => json<{ ok: boolean; message: string }>(r)),
 };
 
 export const usd = (x: number) => `$${x < 0.01 && x > 0 ? x.toFixed(3) : x.toFixed(2)}`;

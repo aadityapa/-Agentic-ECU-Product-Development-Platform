@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { agentClient, usd, type AdminConfig, type AdminState, type KeyStatus, type UserAccess } from "../../api/agentClient";
+import { agentClient, usd, type AdminConfig, type AdminState, type ModelInfo, type ProviderId, type ProviderInfo, type UserAccess } from "../../api/agentClient";
 import "./agent.css";
 
-/** Administrator: the OpenAI API key, the models the studio offers, and who may use which model. */
+/** Administrator: one API key per AI provider, the models the studio offers (only those of providers with a key),
+ *  and who may use which model. */
 /** Rendered at the end of <body>: a parent with a transform or backdrop filter would otherwise trap the fixed page. */
 const onTop = (n: ReactNode) => createPortal(n, document.body);
 
@@ -34,6 +35,17 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
       <button type="button" className="btn btn--sm" onClick={onClose}>Close</button></div>);
   }
   const set = (p: Partial<AdminConfig>) => setCfg({ ...cfg, ...p });
+  /** A key was saved or removed: the listed models change; edits not saved yet stay. */
+  const refresh = async () => {
+    const fresh = await agentClient.admin();
+    setSt(fresh);
+    setCfg({ ...cfg, models: { ...fresh.config.models, ...cfg.models }, defaultModel: fresh.config.defaultModel });
+  };
+  const saveKey = (pid: ProviderId, v: string) => run(async () => { await agentClient.setKey(pid, v); await refresh(); },
+    v ? "Key saved on the server. Its models are listed below." : "Key removed. Its models are no longer offered.");
+  const addModel = (m: Partial<ModelInfo>) => run(async () => load(await agentClient.saveAdmin({ ...cfg, customModels: [...cfg.customModels, m as ModelInfo] })), "Model added and saved.");
+  const removeModel = (id: string) => run(async () => load(await agentClient.saveAdmin({ ...cfg, customModels: cfg.customModels.filter((m) => m.id !== id) })), "Model removed and saved.");
+  const withKey = st.providers.filter((p) => p.key.configured);
   const access = (u: string): UserAccess => cfg.users[u] ?? st.users.find((r) => r.username === u) ?? cfg.newUser;
   const setUser = (u: string, p: Partial<UserAccess>) => set({ users: { ...cfg.users, [u]: { ...access(u), ...p } } });
   const on = st.models.filter((m) => cfg.models[m.id]);
@@ -55,33 +67,45 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
       {note && <p className="acct__note" role="status">{note}</p>}
       {error && <p className="wiz__error" role="alert">{error}</p>}
 
-      <div className="aadm__grid">
-        <section className="agent__card" aria-label="API key">
-          <h3 className="agent__h">1. OpenAI API key</h3>
-          <KeyCard k={st.key} busy={busy}
-            onSave={(v) => run(async () => { const k = await agentClient.setKey(v); setSt({ ...st, key: k }); }, "Key saved on the server.")}
-            onTest={() => void run(async () => { const r = await agentClient.testKey(); if (!r.ok) throw new Error(r.message); setNote(r.message); }, "")} />
-          <p className="agent__dim agent__small">One key runs every model. Only the administrator sees this. On AWS the key can also come from OPENAI_API_KEY in the server's secrets file, the same key the rest of the studio uses.</p>
-        </section>
+      <section className="agent__card" aria-label="AI providers and API keys">
+        <h3 className="agent__h">1. AI providers and API keys</h3>
+        <p className="agent__dim agent__small">Add the key of each provider you want to use. A provider's models are listed under Models only after its key is added.
+          Keys stay on the server; only the administrator sees this. On AWS a key can also come from the server's secrets file (for example OPENAI_API_KEY or ANTHROPIC_API_KEY).</p>
+        <div className="aadm__providers">
+          {st.providers.map((p) => (
+            <KeyCard key={p.id} p={p} busy={busy} onSave={(v) => saveKey(p.id, v)}
+              onTest={() => void run(async () => { const r = await agentClient.testKey(p.id); if (!r.ok) throw new Error(r.message); setNote(r.message); }, "")} />
+          ))}
+        </div>
+      </section>
 
-        <section className="agent__card" aria-label="Models">
+      <div className="aadm__grid">
+        <section className="agent__card aadm__wide" aria-label="Models">
           <h3 className="agent__h">2. Models offered in the studio</h3>
+          {st.models.length === 0 ? (
+            <p className="agent__warn agent__small">No models yet. Add an API key above and that provider's models appear here.</p>
+          ) : (
           <table className="agent__table">
-            <thead><tr><th>On</th><th>Model</th><th>Use for</th><th>Price / 1M tokens</th><th>Default</th></tr></thead>
+            <thead><tr><th>On</th><th>Provider</th><th>Model</th><th>Use for</th><th>Price / 1M tokens</th><th>Default</th><th /></tr></thead>
             <tbody>
               {st.models.map((m) => (
                 <tr key={m.id}>
                   <td><input type="checkbox" aria-label={`${m.label} on`} checked={!!cfg.models[m.id]}
                     onChange={(e) => set({ models: { ...cfg.models, [m.id]: e.target.checked } })} /></td>
+                  <td className="agent__dim">{m.providerLabel ?? m.provider}</td>
                   <td className="mono">{m.id}</td>
                   <td>{m.use}</td>
                   <td className="mono">{usd(m.inPerM)} in · {usd(m.outPerM)} out</td>
                   <td><input type="radio" name="aadm-default" aria-label={`${m.label} default`} disabled={!cfg.models[m.id]}
                     checked={cfg.defaultModel === m.id} onChange={() => set({ defaultModel: m.id })} /></td>
+                  <td>{m.custom && <button type="button" className="agent__x" aria-label={`Remove model ${m.id}`} disabled={busy}
+                    onClick={() => void removeModel(m.id)}>×</button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          )}
+          {withKey.length > 0 && <AddModel providers={withKey} busy={busy} onAdd={addModel} />}
           <div className="aadm__nums">
             <label className="field"><span className="field__label">Max output tokens</span>
               <input className="field__input" type="number" min={1000} max={64000} value={cfg.maxOutputTokens} onChange={(e) => set({ maxOutputTokens: Number(e.target.value) })} /></label>
@@ -169,34 +193,70 @@ export function AgentAdmin({ onClose }: { onClose: () => void }) {
   );
 }
 
-const short = (label: string) => label.replace("GPT-", "");
+const short = (label: string) => label.replace(/^(GPT-|Claude |Gemini )/, "");
 
-/** The OpenAI key: status, last four characters, replace, and test. The key is never shown again. */
-function KeyCard({ k, busy, onSave, onTest }: { k: KeyStatus; busy: boolean; onSave: (key: string) => Promise<boolean>; onTest: () => void }) {
+/** One provider's key: status, last four characters, replace, remove and test. The key is never shown again. */
+function KeyCard({ p, busy, onSave, onTest }: { p: ProviderInfo; busy: boolean; onSave: (key: string) => Promise<boolean>; onTest: () => void }) {
   const [key, setKey] = useState("");
+  const k = p.key;
   return (
-    <div className="aadm__keybox">
+    <div className="aadm__keybox" role="group" aria-label={p.label}>
       <div className="aadm__key">
         <div>
-          <div className="agent__dim agent__small">OpenAI API key</div>
-          <div className="mono">{k.configured ? `sk-••••••••${k.last4}` : "Not set"}</div>
-          <div className="agent__dim agent__small">{k.sourceText}</div>
+          <div className="aadm__pname">{p.label}</div>
+          {k.configured && <div className="mono">••••••••{k.last4}</div>}
+          <div className="agent__dim agent__small">{k.configured ? `${k.sourceText} · ${p.models} model${p.models === 1 ? "" : "s"}` : `${p.models} model${p.models === 1 ? "" : "s"} once the key is added`}</div>
         </div>
-        <span className={k.configured ? "agent__ok" : "agent__warn"}>● {k.configured ? "Set" : "Missing"}</span>
+        <span className={k.configured ? "agent__ok" : "agent__dim"}>● {k.configured ? "Set" : "Not set"}</span>
       </div>
       {k.source === "env" ? (
-        <p className="agent__dim agent__small">The server's environment provides this key; change it there.</p>
+        <p className="agent__dim agent__small">The server's environment provides this key ({p.env}); change it there.</p>
       ) : (
         <form className="aadm__keyform" onSubmit={(e) => { e.preventDefault(); void onSave(key).then((ok) => { if (ok) setKey(""); }); }}>
           <label className="field"><span className="field__label">{k.configured ? "Replace key" : "Enter key"}</span>
-            <input className="field__input" type="password" autoComplete="off" spellCheck={false} aria-label="OpenAI API key"
-              placeholder="sk-…" value={key} onChange={(e) => setKey(e.target.value)} /></label>
+            <input className="field__input" type="password" autoComplete="off" spellCheck={false} aria-label={`${p.label} API key`}
+              placeholder={p.placeholder || "API key"} value={key} onChange={(e) => setKey(e.target.value)} /></label>
           <button type="submit" className="btn btn--sm" disabled={!key.trim() || busy}>Save key</button>
         </form>
       )}
       <div className="agent__actions">
-        <button type="button" className="btn btn--sm" disabled={!k.configured || busy} onClick={onTest}>Test connection</button>
+        <button type="button" className="btn btn--sm" disabled={!k.configured || busy} onClick={onTest} aria-label={`Test ${p.label}`}>Test connection</button>
+        {k.source === "stored" && (
+          <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void onSave("")} aria-label={`Remove ${p.label} key`}>Remove key</button>
+        )}
+        {!k.configured && <a className="aadm__getkey" href={p.keyUrl} target="_blank" rel="noreferrer">Get a key</a>}
       </div>
     </div>
+  );
+}
+
+/** A model of a provider that is not in the list: its id as the provider names it, and its price (for the spend limits). */
+function AddModel({ providers, busy, onAdd }: { providers: ProviderInfo[]; busy: boolean; onAdd: (m: Partial<ModelInfo>) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const empty = { provider: providers[0].id, id: "", label: "", inPerM: "", outPerM: "" };
+  const [m, setM] = useState(empty);
+  if (!open) return <button type="button" className="btn btn--sm aadm__addbtn" onClick={() => setOpen(true)}>Add a model</button>;
+  const ok = m.id.trim() && m.inPerM !== "" && m.outPerM !== "";
+  return (
+    <form className="aadm__addmodel" aria-label="Add a model" onSubmit={(e) => {
+      e.preventDefault();
+      void onAdd({ provider: m.provider as ProviderId, id: m.id.trim(), label: m.label.trim() || m.id.trim(), inPerM: Number(m.inPerM), outPerM: Number(m.outPerM) })
+        .then((done) => { if (done) { setM(empty); setOpen(false); } });
+    }}>
+      <label className="field"><span className="field__label">Provider</span>
+        <select className="field__input" value={m.provider} onChange={(e) => setM({ ...m, provider: e.target.value as ProviderId })}>
+          {providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select></label>
+      <label className="field"><span className="field__label">Model id</span>
+        <input className="field__input mono" value={m.id} onChange={(e) => setM({ ...m, id: e.target.value })} placeholder="as the provider names it" /></label>
+      <label className="field"><span className="field__label">Name</span>
+        <input className="field__input" value={m.label} onChange={(e) => setM({ ...m, label: e.target.value })} placeholder="optional" /></label>
+      <label className="field"><span className="field__label">$ / 1M in</span>
+        <input className="field__input aadm__lim" type="number" min={0} step={0.01} value={m.inPerM} onChange={(e) => setM({ ...m, inPerM: e.target.value })} /></label>
+      <label className="field"><span className="field__label">$ / 1M out</span>
+        <input className="field__input aadm__lim" type="number" min={0} step={0.01} value={m.outPerM} onChange={(e) => setM({ ...m, outPerM: e.target.value })} /></label>
+      <button type="submit" className="btn btn--sm btn--primary" disabled={!ok || busy}>Add</button>
+      <button type="button" className="btn btn--sm" onClick={() => { setM(empty); setOpen(false); }}>Cancel</button>
+    </form>
   );
 }

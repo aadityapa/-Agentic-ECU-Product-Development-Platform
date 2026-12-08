@@ -107,7 +107,7 @@ export function AgentPanel({ project }: { project: Project }) {
 
         {!access.agent && <p className="agent__banner" role="status">The agent is turned off for your account. Ask your administrator.</p>}
         {access.agent && !access.keyConfigured && (
-          <p className="agent__banner" role="status">The administrator has not set the OpenAI API key yet{access.role === "admin" ? ": open AI models and access above" : ". Ask your administrator"}.</p>
+          <p className="agent__banner" role="status">The administrator has not added an AI provider's API key yet{access.role === "admin" ? ": open AI models and access above" : ". Ask your administrator"}.</p>
         )}
 
         <div className="agent__chat" aria-live="polite">

@@ -59,7 +59,7 @@ echo  ERROR: could not create the Python environment.
 goto fail
 
 :check_deps
-"%VPY%" -c "import fastapi, uvicorn, pydantic, multipart, openpyxl, pypdf, docx" >nul 2>&1
+"%VPY%" -c "import fastapi, uvicorn, pydantic, multipart, openpyxl, pypdf, docx, anthropic" >nul 2>&1
 if not errorlevel 1 goto backend_ready
 
 :install_deps

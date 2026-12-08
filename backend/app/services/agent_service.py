@@ -1,5 +1,7 @@
-"""The project AI agent: the engineer gives a task in plain words, the OpenAI model works
-it out with the studio's tools, and every change waits for the engineer.
+"""The project AI agent: the engineer gives a task in plain words, the AI model (OpenAI,
+Anthropic Claude, Google Gemini, xAI Grok, DeepSeek or Mistral, whichever keys the
+administrator added) works it out with the studio's tools, and every change waits for
+the engineer.
 
 How a run goes:
 1. The engineer sends a task from the project's Agent tab. The run starts in the
@@ -454,20 +456,34 @@ def check_summary(project_id: str) -> str:
 
 # --- the model -----------------------------------------------------------------------------------------
 
-KEY_MISSING = "The administrator has not set the OpenAI API key yet (AI models and access)."
+NO_KEY = "The administrator has not added an API key for any AI provider yet (AI models and access)."
+KEY_MISSING = "The administrator has not set the {} API key yet (AI models and access)."
 
 
-def _client():
-    """The OpenAI client with the administrator's key. Tests replace this."""
-    key, _ = agent_admin.api_key()
+def key_missing(provider: str) -> str:
+    return KEY_MISSING.format(agent_admin.PROVIDERS.get(provider, {}).get("label", provider))
+
+
+def _client(provider: str = "openai"):
+    """The client for one provider with the administrator's key. Tests replace this."""
+    key, _ = agent_admin.api_key(provider)
     if not key:
-        raise AgentError(KEY_MISSING)
+        raise AgentError(key_missing(provider))
+    if provider == "anthropic":
+        import anthropic
+
+        return anthropic.Anthropic(api_key=key, timeout=600.0)
     from openai import OpenAI
 
-    return OpenAI(api_key=key, timeout=600.0)
+    base = agent_admin.PROVIDERS[provider]["baseUrl"]
+    return OpenAI(api_key=key, timeout=600.0, **({"base_url": base} if base else {}))
 
 
 client_factory: Callable[..., Any] = _client
+
+
+def provider_of(model: str) -> str:
+    return agent_admin.model_info(model, agent_admin.config())["provider"]
 
 
 def _block_text(b) -> str:
@@ -502,14 +518,16 @@ def start_run(project_id: str, task: str, follow_up_of: str | None = None, note:
     acc = agent_admin.my_access()
     if not acc["agent"]:
         raise AgentError("The agent is turned off for your account. Ask your administrator.")
+    if not agent_admin.ready():
+        raise AgentError(NO_KEY)
     if not acc["models"]:
         raise AgentError("No model is allowed for your account. Ask your administrator.")
     lim = acc["monthlyLimitUsd"]
     if lim is not None and acc["usedUsd"] >= lim:
         raise AgentError(f"You have used your monthly AI limit (${lim:.2f}). Ask your administrator.")
     model = effective_model(project_id)
-    if not agent_admin.ready():
-        raise AgentError(KEY_MISSING)
+    if not agent_admin.ready(provider_of(model)):
+        raise AgentError(key_missing(provider_of(model)))
     busy = _running.get(project_id)
     if busy and busy.is_alive():
         raise AgentError("The agent is already working on a task in this project. Wait for it to finish.")
@@ -549,10 +567,25 @@ def _work(project_id: str, run: dict, prev: dict | None, user: dict) -> None:
 
 def _error_text(e: Exception) -> str:
     try:
+        import anthropic
+
+        if isinstance(e, anthropic.AuthenticationError):
+            return "The Anthropic API key was refused. Ask your administrator to check it."
+        if isinstance(e, (anthropic.PermissionDeniedError, anthropic.NotFoundError)):
+            return "The key may not use this model. Ask your administrator."
+        if isinstance(e, anthropic.RateLimitError):
+            return "The AI service is busy or out of credit (rate limit). Try again later."
+        if isinstance(e, anthropic.APIStatusError):
+            return f"The AI service answered with an error ({e.status_code}): {getattr(e, 'message', e)}"
+        if isinstance(e, anthropic.APIConnectionError):
+            return "The server could not reach the AI service."
+    except ImportError:
+        pass
+    try:
         import openai
 
         if isinstance(e, openai.AuthenticationError):
-            return "The OpenAI API key was refused. Ask your administrator to check it."
+            return "The API key was refused by the AI provider. Ask your administrator to check it."
         if isinstance(e, (openai.PermissionDeniedError, openai.NotFoundError)):
             return "The key may not use this model. Ask your administrator."
         if isinstance(e, openai.RateLimitError):
@@ -585,7 +618,8 @@ def _loop(project_id: str, run: dict, prev: dict | None) -> None:
                  f"Your earlier proposal ({len(prev['proposal']['edits'])} edits) was not applied. The engineer asks for changes:\n"
                  f"{run['note'] or run['task']}\n\nWork out a new proposal from the files as they are now.")
     run["transcript"].append({"role": "user", "text": run["note"] or run["task"]})
-    chat = _OpenAIChat(client_factory(), model, system, tools, cfg, first)
+    provider = provider_of(model)
+    chat = (_Claude if provider == "anthropic" else _OpenAIChat)(client_factory(provider), model, system, tools, cfg, first, provider)
     tools_by = _Run(project_id, run)
     for step in range(max_steps):
         if run["usage"]["usd"] >= cap:
@@ -621,15 +655,54 @@ def _loop(project_id: str, run: dict, prev: dict | None) -> None:
     run["answer"] = run["answer"].strip()
 
 
-class _OpenAIChat:
-    """OpenAI Chat Completions with function tools, reasoning effort medium."""
+class _Claude:
+    """Anthropic Messages API: manual tool loop (every change waits for the engineer), adaptive thinking at
+    effort medium, automatic prompt caching, and server-side refusal fallbacks on Opus / Sonnet 5.5."""
 
-    def __init__(self, client, model: str, system: str, tools: list[dict], cfg: dict, first: str):
+    FALLBACK = ("claude-opus-5-5", "claude-sonnet-5-5")
+
+    def __init__(self, client, model: str, system: str, tools: list[dict], cfg: dict, first: str, provider: str = "anthropic"):
+        self.client = client
+        self.messages: list[dict] = [{"role": "user", "content": first}]
+        self.kw: dict = {"model": model, "max_tokens": cfg["maxOutputTokens"], "system": system, "tools": tools,
+                         "output_config": {"effort": "medium"}, "cache_control": {"type": "ephemeral"}}
+        if model in self.FALLBACK:
+            self.kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+
+    def step(self):
+        resp = self.client.beta.messages.create(messages=self.messages, **self.kw)
+        u = resp.usage
+        usage = (getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0,
+                 getattr(u, "cache_read_input_tokens", 0) or 0, getattr(u, "cache_creation_input_tokens", 0) or 0)
+        text = "\n".join(t for t in (_block_text(b) for b in resp.content) if t).strip()
+        self.messages.append({"role": "assistant", "content": resp.content})     # thinking blocks go back unchanged
+        stop = {"tool_use": "tool", "max_tokens": "max", "refusal": "refusal"}.get(resp.stop_reason, "end")
+        if stop in ("refusal", "max"):
+            return text, [], stop, usage
+        calls = [(b.id, b.name, b.input if isinstance(b.input, dict) else {})
+                 for b in resp.content if getattr(b, "type", "") == "tool_use"]
+        return text, calls, stop, usage
+
+    def results(self, results: list[tuple[str, str, bool]]) -> None:
+        self.messages.append({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": cid, "content": out, **({} if ok else {"is_error": True})}
+            for cid, out, ok in results]})
+
+
+class _OpenAIChat:
+    """OpenAI Chat Completions with function tools: OpenAI itself (reasoning effort medium), or Gemini, Grok,
+    DeepSeek and Mistral through their OpenAI-compatible endpoints."""
+
+    def __init__(self, client, model: str, system: str, tools: list[dict], cfg: dict, first: str, provider: str = "openai"):
         self.client = client
         self.messages: list[dict] = [{"role": "system", "content": system}, {"role": "user", "content": first}]
-        self.kw: dict = {"model": model, "reasoning_effort": "medium", "max_completion_tokens": cfg["maxOutputTokens"],
+        self.kw: dict = {"model": model,
                          "tools": [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                                      "parameters": t["input_schema"]}} for t in tools]}
+        if provider == "openai":
+            self.kw.update(reasoning_effort="medium", max_completion_tokens=cfg["maxOutputTokens"])
+        else:
+            self.kw["max_tokens"] = cfg["maxOutputTokens"]
 
     def step(self):
         resp = self.client.chat.completions.create(messages=self.messages, **self.kw)

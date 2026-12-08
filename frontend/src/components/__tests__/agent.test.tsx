@@ -144,32 +144,55 @@ describe("the model dropdown when creating a project", () => {
     expect(screen.getByText("Your limit this month: $0.80 of $20.00 used.")).toBeInTheDocument();
   });
 
-  it("says when the OpenAI key is not set yet", async () => {
+  it("groups the models by provider", async () => {
+    const haiku = { provider: "anthropic", providerLabel: "Anthropic (Claude)", id: "claude-haiku-5-5", label: "Claude Haiku 5.5", use: "Quick lookups, lowest cost", inPerM: 0.1, outPerM: 0.5 };
+    serve({ "GET /api/ai/access": () => ({ ...access, models: [{ ...sol, providerLabel: "OpenAI (GPT)" }, haiku], notAllowed: [] }) });
+    void loadAccess(true);
+    render(<AgentModelField value="gpt-6.2-sol" onChange={() => {}} />);
+    const sel = await screen.findByRole("combobox", { name: "AI model for this project" });
+    const groups = sel.querySelectorAll("optgroup");
+    expect([...groups].map((g) => g.label)).toEqual(["OpenAI (GPT)", "Anthropic (Claude)"]);
+    expect(within(groups[1] as HTMLElement).getByRole("option").textContent).toBe("claude-haiku-5-5 · quick lookups, lowest cost");
+  });
+
+  it("says when no API key is set yet", async () => {
     serve({ "GET /api/ai/access": () => ({ ...access, keyConfigured: false }) });
     void loadAccess(true);                                                  // the dropdown keeps what it read once per page
     render(<AgentModelField value="gpt-6.2-sol" onChange={() => {}} />);
-    expect(await screen.findByText("The administrator has not set the OpenAI API key yet.")).toBeInTheDocument();
+    expect(await screen.findByText("The administrator has not added an AI provider's API key yet.")).toBeInTheDocument();
   });
 });
 
 describe("AI models and access (administrator)", () => {
-  const key = { configured: true, source: "stored", sourceText: "Entered here, kept on the server", last4: "9f2a" };
-  const adminState = (k: object = key) => ({
-    config: { models: { "gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6-luna": true }, defaultModel: "gpt-6.2-sol",
+  const key = { provider: "openai", configured: true, source: "stored", sourceText: "Entered here, kept on the server", last4: "9f2a" };
+  const none = (provider: string) => ({ provider, configured: false, source: "", sourceText: "Not set", last4: "" });
+  const prov = (id: string, label: string, k: object, models = 3) =>
+    ({ id, label, env: `${id.toUpperCase()}_API_KEY`, placeholder: "", keyUrl: `https://${id}.example/keys`, models, key: k });
+  const providers = (openai: object = key, anthropic: object = none("anthropic")) => [
+    prov("openai", "OpenAI (GPT)", openai, 4), prov("anthropic", "Anthropic (Claude)", anthropic),
+    prov("google", "Google (Gemini)", none("google")), prov("xai", "xAI (Grok)", none("xai"), 1),
+  ];
+  const opus = { provider: "anthropic", providerLabel: "Anthropic (Claude)", id: "claude-opus-5-5", label: "Claude Opus 5.5", use: "Hardest changes, higher cost", inPerM: 4, outPerM: 20 };
+  const adminState = (k: object = key, models: object[] = [astra, sol, luna], anthropic?: object) => ({
+    config: { models: { "gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6-luna": true }, customModels: [], defaultModel: "gpt-6.2-sol",
       maxOutputTokens: 8000, maxSteps: 25, spendCapPerRunUsd: 1, tools: { read_project: true, edit_files: true }, snapshot: true,
       checkAfterApply: true, memoryMode: "suggest", globalInstructions: "", newUser: { agent: true, models: ["gpt-6.2-sol"], monthlyLimitUsd: 20 }, users: {} },
-    key: k, models: [astra, sol, luna], tools: { read_project: "Read the project", edit_files: "Edit project files" }, lockedTools: ["read_project"],
+    providers: providers(k, anthropic), models, tools: { read_project: "Read the project", edit_files: "Edit project files" }, lockedTools: ["read_project"],
     users: [{ username: "boss", name: "Boss", role: "admin", agent: true, models: [], monthlyLimitUsd: null, usedUsd: 2.1, custom: false },
       { username: "asha", name: "Asha", role: "engineer", agent: true, models: ["gpt-6.2-sol"], monthlyLimitUsd: 20, usedUsd: 0.8, custom: false }],
   });
 
-  it("shows only the OpenAI key's source and last characters, and saves model access per user", async () => {
+  it("shows each provider's key status, only the models of providers with a key, and saves model access per user", async () => {
     const admin = adminState();
     const f = serve({ "GET /api/admin/ai": () => admin, "PUT /api/admin/ai": () => admin });
     const onClose = vi.fn();
     render(<AgentAdmin onClose={onClose} />);
-    expect(await screen.findByText("sk-••••••••9f2a")).toBeInTheDocument();
-    expect(screen.queryByText(/Anthropic|Claude|OpenRouter/)).toBeNull();
+    expect(await screen.findByText("••••••••9f2a")).toBeInTheDocument();
+    for (const name of ["OpenAI (GPT)", "Anthropic (Claude)", "Google (Gemini)", "xAI (Grok)"]) expect(screen.getByRole("group", { name })).toBeInTheDocument();
+    const claude = screen.getByRole("group", { name: "Anthropic (Claude)" });
+    expect(within(claude).getByText("3 models once the key is added")).toBeInTheDocument();
+    expect(within(claude).getByRole("link", { name: "Get a key" })).toHaveAttribute("href", "https://anthropic.example/keys");
+    expect(screen.queryByText("claude-opus-5-5")).toBeNull();                          // no Anthropic key: no Claude models
     const dialog = screen.getByRole("dialog", { name: "AI models and access" });
     expect(dialog.parentElement).toBe(document.body);                                  // on top of the page, not inside it
     await userEvent.click(screen.getByRole("checkbox", { name: "asha GPT-6.2 Astra" }));
@@ -183,18 +206,50 @@ describe("AI models and access (administrator)", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("saves a typed OpenAI key and clears the field", async () => {
-    const admin = adminState({ configured: false, source: "", sourceText: "Not set", last4: "" });
+  it("saves a typed Claude key, clears the field and then lists the Claude models", async () => {
+    let admin = adminState();
     const f = serve({
       "GET /api/admin/ai": () => admin,
-      "PUT /api/admin/ai/key": () => ({ configured: true, source: "stored", sourceText: "Entered here, kept on the server", last4: "beef" }),
+      "PUT /api/admin/ai/key": () => {
+        const k = { provider: "anthropic", configured: true, source: "stored", sourceText: "Entered here, kept on the server", last4: "beef" };
+        admin = adminState(key, [astra, sol, luna, opus], k);
+        return k;
+      },
     });
     render(<AgentAdmin onClose={() => {}} />);
-    await userEvent.type(await screen.findByLabelText("OpenAI API key"), "sk-proj-test-beef");
-    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
-    expect(await screen.findByText("sk-••••••••beef")).toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText("Anthropic (Claude) API key"), "sk-ant-api03-test-beef");
+    await userEvent.click(within(screen.getByRole("group", { name: "Anthropic (Claude)" })).getByRole("button", { name: "Save key" }));
+    expect(await screen.findByText("••••••••beef")).toBeInTheDocument();
     const keyPut = f.mock.calls.find(([u]) => u === "/api/admin/ai/key")!;
-    expect(JSON.parse(String(keyPut[1]!.body))).toEqual({ key: "sk-proj-test-beef" });
-    expect(screen.getByLabelText("OpenAI API key")).toHaveValue("");
+    expect(JSON.parse(String(keyPut[1]!.body))).toEqual({ provider: "anthropic", key: "sk-ant-api03-test-beef" });
+    expect(screen.getByLabelText("Anthropic (Claude) API key")).toHaveValue("");
+    const models = screen.getByRole("region", { name: "Models" });
+    expect(within(models).getByText("claude-opus-5-5")).toBeInTheDocument();
+    expect(within(models).getAllByText("Anthropic (Claude)").length).toBeGreaterThan(0);
+  });
+
+  it("says to add a key when no provider has one; Test connection is off without a key", async () => {
+    const admin = adminState(none("openai"), []);
+    const f = serve({ "GET /api/admin/ai": () => admin, "POST /api/admin/ai/test": () => ({ ok: true, message: "The OpenAI (GPT) key works." }) });
+    render(<AgentAdmin onClose={() => {}} />);
+    expect(await screen.findByText("No models yet. Add an API key above and that provider's models appear here.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Test OpenAI (GPT)" })).toBeDisabled();
+    expect(f).not.toHaveBeenCalledWith("/api/admin/ai/test", expect.anything());
+  });
+
+  it("adds a model of a provider that has a key", async () => {
+    const admin = adminState();
+    const f = serve({ "GET /api/admin/ai": () => admin, "PUT /api/admin/ai": () => admin });
+    render(<AgentAdmin onClose={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a model" }));
+    const form = screen.getByRole("form", { name: "Add a model" });
+    expect(within(form).getAllByRole("option").map((o) => o.textContent)).toEqual(["OpenAI (GPT)"]);   // only providers with a key
+    await userEvent.type(within(form).getByLabelText("Model id"), "gpt-6.3-nova");
+    await userEvent.type(within(form).getByLabelText("$ / 1M in"), "3");
+    await userEvent.type(within(form).getByLabelText("$ / 1M out"), "12");
+    await userEvent.click(within(form).getByRole("button", { name: "Add" }));
+    await screen.findByText("Model added and saved.");
+    const put = f.mock.calls.find(([u, i]) => u === "/api/admin/ai" && i?.method === "PUT")!;
+    expect(JSON.parse(String(put[1]!.body)).customModels).toEqual([{ provider: "openai", id: "gpt-6.3-nova", label: "gpt-6.3-nova", inPerM: 3, outPerM: 12 }]);
   });
 });

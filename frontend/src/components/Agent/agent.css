@@ -102,3 +102,13 @@
 .wiz__agent legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
 .aadm__keybox { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .aadm__keybox:first-of-type { border-top: 0; }
+
+/* AI providers: one key card per provider */
+.aadm__providers { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-top: 8px; }
+.aadm__providers .aadm__keybox { border: 1px solid var(--border); border-top: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.aadm__pname { font-weight: 600; margin-bottom: 2px; }
+.aadm__wide { grid-column: 1 / -1; }
+.aadm__addbtn { margin-top: 8px; width: auto; justify-self: start; align-self: flex-start; }
+.aadm__getkey { font-size: 12px; color: #7fb4ff; align-self: center; }
+.aadm__addmodel { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.aadm__addmodel .field { margin: 0; }

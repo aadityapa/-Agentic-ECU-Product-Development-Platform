@@ -30,12 +30,18 @@ def _admin() -> None:
 
 class KeyBody(BaseModel):
     key: str = ""
+    provider: str = "openai"
+
+
+class TestBody(BaseModel):
+    provider: str = "openai"
 
 
 @router.get("/admin/ai")
 def admin_get():
+    """Only the models of the providers whose key is set are listed; the providers list shows the others."""
     _admin()
-    return {"config": agent_admin.config(), "key": agent_admin.key_status(), "models": agent_admin.MODELS,
+    return {"config": agent_admin.config(), "providers": agent_admin.providers(), "models": agent_admin.available(),
             "tools": agent_admin.TOOLS, "lockedTools": sorted(agent_admin.LOCKED_TOOLS), "users": agent_admin.users_table()}
 
 
@@ -48,24 +54,39 @@ def admin_put(body: dict):
 
 @router.put("/admin/ai/key")
 def admin_key(body: KeyBody):
-    """The administrator types the key; it is kept on the server and never sent back."""
+    """The administrator types a provider's key; it is kept on the server and never sent back."""
     _admin()
-    return _ok(agent_admin.set_key, body.key)
+    return _ok(agent_admin.set_key, body.key, body.provider)
 
 
 @router.post("/admin/ai/test")
-def admin_test():
-    """One tiny request with the OpenAI key and the default model, to see that it works."""
+def admin_test(body: Optional[TestBody] = None):
+    """One tiny request with the provider's key and one of its models, to see that it works."""
     _admin()
-    if not agent_admin.ready():
-        raise HTTPException(422, "No OpenAI API key is set.")
-    model = agent_admin.config()["defaultModel"]
+    provider = (body or TestBody()).provider
+    if provider not in agent_admin.PROVIDERS:
+        raise HTTPException(400, "Unknown AI provider.")
+    label = agent_admin.PROVIDERS[provider]["label"]
+    if not agent_admin.ready(provider):
+        raise HTTPException(422, f"No {label} API key is set.")
+    cfg = agent_admin.config()
+    mine = [m["id"] for m in agent_admin.available(cfg) if m["provider"] == provider]
+    on = [m for m in mine if cfg["models"].get(m)]
+    model = cfg["defaultModel"] if cfg["defaultModel"] in on else (on or mine or [""])[0]
+    if not model:
+        raise HTTPException(422, f"{label} has no model to test with. Add one under Models.")
     try:
-        agent_service.client_factory().chat.completions.create(
-            model=model, max_completion_tokens=64, messages=[{"role": "user", "content": "Say OK."}])
+        client = agent_service.client_factory(provider)
+        if provider == "anthropic":
+            client.messages.create(model=model, max_tokens=256, output_config={"effort": "low"},
+                                   messages=[{"role": "user", "content": "Say OK."}])
+        elif provider == "openai":
+            client.chat.completions.create(model=model, max_completion_tokens=64, messages=[{"role": "user", "content": "Say OK."}])
+        else:
+            client.chat.completions.create(model=model, max_tokens=64, messages=[{"role": "user", "content": "Say OK."}])
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "message": agent_service._error_text(e)}
-    return {"ok": True, "message": f"The OpenAI key works with {model}."}
+    return {"ok": True, "message": f"The {label} key works with {model}."}
 
 
 # --- the engineer ----------------------------------------------------------------------------------------
