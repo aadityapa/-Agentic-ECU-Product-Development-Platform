@@ -25,6 +25,7 @@ import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { DevEnvArea } from "../DevEnv/DevEnvArea";
+import { EnvGate } from "../DevEnv/EnvGate";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
 import { ReprogrammingCard } from "../Reprogramming/ReprogrammingCard";
@@ -124,8 +125,9 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /><PeripheralSettingsPanel project={project} /></>);
-    case "ide": return <IdeWorkspacePage key={project.id} project={project} onOpenTab={open} />;
-    case "build": return <BuildPage project={project} />;
+    // IDE & Workspace and Build wait until the development environment is set up (Project Configuration)
+    case "ide": return <EnvGate projectId={project.id} open={open}><IdeWorkspacePage key={project.id} project={project} onOpenTab={open} /></EnvGate>;
+    case "build": return <EnvGate projectId={project.id} open={open}><BuildPage project={project} /></EnvGate>;
     case "testenv": return (
       <>
         <TestEnvPage key={project.id} project={project} />

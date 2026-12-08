@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DevEnvArea } from "../DevEnv/DevEnvArea";
+import { EnvGate } from "../DevEnv/EnvGate";
 import type { DevEnvView } from "../../api/devEnvClient";
 import type { Project } from "../../types/project";
 
@@ -11,6 +12,7 @@ const project = { id: "p1", name: "BCM_Front" } as unknown as Project;
 
 const view = (over: Partial<DevEnvView> = {}): DevEnvView => ({
   projectName: "BCM_Front", created: true, hosted: false,
+  configured: { configured: true, at: "2026-12-08T13:05:00", by: "Asha", how: "here" },
   project: { root: "D:\\ECU Projects\\BCM_Front", folders: [
     { key: "userData", name: "01_User_Data", purpose: "Files you supply: DBC files, documents", path: "D:\\ECU Projects\\BCM_Front\\01_User_Data", exists: true, elsewhere: false },
     { key: "kstack", name: "02_KStack", purpose: "K-Stack project, module configuration, inputs", path: "D:\\ECU Projects\\BCM_Front\\02_KStack", exists: true, elsewhere: false },
@@ -86,7 +88,13 @@ describe("Development Environment Setup", () => {
     expect(screen.getByText("ENV-01 · 7f3a12c2")).toBeInTheDocument();
     // AURIX is not installed: it can be located by hand
     expect(screen.getByRole("button", { name: "Set path" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save environment" })).toBeDisabled();
+    // set once: shown read-only, with Change environment
+    expect(screen.getByRole("status", { name: "Environment state" })).toHaveTextContent("Configured");
+    expect(screen.getByRole("status", { name: "Environment state" })).toHaveTextContent("by Asha · ENV-01");
+    expect(screen.getByLabelText("K-Stack version")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "AURIX Studio" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Change environment" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Save environment" })).toBeNull();
   });
 
   it("saves only what changed; another IDE takes its own compiler", async () => {
@@ -94,7 +102,9 @@ describe("Development Environment Setup", () => {
       record: { ...view().record, id: "ENV-02" } }) });
     const user = userEvent.setup();
     render(<DevEnvArea project={project} />);
-    await user.click(await screen.findByRole("button", { name: "AURIX Studio" }));
+    await user.click(await screen.findByRole("button", { name: "Change environment" }));
+    expect(screen.getByRole("button", { name: "Save environment" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "AURIX Studio" }));
     expect(screen.getByRole("combobox", { name: "Compiler" })).toHaveValue("tasking");
     await user.type(screen.getByLabelText("K-Stack version"), "2.0.50");
     expect(screen.getByText("3 changes not saved yet.")).toBeInTheDocument();
@@ -102,7 +112,7 @@ describe("Development Environment Setup", () => {
     await waitFor(() => expect(calls.find((c) => c.key === "PUT /api/projects/p1/dev-env")?.body)
       .toEqual({ ide: "aurix", toolchain: "tasking", kstackVersion: "2.0.50" }));
     expect(await screen.findByText(/Saved as ENV-02/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save environment" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Change environment" })).toBeInTheDocument();     // read-only again
   });
 
   it("applies the environment to the project", async () => {
@@ -132,7 +142,7 @@ describe("Development Environment Setup", () => {
   });
 
   it("checks this PC and takes the K-Stack it found", async () => {
-    const calls = serve({ ...base,
+    const calls = serve({ ...base, "GET /api/projects/p1/dev-env": () => view({ configured: { configured: false, at: "", by: "", how: "" } }),
       "POST /api/ide/installations/scan": () => view().installations,
       "POST /api/workspace/scan-tools": () => ({ defaultLocation: "", folders: [], platforms: [], canBrowse: false, hosted: false,
         kstack: [{ id: "k0", label: "KSTACK Configurator", path: "C:\\KSTACK 2.0.50\\KstackConfigurator.exe", found: true, vendors: [], note: "" }],
@@ -144,5 +154,40 @@ describe("Development Environment Setup", () => {
     expect(await screen.findByDisplayValue("C:\\KSTACK 2.0.50\\KstackConfigurator.exe")).toBeInTheDocument();
     expect(screen.getByLabelText("K-Stack version")).toHaveValue("2.0.50");
     expect(calls.some((c) => c.key === "POST /api/ide/installations/scan")).toBe(true);
+  });
+
+  it("is set up once: a project not configured confirms it, then it is read-only", async () => {
+    const todo = view({ configured: { configured: false, at: "", by: "", how: "" }, record: { ...view().record, id: "", history: [] } });
+    const calls = serve({ ...base, "GET /api/projects/p1/dev-env": () => todo, "POST /api/projects/p1/dev-env/confirm": () => view() });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    expect(await screen.findByRole("status", { name: "Environment state" })).toHaveTextContent("Not configured yet.");
+    expect(screen.getByLabelText("K-Stack version")).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save and mark configured" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /api/projects/p1/dev-env/confirm")).toBe(true));
+    expect(calls.some((c) => c.key === "PUT /api/projects/p1/dev-env")).toBe(false);
+    expect(await screen.findByText(/IDE & Workspace and Build are open/)).toBeInTheDocument();
+    expect(screen.getByLabelText("K-Stack version")).toBeDisabled();
+  });
+
+  it("IDE & Workspace and Build wait until the environment is configured", async () => {
+    let configured = false;
+    serve({ "GET /api/projects/p1/dev-env/status": () => ({ configured, at: "", by: "", how: "", id: "", text: "" }) });
+    const opened: string[] = [];
+    const { unmount } = render(<EnvGate projectId="p1" open={(t) => opened.push(t)}><p>IDE page</p></EnvGate>);
+    expect(await screen.findByTestId("env-gate")).toHaveTextContent("Set up the development environment first");
+    expect(screen.queryByText("IDE page")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Set up development environment" }));
+    expect(opened).toEqual(["devenv"]);
+    unmount();
+    configured = true;
+    render(<EnvGate projectId="p1" open={() => undefined}><p>IDE page</p></EnvGate>);
+    expect(await screen.findByText("IDE page")).toBeInTheDocument();
+  });
+
+  it("does not hold the screen back when the server cannot say", async () => {
+    serve({});
+    render(<EnvGate projectId="p1" open={() => undefined}><p>Build page</p></EnvGate>);
+    expect(await screen.findByText("Build page")).toBeInTheDocument();
   });
 });

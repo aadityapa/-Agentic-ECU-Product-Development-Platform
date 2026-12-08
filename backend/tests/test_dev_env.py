@@ -174,3 +174,56 @@ def test_release_notes_name_the_environment():
     assert _env_text(None).startswith("not recorded")
     assert _env_text({"id": "ENV-02", "text": "K-Stack 2.0.50 · ARM GCC 10.2", "short": "7f3a12c2"}) == \
         "ENV-02 · K-Stack 2.0.50 · ARM GCC 10.2 · fingerprint 7f3a12c2"
+
+
+def test_set_once_then_changed_later(env, tmp_path):
+    """Set up once per project (KARNEX 2026-12-08): configured from the first save, Apply or Confirm, or when the
+    project folder was made with its tools stated; IDE & Workspace and Build wait for it."""
+    from app.models.workspace import CreateWorkspaceRequest
+    from app.services.dev_env import DevEnvError
+
+    p, ws, projects, svc = env
+    # the fixture's project folder was made with the tool versions stated: configured with the project
+    st = svc.status(p.id)
+    assert st["configured"] and st["how"] == "project"
+    # a project whose folder was made without any tool: not configured until confirmed or saved
+    q = projects.create("Seat ECU")
+    assert not svc.status(q.id)["configured"]
+    with pytest.raises(DevEnvError):
+        svc.confirm(q.id)
+    ws.create(q.id, CreateWorkspaceRequest(location=str(tmp_path / "store3")))
+    v = svc.view(q.id)
+    assert v["created"] and not v["configured"]["configured"]
+    v = svc.confirm(q.id, by="Asha")
+    assert v["configured"]["configured"] and v["configured"]["how"] == "here" and v["configured"]["by"] == "Asha"
+    at = v["configured"]["at"]
+    # changed later: still configured from the first time, the change recorded
+    v = svc.save(q.id, {"configuration": "Release"}, by="Ravi")
+    assert v["configured"]["at"] == at and v["record"]["history"][0]["by"] == "Ravi"
+    # a first save configures it too
+    r = projects.create("Mirror ECU")
+    ws.create(r.id, CreateWorkspaceRequest(location=str(tmp_path / "store4")))
+    assert svc.save(r.id, {"kstackVersion": "2.0.50"})["configured"]["configured"]
+
+
+def test_status_api(env, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.api import dev_env as api
+    from app.main import app
+    from app.models.workspace import CreateWorkspaceRequest
+    from app.services.dev_env import DevEnvService
+
+    _p, ws, projects, _svc = env
+    q = projects.create("Seat ECU")
+    app.dependency_overrides[api.get_service] = lambda: DevEnvService(ws)
+    try:
+        c = TestClient(app)
+        assert c.get(f"/api/projects/{q.id}/dev-env/status").json()["configured"] is False
+        assert c.post(f"/api/projects/{q.id}/dev-env/confirm").status_code == 409
+        ws.create(q.id, CreateWorkspaceRequest(location=str(tmp_path / "store5")))
+        assert c.post(f"/api/projects/{q.id}/dev-env/confirm").json()["configured"]["configured"] is True
+        assert c.get(f"/api/projects/{q.id}/dev-env/status").json()["configured"] is True
+        assert c.get("/api/projects/missing/dev-env/status").status_code == 404
+    finally:
+        app.dependency_overrides.clear()

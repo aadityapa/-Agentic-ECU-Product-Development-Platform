@@ -12,13 +12,13 @@ describe("phaseRegistry", () => {
   });
 
   it("lists each phase's areas in the agreed order", () => {
-    expect(ids("config")).toEqual(["Project setup", "AI agent & access"]);
+    expect(ids("config")).toEqual(["Project setup", "Development Environment Setup", "AI agent & access"]);
     expect(ids("syseng")).toEqual([
       "Collect system specifications", "Analysis", "Sync",
       "HW Signals", "System architecture", "Baseline",
     ]);
     // the AUTOSAR layered architecture is Software Design's, beside K-Stack (KARNEX, 2026-12-08)
-    expect(ids("swdesign")).toEqual(["System specification analysis", "Development Environment Setup", "K-Stack", "Software architecture", "IDE & Workspace", "Build", "Release software", "Flashing"]);
+    expect(ids("swdesign")).toEqual(["System specification analysis", "K-Stack", "Software architecture", "IDE & Workspace", "Build", "Release software", "Flashing"]);
     expect(ids("hwdesign")).toEqual(["Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);
     expect(ids("vv")).toEqual(["Test environment", "System specification analysis", "Test specification", "Flash", "Automation", "Report analysis", "Delivery report"]);
     expect(ids("status")).toEqual(["Status summary", "Milestones", "Risks & issues", "Report export"]);

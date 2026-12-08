@@ -116,7 +116,7 @@ describe("IDE Workspace & Build tab", () => {
     expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
     // the IDE and compiler are shown here and changed in Development Environment Setup
     expect(screen.getByRole("group", { name: "IDE and compiler" })).toHaveTextContent("AURIX Studio 1.10.6 · TASKING VX");
-    expect(screen.getByRole("button", { name: "Change in Development Environment Setup" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change environment" })).toBeInTheDocument();
     expect(screen.getByDisplayValue("03_Workspace\\Aurix_TC375_BCM")).toBeInTheDocument();
     // tiles, banner
     expect(screen.getByText("2 new folders")).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe("IDE Workspace & Build tab", () => {
     render(<IdeWorkspacePage project={project} onOpenTab={(t) => opened.push(t)} />);
     await user.click(await screen.findByRole("button", { name: "Add to include paths" }));
     await waitFor(() => expect(calls.some((c) => c.key === "POST /api/projects/p1/ide/includes/sync")).toBe(true));
-    await user.click(screen.getByRole("button", { name: "Change in Development Environment Setup" }));
+    await user.click(screen.getByRole("button", { name: "Change environment" }));
     expect(opened).toEqual(["devenv"]);
     expect(screen.queryByRole("button", { name: "S32 Design Studio" })).toBeNull();
   });

@@ -15,6 +15,8 @@ import "./devEnv.css";
 // Development Environment Setup (Software Design): the project directory, K-Stack and its version, the IDE
 // workspace and the compiler and its version, in one place. Layout as in the approved mock-up
 // (https://claude.ai/artifact/YXnfzARh6eCtCdvGvajG7w). K-Stack, IDE & Workspace and Build read these settings.
+// Set once for the project, in Project Configuration (KARNEX, 2026-12-08): once configured the fields are shown
+// read-only, with "Change environment" to change them later; IDE & Workspace and Build wait until it is configured.
 
 /** The compiler names of toolVersions.ts for the build's toolchain ids. */
 const COMPILER_NAME: Record<string, string> = {
@@ -45,6 +47,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
   const [location, setLocation] = useState("");
   const [wsElsewhere, setWsElsewhere] = useState(false);
   const [wsLocation, setWsLocation] = useState("");
+  const [editing, setEditing] = useState(false);
   const agent = useRef<KStackAgent | null>(null);
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
@@ -120,6 +123,8 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
     return (draft[k] ?? "") !== (saved[k] ?? "");
   });
   const dirty = changed.length > 0;
+  const configured = view.configured?.configured ?? false;
+  const locked = configured && !editing;
   const set = (patch: EnvDraft) => setDraft((d) => ({ ...d, ...patch }));
 
   const ideDef = view.ides.find((i) => i.id === cur.ide);
@@ -146,10 +151,12 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
   const save = () => act("save", async () => {
     const body: EnvDraft = {};
     for (const k of changed) (body as Record<string, string>)[k] = (draft[k] ?? "") as string;
-    const v = await devEnvClient.save(id, body);
+    const v = dirty ? await devEnvClient.save(id, body) : await devEnvClient.confirm(id);
     setView(v);
     setDraft({});
-    setNotice({ text: v.record.id ? `Saved as ${v.record.id}.` : "Saved." });
+    setEditing(false);
+    setNotice({ text: !configured ? "The development environment is configured. IDE & Workspace and Build are open."
+      : v.record.id ? `Saved as ${v.record.id}.` : "Saved." });
   });
   const apply = () => act("apply", async () => {
     if (dirty) {
@@ -160,6 +167,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
     }
     const v = await devEnvClient.apply(id);
     setView(v);
+    setEditing(false);
     setNotice({ text: "Applied to the project: the K-Stack project and the IDE project were written from these settings.", steps: v.steps });
   });
   const createFolder = () => act("folder", async () => {
@@ -190,7 +198,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
     setNotice({ text: found ? scanSummary(found) : "Checked this PC." });
     // nothing chosen yet: take what was found
     const k = found?.tools.find((t) => t.kind === "kstack");
-    if (k && !cur.kstackExe) set({ kstackExe: k.path, ...(cur.kstackVersion ? {} : { kstackVersion: versionOf(k) }) });
+    if (k && !cur.kstackExe && !locked) set({ kstackExe: k.path, ...(cur.kstackVersion ? {} : { kstackVersion: versionOf(k) }) });
   });
 
   const issues = view.checks.filter((c) => c.level !== "ok").length;
@@ -211,12 +219,30 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
           <div className="ideb__actions">
             <button type="button" className="ideb__btn" disabled={!!busy} aria-busy={busy === "scan"} onClick={() => void checkPc()}>
               {busy === "scan" ? "Checking this PC…" : "Check this PC"}</button>
-            <button type="button" className="ideb__btn ideb__btn--hi" disabled={!!busy || !dirty} onClick={() => void save()}>
-              {busy === "save" ? "Saving…" : "Save environment"}</button>
+            {locked ? (
+              <button type="button" className="ideb__btn ideb__btn--hi" disabled={!!busy} onClick={() => setEditing(true)}>Change environment</button>
+            ) : (
+              <>
+                {configured && <button type="button" className="ideb__btn" disabled={!!busy} onClick={() => { setDraft({}); setEditing(false); }}>Cancel</button>}
+                <button type="button" className="ideb__btn ideb__btn--hi" disabled={!!busy || (configured ? !dirty : !view.created)} onClick={() => void save()}
+                  title={view.created ? "" : "Create the project folder first"}>
+                  {busy === "save" ? "Saving…" : configured ? "Save environment" : "Save and mark configured"}</button>
+              </>
+            )}
             <button type="button" className="ideb__btn ideb__btn--go" disabled={!!busy || !view.created} onClick={() => void apply()}
               title={view.created ? "Write the K-Stack project and the IDE project from these settings" : "Create the project folder first"}>
               {busy === "apply" ? "Applying…" : "Apply to project"}</button>
           </div>
+        </div>
+
+        <div className={`denv__state ${configured ? "denv__state--ok" : "denv__state--todo"}`} role="status" aria-label="Environment state">
+          {configured ? (
+            <span><strong>Configured</strong>{view.configured.how === "project" ? " when the project folder was made" : view.configured.at ? ` ${when(view.configured.at)}` : ""}
+              {view.configured.by ? ` by ${view.configured.by}` : ""}{view.record.id ? ` · ${view.record.id}` : ""}.
+              {" "}{locked ? "Set once for the project: change it when a tool changes." : "Changing: save to record the change."}</span>
+          ) : (
+            <span><strong>Not configured yet.</strong> Set this up once for the project; IDE &amp; Workspace and Build open after it is configured.</span>
+          )}
         </div>
 
         {error && <div className="ideb__error" role="alert">{error}</div>}
@@ -289,6 +315,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                 <h2 className="ideb__h3">2 · K-Stack</h2>
                 <span className={`ideb__small ${kstack?.connected ? "ideb__ok" : "ideb__warn"}`}>{kstack ? kstack.text : "Checking…"}</span>
               </div>
+              <fieldset className="denv__fs" disabled={locked}>
               <div className="denv__grid">
                 <label className="ideb__lbl">K-Stack version
                   <input className="ideb__input" list="denv-kv" value={cur.kstackVersion} placeholder="For example 2.0.50" onChange={(e) => set({ kstackVersion: e.target.value })} />
@@ -302,6 +329,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                 <label className="ideb__lbl denv__wide">K-Stack project directory
                   <input className="ideb__input ideb__mono" readOnly value={view.kstack.kpaPath || view.kstack.folder || "Made with the project folder (02_KStack)"} /></label>
               </div>
+              </fieldset>
               <p className="ideb__small" style={{ margin: 0 }}>The crystal and MCU peripherals stay with the K-Stack configuration:{" "}
                 <button type="button" className="ideb__link" onClick={() => onOpenTab?.("kstack")}>open K-Stack</button>.</p>
             </section>
@@ -309,6 +337,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
             {/* 3 · IDE workspace */}
             <section className="ideb__card ideb__pad denv__sec" aria-label="IDE workspace">
               <h2 className="ideb__h3">3 · IDE workspace</h2>
+              <fieldset className="denv__fs" disabled={locked}>
               <div className="ideb__seg" role="group" aria-label="IDE">
                 {view.ides.map((i) => (
                   <button key={i.id} type="button" className="ideb__segbtn" aria-pressed={cur.ide === i.id} disabled={!!busy}
@@ -327,12 +356,14 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                 <label className="ideb__lbl denv__wide">IDE workspace folder
                   <input className="ideb__input ideb__mono" readOnly value={view.settings.workspaceFolder || "Made with the project folder (03_Workspace)"} /></label>
               </div>
+              </fieldset>
               <p className="ideb__small" style={{ margin: 0 }}>Supported: {ideDef?.rangeText || "any version"}. Apply to project makes the IDE project for this IDE.</p>
             </section>
 
             {/* 4 · compiler */}
             <section className="ideb__card ideb__pad denv__sec" aria-label="Compiler">
               <h2 className="ideb__h3">4 · Compiler</h2>
+              <fieldset className="denv__fs" disabled={locked}>
               <div className="denv__grid">
                 <label className="ideb__lbl">Compiler
                   <select className="ideb__input" value={cur.toolchain} onChange={(e) => set({ toolchain: e.target.value })}>
@@ -347,6 +378,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                 <label className="ideb__lbl denv__wide">Compiler path
                   <input className="ideb__input ideb__mono" readOnly value={instTc?.found ? instTc.path : "Not found on this PC"} /></label>
               </div>
+              </fieldset>
               <p className={`ideb__small ${instTc && !instTc.found && !view.hosted ? "ideb__err" : ""}`} style={{ margin: 0 }}>
                 Supported: {tcDef?.rangeText || "any version"}.{instTc && !instTc.found && !view.hosted ? " Not found on this PC: install it, choose another, or set its path. Build stays blocked until then." : ""}</p>
             </section>

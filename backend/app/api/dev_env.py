@@ -5,6 +5,8 @@ GET  /api/projects/{id}/dev-env          the area's view (settings, what is inst
 PUT  /api/projects/{id}/dev-env          save; only the fields given change; each change is recorded
 POST /api/projects/{id}/dev-env/folder   make the project folder
 POST /api/projects/{id}/dev-env/apply    write it into the project: K-Stack project and IDE project again
+POST /api/projects/{id}/dev-env/confirm  the environment as it is counts as configured (first set-up)
+GET  /api/projects/{id}/dev-env/status   configured or not (the gate of IDE & Workspace and Build)
 """
 from __future__ import annotations
 
@@ -73,3 +75,13 @@ def folder(project_id: str, body: FolderBody, svc: DevEnvService = Depends(get_s
 @router.post("/{project_id}/dev-env/apply")
 def apply(project_id: str, svc: DevEnvService = Depends(get_service)) -> dict:
     return _call(svc.apply, project_id)
+
+
+@router.post("/{project_id}/dev-env/confirm")
+def confirm(project_id: str, svc: DevEnvService = Depends(get_service)) -> dict:
+    return _call(svc.confirm, project_id, _who())
+
+
+@router.get("/{project_id}/dev-env/status")
+def status(project_id: str, svc: DevEnvService = Depends(get_service)) -> dict:
+    return _call(svc.status, project_id)

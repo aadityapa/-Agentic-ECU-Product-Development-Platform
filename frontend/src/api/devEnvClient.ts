@@ -8,8 +8,11 @@ export interface EnvSettings {
 export interface EnvChange { field: string; label: string; old: string; new: string }
 export interface EnvEntry { id: string; at: string; by: string; changes: EnvChange[]; fingerprint: string }
 export interface EnvCheck { level: "ok" | "warn" | "error"; text: string }
+/** Set up once for the project: confirmed in this area ("here") or stated when the project folder was made ("project"). */
+export interface EnvConfigured { configured: boolean; at: string; by: string; how: "here" | "project" | "" }
+export interface EnvStatus extends EnvConfigured { id: string; text: string }
 export interface DevEnvView {
-  projectName: string; created: boolean; hosted: boolean;
+  projectName: string; created: boolean; hosted: boolean; configured: EnvConfigured;
   project: { root: string; folders: { key: string; name: string; purpose: string; path: string; exists: boolean; elsewhere: boolean }[] };
   kstack: { exe: string; version: string; targetDevice: string; devicePackage: string; kpaPath: string; folder: string; installFolder: string };
   mcu: string;
@@ -46,4 +49,6 @@ export const devEnvClient = {
   createFolder: (id: string, location: string, workspaceLocation = "") =>
     call<DevEnvView>(`${base(id)}/folder`, { method: "POST", json: { location, workspaceLocation } }),
   apply: (id: string) => call<DevEnvView>(`${base(id)}/apply`, { method: "POST" }),
+  confirm: (id: string) => call<DevEnvView>(`${base(id)}/confirm`, { method: "POST" }),
+  status: (id: string) => call<EnvStatus>(`${base(id)}/status`),
 };

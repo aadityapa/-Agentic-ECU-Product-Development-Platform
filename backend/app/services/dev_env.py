@@ -11,6 +11,11 @@ copy of its own: the values stay where the rest of the studio reads them,
     configuration),
 so K-Stack, IDE & Workspace and Build go on reading the same settings.
 
+It is set once for the project (KARNEX, 2026-12-08: "can be very first step or may not be needed for every
+iteration … configure very first time and option to modify it later"): it sits in Project Configuration, is
+*configured* from the first save, Apply or Confirm (or when the project folder was made with its tools stated),
+and IDE & Workspace and Build wait until it is. It can be changed later; each change is recorded.
+
 What it adds is the *environment record* (``<data>/<project>/dev_env.json``): every saved change with its
 old and new values, numbered ENV-01, ENV-02 … with a fingerprint of the environment. Every IDE build
 records the environment it ran with (``mark``), and a software release keeps it with its build.
@@ -83,7 +88,8 @@ class DevEnvService:
             r = json.loads(self._file(project_id).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             r = {}
-        return {"history": list(r.get("history", []))}
+        return {"history": list(r.get("history", [])), "configuredAt": r.get("configuredAt", ""),
+                "configuredBy": r.get("configuredBy", "")}
 
     def _write_record(self, project_id: str, rec: dict) -> None:
         with _LOCK:
@@ -92,6 +98,39 @@ class DevEnvService:
             tmp = f.with_suffix(".tmp")
             tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
             tmp.replace(f)
+
+    def configured(self, project_id: str) -> dict:
+        """Whether the environment was set up: confirmed here (a save, Apply or Confirm with the project folder made),
+        or stated when the project folder was made (the set-up's K-Stack and IDE step)."""
+        rec = self.record(project_id)
+        if rec["configuredAt"]:
+            return {"configured": True, "at": rec["configuredAt"], "by": rec["configuredBy"], "how": "here"}
+        ws = self.workspaces.get(project_id)
+        tc = (getattr(ws, "toolchain", {}) or {}) if ws else {}
+        if ws and ws.root and (ws.kstackExe or tc.get("workspaceVersion") or tc.get("compilerVersion")):
+            return {"configured": True, "at": ws.createdAt, "by": "", "how": "project"}
+        return {"configured": False, "at": "", "by": "", "how": ""}
+
+    def _mark_configured(self, project_id: str, by: str = "") -> None:
+        rec = self.record(project_id)
+        if rec["configuredAt"]:
+            return
+        rec["configuredAt"], rec["configuredBy"] = _now(), (by or "")[:80]
+        self._write_record(project_id, rec)
+
+    def confirm(self, project_id: str, by: str = "") -> dict:
+        """The engineer confirms the environment as it is (first set-up): it counts as configured."""
+        ws = self.workspaces.get(project_id)
+        if not ws or not ws.root:
+            raise DevEnvError("Create the project folder first.")
+        self._mark_configured(project_id, by)
+        return self.view(project_id)
+
+    def status(self, project_id: str) -> dict:
+        """What the gate of IDE & Workspace and Build needs, without scanning the computer."""
+        self.workspaces.projects.get(project_id)
+        mark = self.mark(project_id)
+        return {**self.configured(project_id), "id": mark["id"], "text": mark["text"]}
 
     # ------------------------------------------------------------ the environment now
     def current(self, project_id: str) -> dict:
@@ -154,7 +193,7 @@ class DevEnvService:
         mark = self.mark(project_id)
         return {
             "projectName": getattr(ws, "projectName", "") or self.workspaces.projects.get(project_id).name,
-            "created": created, "hosted": hosted(),
+            "created": created, "hosted": hosted(), "configured": self.configured(project_id),
             "project": {"root": shown_root, "folders": folders},
             "kstack": {"exe": env["kstackExe"], "version": env["kstackVersion"], "targetDevice": env["targetDevice"],
                        "devicePackage": (getattr(ws, "toolchain", {}) or {}).get("devicePackage", "") if ws else "",
@@ -285,6 +324,8 @@ class DevEnvService:
         after = self.current(project_id)
         diff = [{"field": k, "label": LABEL[k], "old": str(before.get(k, "") or ""), "new": str(after.get(k, "") or "")}
                 for k, _ in FIELDS if str(before.get(k, "") or "") != str(after.get(k, "") or "")]
+        if ws:
+            self._mark_configured(project_id, by)
         if diff:
             rec = self.record(project_id)
             n = len(rec["history"]) + 1
@@ -337,4 +378,5 @@ class DevEnvService:
             steps += res.get("steps", [])
         except IdeError as e:
             raise DevEnvError(str(e)) from e
+        self._mark_configured(project_id)
         return {"steps": steps, **self.view(project_id)}

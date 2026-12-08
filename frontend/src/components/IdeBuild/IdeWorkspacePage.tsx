@@ -245,7 +245,7 @@ export function IdeWorkspacePage({ project, onOpenTab }: { project: Project; onO
             <span className="ideb__legend">IDE · compiler</span>
             <span className="ideb__v">
               {ideDef?.label ?? s.ide}{inst?.found && inst.version ? ` ${inst.version}` : ""} · {tcName}{tcInst?.found && tcInst.version ? ` ${tcInst.version}` : ""}
-              {" "}<button type="button" className="ideb__link" onClick={() => onOpenTab?.("devenv")}>Change in Development Environment Setup</button>
+              {" "}<button type="button" className="ideb__link" onClick={() => onOpenTab?.("devenv")}>Change environment</button>
             </span>
           </div>
           <label className="ideb__lbl">Configuration
