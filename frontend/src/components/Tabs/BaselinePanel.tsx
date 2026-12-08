@@ -201,7 +201,7 @@ function BaselineRow({ b, projectId, onState, onCompare }: {
   );
 }
 
-export function BaselinePanel({ projectId }: { projectId: string }) {
+export function BaselinePanel({ projectId, onOpen }: { projectId: string; onOpen?: (area: string) => void }) {
   const [state, setState] = useState<BaselineState | null>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -232,10 +232,22 @@ export function BaselinePanel({ projectId }: { projectId: string }) {
             Design, Software Design and V&amp;V work on.
           </p>
         </div>
-        <button type="button" className="bl-btn bl-btn--primary" onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
+        <button type="button" className="bl-btn bl-btn--primary" onClick={() => setCreating((v) => !v)} aria-expanded={creating}
+          disabled={state.milestones.length === 0}>
           {creating ? "Close" : "Create baseline"}
         </button>
       </header>
+
+      {/* every baseline belongs to a milestone, and milestones are made in Project setup (KARNEX, 2026-12-08) */}
+      {state.milestones.length === 0 && (
+        <div className="bl-card bl-nomilestone" role="note" aria-label="No milestone yet">
+          <p className="bl-note">
+            No milestone yet. Every baseline belongs to one of the project's milestones, and milestones are created in
+            Project setup. Create one there, then come back to create the baseline.
+          </p>
+          {onOpen && <button type="button" className="bl-btn bl-btn--primary" onClick={() => onOpen("setup")}>Go to Project setup</button>}
+        </div>
+      )}
 
       <div className={`bl-draft ${ch?.any ? "is-changed" : ""}`} data-testid="draft-status">
         {!ch ? "No baseline yet: the live draft has not been frozen."

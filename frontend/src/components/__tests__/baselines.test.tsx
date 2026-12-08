@@ -137,6 +137,19 @@ describe("Baseline area", () => {
   });
 });
 
+describe("Baseline without a milestone (KARNEX, 2026-12-08)", () => {
+  it("says milestones are made in Project setup and leads there; Create baseline waits for one", async () => {
+    serve({ "GET /baselines": () => state({ milestones: [], latestMilestoneId: null }) });
+    const onOpen = vi.fn();
+    render(<BaselinePanel projectId="p1" onOpen={onOpen} />);
+    const note = await screen.findByRole("note", { name: "No milestone yet" });
+    expect(note).toHaveTextContent("milestones are created in Project setup");
+    expect(screen.getByRole("button", { name: "Create baseline" })).toBeDisabled();
+    await userEvent.click(within(note).getByRole("button", { name: "Go to Project setup" }));
+    expect(onOpen).toHaveBeenCalledWith("setup");
+  });
+});
+
 describe("Milestones in Project setup", () => {
   it("offers the usual milestones when there are none", async () => {
     let called = false;

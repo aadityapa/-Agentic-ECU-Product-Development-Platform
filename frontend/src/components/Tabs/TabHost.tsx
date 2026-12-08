@@ -119,7 +119,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
           : <p className="ph-note">The layered architecture opens once the platform above is confirmed.</p>}
       </>
     );
-    case "baseline": return <BaselinePanel key={project.id} projectId={project.id} />;
+    case "baseline": return <BaselinePanel key={project.id} projectId={project.id} onOpen={open} />;
     case "milestones": return <MilestonesOverview key={project.id} projectId={project.id} onOpen={open} />;
     case "release": return <ReleasePanel key={project.id} projectId={project.id} onOpen={open} />;
     case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
