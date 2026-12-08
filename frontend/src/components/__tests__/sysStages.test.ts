@@ -109,4 +109,15 @@ describe("System Engineering stages", () => {
     expect(l).toHaveBeenCalledTimes(2);
     off();
   });
+
+  it("System architecture says which baseline it was approved in, and that new changes are in progress since", () => {
+    const f = allDone();
+    expect(stageStates({ ...f, baseline: null }).sysarch.text).toBe("System architecture approved · not in a baseline yet");
+    expect(stageStates({ ...f, baseline: { label: "SYS-BL v1.0", changed: false } }).sysarch.text).toBe("System architecture approved · SYS-BL v1.0");
+    expect(stageStates({ ...f, baseline: { label: "SYS-BL v1.0", changed: true } }).sysarch.text)
+      .toBe("Approved in SYS-BL v1.0 · new changes approved, not in a baseline yet");
+    // a feature changed after the baseline, not approved again yet
+    const s = stageStates({ ...f, archKey: "x2", baseline: { label: "SYS-BL v1.0", changed: false } }).sysarch;
+    expect(s).toMatchObject({ state: "active", text: "Approved in SYS-BL v1.0 · new changes in progress" });
+  });
 });

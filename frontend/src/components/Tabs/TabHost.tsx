@@ -298,7 +298,7 @@ export function TabHost() {
           onFinish={async (r) => { const out = await createConfigured(r); setActiveTab("kstack"); return out; }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts, onStages: setLiveStages }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts, onStages: setLiveStages, area: curArea }}
         />
       ) : (
         <SetupWizard
@@ -311,7 +311,7 @@ export function TabHost() {
           }}
           onCancel={() => undefined}
           onDone={(tab) => setActiveTab(tab ?? "summary")}
-          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts, onStages: setLiveStages }}
+          inline={{ step: wizardStep, onStep: goStep, onReady: setReady, onConfirmed: setConfirmed, domain: pickedDomain, onDomain: setDomain, onFacts: setFacts, onStages: setLiveStages, area: curArea }}
         />
       )}
       {askDomain && (

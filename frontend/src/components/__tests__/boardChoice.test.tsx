@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { SetupWizard } from "../Wizard/SetupWizard";
 import { ecuSelectClient, type EcuSelection, type RequirementSignal } from "../../api/ecuSelectClient";
 import { workspaceClient } from "../../api/workspaceClient";
+import { baselinesClient, type BaselineState } from "../../api/baselinesClient";
+import { documentClient } from "../../api/documentClient";
+import { sysStagesClient } from "../../api/sysStagesClient";
 import { board, ecu, matchResult, req, workspaceOptions } from "./wizardFixtures";
 
 // KARNEX, 2026-12-08: "Is the hardware board already fixed?" is saved with the project (boardMode), and the
@@ -101,6 +104,14 @@ describe("board question and H/W Signals after creation", () => {
 });
 
 describe("System architecture: Done instead of Continue (KARNEX, 2026-12-08)", () => {
+  // a project saved before the stages: what it saved counts as finalized (HW Signals done), no baseline yet
+  beforeEach(() => {
+    vi.spyOn(documentClient, "list").mockResolvedValue([]);
+    vi.spyOn(sysStagesClient, "get").mockRejectedValue(new Error("none"));
+    vi.spyOn(sysStagesClient, "save").mockResolvedValue(undefined as never);
+    vi.spyOn(baselinesClient, "get").mockResolvedValue({ baselines: [], milestones: [], draftChangedSinceLatest: null } as unknown as BaselineState);
+  });
+
   it("in the project's areas, Done saves the System Engineering work and opens Baseline; there is no Continue", async () => {
     const onFinish = vi.fn().mockResolvedValue(undefined);
     const onDone = vi.fn();
@@ -112,5 +123,30 @@ describe("System architecture: Done instead of Continue (KARNEX, 2026-12-08)", (
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("baseline"));
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0].hardware.functions).toEqual(["Central locking"]);
+  });
+
+  it("says which baseline the approved System architecture is in, and when new changes are in progress since", async () => {
+    const bl = { id: "BL-001", label: "SYS-BL v1.0", status: "approved", approvedAt: "2026-12-08T10:00:00Z", createdAt: "2026-12-08T09:00:00Z" };
+    const st = (changed: boolean) => ({ baselines: [bl], milestones: [],
+      draftChangedSinceLatest: { since: "BL-001", label: "SYS-BL v1.0", added: 0, changed: changed ? 1 : 0, removed: 0, any: changed } } as unknown as BaselineState);
+    vi.spyOn(baselinesClient, "get").mockResolvedValue(st(false));
+    render(<SetupWizard existing={{ name: "Truck BCM", selection: selection(), projectId: "p1" }} onFinish={vi.fn().mockResolvedValue(undefined)}
+      onCancel={vi.fn()} inline={{ step: "fns", onStep: vi.fn() }} />);
+    // approved for what is on screen, frozen in SYS-BL v1.0 and unchanged since
+    await waitFor(() => expect(screen.getByRole("status", { name: "Approval" }))
+      .toHaveTextContent("System architecture approved · SYS-BL v1.0 · approved 2026-12-08"));
+    // a feature added after the baseline: approved in SYS-BL v1.0, new changes in progress
+    await userEvent.type(screen.getByPlaceholderText(/Add your own function/), "Wiper control{Enter}");
+    await waitFor(() => expect(screen.getByRole("status", { name: "Approval" }))
+      .toHaveTextContent("Approved in SYS-BL v1.0 (approved 2026-12-08) · new changes in progress. Press Done to approve them."));
+    // Done saves them: approved, but not in a baseline yet
+    vi.mocked(baselinesClient.get).mockResolvedValue(st(true));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Done" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.getByRole("status", { name: "Approval" }))
+      .toHaveTextContent("Approved in SYS-BL v1.0 · new changes approved, not in a baseline yet"));
+    // the overview (and its PDF) says what it shows
+    await userEvent.click(screen.getByRole("tab", { name: "System architecture overview" }));
+    expect(screen.getAllByText(/Truck BCM · System architecture · Based on SYS-BL v1.0, with changes not yet in a baseline/).length).toBeGreaterThan(0);
   });
 });

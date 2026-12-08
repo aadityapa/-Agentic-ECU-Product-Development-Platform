@@ -121,20 +121,24 @@ function uniq(list: AppSignal[]): AppSignal[] {
   return [...seen.values()];
 }
 
-export function SystemOverview({ ecuName, apps, buses, projectName, wired = { inputs: [], outputs: [] } }: {
+export function SystemOverview({ ecuName, apps, buses, projectName, wired = { inputs: [], outputs: [] }, version = "" }: {
   ecuName: string; apps: Application[]; buses: Bus[]; projectName: string; wired?: Hardwired;
+  /** which baseline this is: "SYS-BL v1.0 · approved …", "Based on SYS-BL v1.0, with changes …" or "Draft, not in a baseline" */
+  version?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const exportPdf = () => {
     const html = box.current?.innerHTML ?? "";
     const w = window.open("", "_blank");
     if (!w) return;
-    w.document.write(`<!DOCTYPE html><html><head><title>${esc(projectName)} - System architecture overview</title><style>${PRINT_CSS}</style></head><body>${html}</body></html>`);
+    w.document.write(`<!DOCTYPE html><html><head><title>${esc(projectName)} - System architecture overview${version ? ` - ${esc(version)}` : ""}</title><style>${PRINT_CSS}</style></head><body>${html}</body></html>`);
     w.document.close();
     w.focus();
     setTimeout(() => w.print(), 300);
   };
   if (!apps.length) return <p className="wiz__empty">No feature ticked yet. Tick the features on the Features tab first.</p>;
+  // every page (on screen and in the PDF) says which baseline it shows
+  const pageHead = <p className="sysov__ver">{projectName} · System architecture{version ? ` · ${version}` : ""}</p>;
   return (
     <section className="sysov" aria-label="System architecture overview">
       <div className="sysov__bar">
@@ -142,8 +146,8 @@ export function SystemOverview({ ecuName, apps, buses, projectName, wired = { in
         <button type="button" className="btn" onClick={exportPdf}>Export to PDF</button>
       </div>
       <div ref={box}>
-        <div className="sysov__page"><WholeSystem ecuName={ecuName} apps={apps} buses={buses} wired={wired} /></div>
-        {apps.map((a) => <div key={a.id} className="sysov__page"><OneFeature app={a} /></div>)}
+        <div className="sysov__page">{pageHead}<WholeSystem ecuName={ecuName} apps={apps} buses={buses} wired={wired} /></div>
+        {apps.map((a) => <div key={a.id} className="sysov__page">{pageHead}<OneFeature app={a} /></div>)}
       </div>
     </section>
   );
@@ -152,6 +156,7 @@ export function SystemOverview({ ecuName, apps, buses, projectName, wired = { in
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const PRINT_CSS = `
 body{margin:0;font-family:system-ui,sans-serif;color:#111}
+.sysov__ver{margin:0 0 6px;font-size:11px;color:#444;border-bottom:1px solid #ccc;padding-bottom:4px}
 .sysov__page{page-break-after:always;padding:12mm}
 .sysov__page:last-child{page-break-after:auto}
 svg{width:100%;height:auto}

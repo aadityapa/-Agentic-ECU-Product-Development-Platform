@@ -40,4 +40,15 @@ describe("System architecture overview", () => {
     render(<SystemOverview ecuName="BCM" projectName="Truck BCM" apps={[]} buses={[]} />);
     expect(screen.getByText(/No feature ticked yet/)).toBeInTheDocument();
   });
+
+  it("every page says which baseline it shows, in the PDF too", async () => {
+    const doc = { write: vi.fn(), close: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue({ document: doc, focus: vi.fn(), print: vi.fn() } as unknown as Window);
+    render(<SystemOverview ecuName="BCM" projectName="Truck BCM" apps={[app("a1", "Central locking"), app("a2", "Wipers")]} buses={[]}
+      version="SYS-BL v1.0 · approved 2026-12-08" />);
+    expect(screen.getAllByText("Truck BCM · System architecture · SYS-BL v1.0 · approved 2026-12-08")).toHaveLength(3);   // whole system + 2 features
+    await userEvent.click(screen.getByRole("button", { name: "Export to PDF" }));
+    const html = doc.write.mock.calls[0][0] as string;
+    expect(html.split("SYS-BL v1.0 · approved 2026-12-08").length - 1).toBe(4);       // the title and each page
+  });
 });

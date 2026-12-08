@@ -41,6 +41,7 @@ import { SystemOverview } from "./SystemOverview";
 import { docsKeyOf, fileKey, fingerprint, onStageAction, stageStates, type StageInfo, type StageKeys, type SysStageId } from "../Tabs/sysStages";
 import { sysStagesClient } from "../../api/sysStagesClient";
 import { documentClient } from "../../api/documentClient";
+import { baselinesClient, type Baseline, type BaselineState } from "../../api/baselinesClient";
 import { analysisClient } from "../../api/analysisClient";
 import type { EcuDocument } from "../../types/document";
 import { buildIssues } from "./requirementIssues";
@@ -142,6 +143,8 @@ interface Props {
     onFacts?: (facts: SetupFacts) => void;
     /** the System Engineering stages' states (Collect, Analysis, Sync, HW Signals, System architecture) */
     onStages?: (stages: Record<SysStageId, StageInfo>) => void;
+    /** the area open now: the baselines are read again on each change (a baseline made on Baseline shows at once) */
+    area?: string | null;
   };
 }
 
@@ -175,6 +178,8 @@ const STEP_SCENE: Record<StepId, Scene3D> = {
  * suggestion of typical functions, the engineer, or a project saved before. */
 interface Fn { text: string; on: boolean; src: "doc" | "ai" | "own" | "saved" }
 const slugName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+/** A baseline's state in words: "in review" or "approved 2026-12-08". */
+const blWord = (b: Baseline) => (b.status === "approved" ? `approved ${(b.approvedAt || b.createdAt).slice(0, 10)}` : "in review");
 const sameFn = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Functions the documents name: those the AI read in them, then the applications of an interface matrix. */
 const docFunctions = (s: RequirementScan | null) => {
@@ -1303,7 +1308,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
    * freeze it; marks System architecture approved and opens Baseline. The set-up of a new project goes on (its
    * later steps are in their own areas). */
   const approveArch = async () => {
-    if (!ecu || !req || !variantId || !ready.fns || saving) return;
+    if (!ecu || !req || !variantId || !ready.fns || saving || stages.sysconfig.state !== "done") return;
     setSaving(true);
     setError(null);
     try {
@@ -1321,6 +1326,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
       }
       confirmSteps(["fns"]);
       setStageKeys((k) => ({ ...k, arch: archKey }));
+      setBlTick((t) => t + 1);
       setSaving(false);
       onDone?.("baseline");
     } catch (e) {
@@ -1353,6 +1359,14 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const hwMergeKey = fingerprint({ synced: stageKeys.synced ?? "", merges, sigNames });
   const hwPinKey = fingerprint({ m: hwMergeKey, sig: sigChoices.map, edits, busPick, variantId, notConsidered });
   const archKey = fingerprint({ p: hwPinKey, fns: fns.filter((f) => f.on && f.text.trim()).map((f) => f.text.trim()), fnEdits, ecuNotes });
+  // the latest System Engineering baseline, for "approved in which baseline" (KARNEX, 2026-12-08)
+  const [blState, setBlState] = useState<BaselineState | null>(null);
+  const [blTick, setBlTick] = useState(0);
+  const blProject = editing ? existing?.projectId ?? null : createdId;
+  const blLatest = blState?.draftChangedSinceLatest
+    ? blState.baselines.find((b) => b.id === blState.draftChangedSinceLatest!.since) ?? null : null;
+  const blFacts = !blState ? undefined
+    : blLatest ? { label: blLatest.label, changed: !!blState.draftChangedSinceLatest?.any } : null;
   const stages = stageStates({
     files: { inScope: nFiles, obsolete: editing ? 0 : reqDocs.length - inScope.length,
       analysed: specRows.filter((r) => r.status === "analysed" || r.status === "notext" || r.status === "bad").length },
@@ -1365,6 +1379,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     hwStarted: merges.length > 0 || Object.keys(sigChoices.map).length > 0,
     functions: fns.filter((f) => f.on && f.text.trim()).length,
     keys: stageKeys,
+    baseline: blFacts,
   });
   // the network files among the specifications are attached to the buses under the file list as soon as they are
   // added (the networks are filled in while collecting, KARNEX 2026-12-08); nothing the engineer chose is replaced
@@ -1378,12 +1393,20 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const nodesOpen = editing ? 0 : (analysis?.networks ?? []).filter((d) => !netPick[netKey(d)]).length;
   const openIssues = issues.filter((x) => x.status === "open").length;
   const stagesKey = JSON.stringify(stages);
+  useEffect(() => {
+    if (!blProject) return;
+    let alive = true;
+    baselinesClient.get(blProject).then((st) => { if (alive) setBlState(st); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [blProject, stepId, blTick, inline?.area]);
   useEffect(() => { if (stagesLoaded) inline?.onStages?.(stages); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [stagesKey, stagesLoaded]);
   // a created project keeps its stage keys on the server; a project being set up keeps them with its draft too, and
   // both send the states there so the progress and the Baseline gate read the same (app/services/syseng_stages.py)
   const stagesProject = editing ? existing?.projectId ?? null : createdId;
+  // (a saved project's pins and board are known only once its board match is back: the keys are worked out then)
+  const seedReady = !existing?.selection || !!variantId;
   useEffect(() => {
-    if (!editing || !existing?.projectId) return;
+    if (!editing || !existing?.projectId || !seedReady) return;
     let alive = true;
     void Promise.all([sysStagesClient.get(existing.projectId).catch(() => null), loadServerDocs()]).then(([rec, docs]) => {
       if (!alive) return;
@@ -1405,7 +1428,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, existing?.projectId]);
+  }, [editing, existing?.projectId, seedReady]);
   const stagesSent = useRef("");
   useEffect(() => {
     if (!stagesLoaded || !stagesProject) return;
@@ -1872,9 +1895,17 @@ req && (
 
             </>)}
             {stepId === "fns" && ecu && (<>
-            {stages.sysarch.state === "done" && (
-              <p className="spec__approved" role="status">✓ System architecture approved</p>
-            )}
+            {/* approved, and in which baseline; changed since: which baseline it was approved in (KARNEX, 2026-12-08) */}
+            {stages.sysarch.state === "done" ? (
+              <p className={`spec__approved${blFacts?.changed ? " is-next" : ""}`} role="status" aria-label="Approval">
+                ✓ {blFacts === undefined ? "System architecture approved" : stages.sysarch.text}
+                {blLatest && !blFacts?.changed && <span className="spec__blstate"> · {blWord(blLatest)}</span>}
+              </p>
+            ) : blLatest ? (
+              <p className="spec__approved is-changed" role="status" aria-label="Approval">
+                Approved in {blLatest.label} ({blWord(blLatest)}) · new changes in progress. Press Done to approve them.
+              </p>
+            ) : null}
             <div className="wiz__tabs" role="tablist" aria-label="System architecture">
               <button type="button" role="tab" aria-selected={archTab === "features"} className={archTab === "features" ? "is-on" : ""} onClick={() => setArchTab("features")}>
                 Features
@@ -1885,6 +1916,9 @@ req && (
             </div>
             {archTab === "overview" ? (
               <SystemOverview ecuName={ecu.abbr ?? ecu.name} projectName={name.trim() || ecu.name}
+                version={!blLatest ? "Draft, not in a baseline"
+                  : blFacts?.changed || stages.sysarch.state !== "done" ? `Based on ${blLatest.label}, with changes not yet in a baseline`
+                    : `${blLatest.label} · ${blWord(blLatest)}`}
                 apps={(() => {
                   // each hardwired signal with the connector pin the HW Signals stage gave it
                   const at = new Map(pins.filter((p) => p.used && p.label).map((p) => [slugName(p.label), `${p.connector}-${p.pin}`]));
@@ -1901,7 +1935,7 @@ req && (
             ) : (<>
             <h2 className="wiz__q">What should the {ecu.abbr ?? ecu.name} do?</h2>
             <p className="wiz__help">
-              Nothing is ticked yet. Tick the features this ECU needs, change their wording, or add your own. The diagrams on the
+              {fns.some((f) => f.on && f.text.trim()) ? "" : "Nothing is ticked yet. "}Tick the features this ECU needs, change their wording, or add your own. The diagrams on the
               right show only the ticked features: each one alone or all together, as blocks, a flow diagram and a flow chart.
             </p>
             </>)}
@@ -2666,6 +2700,9 @@ req && (
                 {stepId === "sync" && openIssues > 0 && stages.sync.state !== "off" && (
                   <span className="wiz__navnote">Answer or skip the {openIssues === 1 ? "open issue" : `${openIssues} open issues`} first</span>
                 )}
+                {stepId === "fns" && inline && stages.sysconfig.state !== "done" && (
+                  <span className="wiz__navnote">Finish HW Signals first (merge duplicates and map the connector)</span>
+                )}
                 {stepId === "analyse" && nodesOpen > 0 && stages.analysis.state === "done" && (
                   <span className="wiz__navnote">Choose the node of this ECU on each network first</span>
                 )}
@@ -2677,7 +2714,7 @@ req && (
                   stepId === "fns" && inline ? (
                     // System architecture ends System Engineering: Done approves it and opens Baseline (no Continue;
                     // the stand-alone dialog, which walks every step in one window, keeps Continue)
-                    <button className="btn btn--primary" disabled={!ready.fns || saving || !variantId} onClick={() => void approveArch()}>
+                    <button className="btn btn--primary" disabled={!ready.fns || saving || !variantId || stages.sysconfig.state !== "done"} onClick={() => void approveArch()}>
                       {saving ? "Saving…" : "Done"}
                     </button>
                   ) : (

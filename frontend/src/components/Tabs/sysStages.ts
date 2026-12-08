@@ -45,6 +45,9 @@ export interface StageFacts {
   hwStarted?: boolean;
   functions: number;
   keys: StageKeys;
+  /** the latest System Engineering baseline (not rejected) and whether the saved draft changed since it;
+   * null: no baseline yet; undefined: not known (the baselines were not read) */
+  baseline?: { label: string; changed: boolean } | null;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -96,11 +99,17 @@ export function stageStates(f: StageFacts): Record<SysStageId, StageInfo> {
   // ---- System Architecture ----
   const hwDone = sysconfig.state === "done";
   const archOk = hwDone && k.arch === f.archKey;
-  const sysarch = !hwDone
+  const bl = f.baseline;
+  const sysarch0 = !hwDone
     ? info("pending", 0, 2, k.arch ? "H/W Signals changed · review the features again" : "Waits for HW Signals")
-    : archOk ? info("done", 2, 2, `System architecture approved · ${plural(f.functions, "feature")}`)
+    : archOk ? info("done", 2, 2, bl === undefined ? `System architecture approved · ${plural(f.functions, "feature")}`
+      : !bl ? "System architecture approved · not in a baseline yet"
+        : bl.changed ? `Approved in ${bl.label} · new changes approved, not in a baseline yet`
+          : `System architecture approved · ${bl.label}`)
       : f.functions > 0 ? info("active", 1, 2, `${plural(f.functions, "feature")} · not confirmed yet`)
         : info("pending", 0, 2, "No feature ticked yet");
+  // approved in a baseline and changed since: say which baseline it was approved in (KARNEX, 2026-12-08)
+  const sysarch = bl && sysarch0.state !== "done" ? { ...sysarch0, text: `Approved in ${bl.label} · new changes in progress` } : sysarch0;
 
   return { specs, analysis, sync, sysconfig, sysarch };
 }

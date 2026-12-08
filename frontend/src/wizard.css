@@ -1458,3 +1458,7 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .sysov__wires path, .sysov__wire { fill: none; stroke: color-mix(in srgb, var(--accent-2) 55%, transparent); stroke-width: 1; }
 .sysov__bus { stroke: var(--text-dim); stroke-width: 3; }
 .spec__approved { margin: 0 0 12px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--ok) 55%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); font-weight: 600; font-size: 13px; }
+.spec__approved.is-next { color: var(--ok); }
+.spec__approved.is-changed { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.spec__blstate { font-weight: 500; }
+.sysov__ver { margin: 0 0 6px; font-size: 11.5px; color: var(--text-dim); }
