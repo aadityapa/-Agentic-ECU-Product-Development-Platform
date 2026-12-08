@@ -36,3 +36,8 @@
 .swr-conflict { border: 1px solid var(--warn, #d4a72c); border-radius: 6px; padding: 8px 10px; display: grid; gap: 6px; font-size: 13px; }
 .swr-history { border-top: 1px dashed var(--border); padding-top: 6px; display: grid; gap: 6px; font-size: 12.5px; }
 .swr-history ol { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+/* K-Stack stage: the application layer from the software requirements (SwReqLayerPanel.tsx) */
+.swr-layer { margin: 0 0 12px; }
+.swr-layer__note { padding: 8px 14px 0; margin: 0; }
+.swr-layer .swr-ports { margin: 8px 14px 12px; width: calc(100% - 28px); }
+.swr-layer__issues { margin: 0 14px 12px; padding-left: 18px; font-size: 12.5px; }

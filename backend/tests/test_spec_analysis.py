@@ -150,10 +150,10 @@ def test_software_design_allocates_to_swc_runnable_and_ports(proj):
     sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "accepted", base=proj)
     v = sa.generate("p1", "swdesign", ["PWR:PWR-REQ-003"], base=proj)
     swr = _reqs(v)["PWR-REQ-003"]["links"]["swr"]
-    assert swr["id"] == "SWR_PWR_003" and swr["swc"] == "SWC_Pwr" and swr["runnable"] == "Run_Pwr_10ms"
+    assert swr["id"] == "SWR_PWR_003" and swr["swc"] == "Power_Mode_Management_SWC" and swr["runnable"] == "Power_Mode_Management_Main_10ms"
     ports = {p["port"]: p["route"] for p in swr["ports"]}
-    assert ports["R_BMS_ContactorSts"].startswith("Com Rx · 0x2A0 BMS_Sts1")
-    assert ports["P_VCU_MCU_EnaReq"].startswith("Com Tx · 0x0A0 VCU_TrqCmd")
+    assert ports["BMS_ContactorSts"].startswith("Com Rx · 0x2A0 BMS_Sts1")
+    assert ports["VCU_MCU_EnaReq"].startswith("Com Tx · 0x0A0 VCU_TrqCmd")
     # each stage keeps its own review
     assert _reqs(sa.view("p1", "vv", base=proj))["PWR-REQ-003"]["status"] == ""
 

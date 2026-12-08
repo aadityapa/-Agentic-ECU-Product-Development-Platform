@@ -936,7 +936,22 @@ class WorkspaceService:
         except app_blocks.AppError:
             apps = []
         comps, interfaces, findings = ac.components(apps, sel, rows)
-        return {"channels": rows, "components": comps, "interfaces": interfaces, "findings": findings}
+        comps, swreq = self._sw_requirements(project_id, comps, findings)
+        return {"channels": rows, "components": comps, "interfaces": interfaces, "findings": findings, "swRequirements": swreq}
+
+    def _sw_requirements(self, project_id: str, comps: list[dict], findings: list[dict]) -> tuple[list[dict], dict]:
+        """The approved software requirements applied to the feature plan (app/generate/kstack_swreq.py)."""
+        from app.generate import kstack_autoconfig as ac
+        from app.generate import kstack_swreq
+        from app.services import sw_requirements
+
+        approved, total = sw_requirements.for_kstack(project_id, self.data_dir)
+        before = ac.validate(comps)
+        comps, report = kstack_swreq.apply(comps, approved, total)
+        if approved:                     # the port checks again, on the SWCs as the requirements make them
+            findings[:] = [f for f in findings if f not in before] + ac.validate(comps)
+        findings += report["findings"]
+        return comps, report
 
     def refresh(self, project_id: str) -> ProjectWorkspace | None:
         ws = self.get(project_id)
@@ -976,7 +991,8 @@ class WorkspaceService:
         except Exception as e:  # noqa: BLE001 - the features must not stop the project
             notes.append(f"The features were not read, so no application SWCs were added: {e}")
         try:
-            res = build_kstack_project(Path(ws.kstack), project.name, sel, plan, ws.dbcFiles, gen_folder, apps)
+            res = build_kstack_project(Path(ws.kstack), project.name, sel, plan, ws.dbcFiles, gen_folder, apps,
+                                       swc_plan=lambda comps, findings: self._sw_requirements(project_id, comps, findings))
         except OSError as e:
             raise WorkspaceError(f"Could not write the K-Stack project: {e}") from e
         ws.kpaPath, ws.portXmlPath = str(res["kpa"]), str(res["port"])

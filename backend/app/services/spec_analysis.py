@@ -677,7 +677,8 @@ def _written_test(f: dict, r: dict, n: int) -> dict:
 
 
 def sw_port(s: dict) -> dict:
-    """The SWC port a feature signal gives: P_<signal> for an output, R_<signal> for an input, and its BSW route."""
+    """The SWC port a feature signal gives (named as K-Stack's plan names it: the signal as a C identifier; provide for an
+    output, require for an input) and its BSW route."""
     if s["via"] in ("can", "lin", "net"):
         where = " ".join(x for x in (s.get("msgId", ""), s.get("msg", "")) if x) or s["name"]
         route = f"Com {'Tx' if s['out'] else 'Rx'} · {where}" + (f" ({s['bus']})" if s.get("bus") else "")
@@ -685,17 +686,20 @@ def sw_port(s: dict) -> dict:
         route = f"IoHwAb {'output' if s['out'] else 'input'}" + (f" · pin {s['pin']}" if s.get("pin") else "")
     else:
         route = "to another SWC (RTE)" if s["out"] else "from another SWC (RTE)"
-    return {"port": ("P_" if s["out"] else "R_") + s["name"], "direction": "provide" if s["out"] else "require",
+    from app.generate.kstack_autoconfig import c_ident
+    return {"port": c_ident(s["name"]), "direction": "provide" if s["out"] else "require",
             "signal": s["name"], "route": route}
 
 
 def _sw_design(f: dict, r: dict, n: int) -> dict:
     sig = {s["name"]: s for s in f["signals"]}
-    swc = f"SWC_{f['code'][0]}{f['code'][1:].lower()}"
+    from app.generate.kstack_autoconfig import c_ident
+    base = c_ident(f["name"] or f["code"])
+    swc = f"{base}_SWC"                    # the SWC K-Stack's plan makes for the feature (kstack_autoconfig.components)
     outs = [sig[x] for x in r["signals"] if sig[x]["out"]]
     cycles = [s["cycle"] for s in outs if s.get("cycle")]
     period = 100 if r["type"] == "Diagnostic" else (min(cycles) if cycles else 10)
-    runnable = f"Run_{f['code'][0]}{f['code'][1:].lower()}{'Diag' if r['type'] == 'Diagnostic' else ''}_{period}ms"
+    runnable = f"{base}_{'Diag' if r['type'] == 'Diagnostic' else 'Main'}_{period}ms"
 
     ports = [sw_port(sig[x]) for x in r["signals"]]
     dtcs = sorted(set(re.findall(r"\b[PCBU][0-9A-F]{4}(?:[0-9A-F]{2})?\b", r["text"])))

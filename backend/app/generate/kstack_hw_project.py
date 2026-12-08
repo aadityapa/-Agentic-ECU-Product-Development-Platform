@@ -424,7 +424,7 @@ def _write_owned(cfg_dir: Path, name: str, xml: str, manifest: dict, notes: list
 
 def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
                          plan: list[PortPinPlan], dbcs: list[DbcFile],
-                         gen_folder: Path, apps: list | None = None) -> dict:
+                         gen_folder: Path, apps: list | None = None, swc_plan=None) -> dict:
     cfg_dir, in_dir = ws / "Config", ws / "Input"
     cfg_dir.mkdir(parents=True, exist_ok=True)
     in_dir.mkdir(parents=True, exist_ok=True)
@@ -613,6 +613,13 @@ def build_kstack_project(ws: Path, project_name: str, sel: EcuSelection,
     findings: list[dict] = []
     if apps:
         comps, interfaces, findings = autoconfig.components(apps, sel, rows)
+        if swc_plan:                     # the approved software requirements decide the SWCs they are allocated to
+            comps, swreq = swc_plan(comps, findings)
+            if swreq.get("swcs"):
+                notes.append(f"Application layer from {swreq['used']} approved software requirement(s): "
+                             + "; ".join(f"{x['swc']} ({len(x['runnables'])} runnable(s), {len(x['ports'])} port(s))" for x in swreq["swcs"]) + ".")
+            elif swreq.get("note"):
+                notes.append(swreq["note"])
         owned = manifest.get("_composition") if isinstance(manifest.get("_composition"), dict) else {}
         composition, manifest["_composition"] = autoconfig.merge_composition(composition, comps, interfaces, owned, notes)
     kpa["Composition"] = composition

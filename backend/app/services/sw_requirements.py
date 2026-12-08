@@ -456,7 +456,8 @@ def add_derived(project_id: str, feature: str, text: str, rationale: str, swc: s
         n += 1
     swr = f"SWR_{feature}_D{n:02d}"
     gen = next((((r.get("links") or {}).get("swr") or {}).get("swc") for r in f["requirements"] if (r.get("links") or {}).get("swr")), "")
-    name = (swc or gen or f"SWC_{feature[0]}{feature[1:].lower()}").strip()
+    from app.generate.kstack_autoconfig import c_ident
+    name = (swc or gen or f"{c_ident(f['name'] or feature)}_SWC").strip()
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise SwReqError("The SWC name is not a C identifier.")
     st["derived"].append({"id": swr, "feature": feature, "text": t, "rationale": why[:MAX_TEXT], "swc": name,
@@ -558,6 +559,17 @@ def reopen(project_id: str, ids: list[str], by: str = "", base: Path | None = No
 def approved(project_id: str, base: Path | None = None) -> list[dict]:
     """The approved software requirements (for the software architecture and K-Stack)."""
     return [r for f in view(project_id, base)["features"] for r in f["requirements"] if r["status"] == "approved"]
+
+
+def for_kstack(project_id: str, base: Path | None = None) -> tuple[list[dict], int]:
+    """(approved software requirements, how many there are) for K-Stack's application layer (kstack_swreq.apply);
+    ([], 0) when they cannot be read, so K-Stack plans from the features."""
+    try:
+        v = view(project_id, base)
+    except Exception:   # noqa: BLE001 - K-Stack must not stop on the software requirements
+        return [], 0
+    rows = [r for f in v["features"] for r in f["requirements"]]
+    return [r for r in rows if r["status"] == "approved"], len(rows)
 
 
 # ----------------------------------------------------------------------------- export

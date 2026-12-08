@@ -32,7 +32,7 @@ def test_generated_requirements_are_listed_by_feature_with_their_parent_and_allo
     assert [r["id"] for r in pwr["requirements"]] == ["SWR_PWR_001", "SWR_PWR_003"] and pwr["accepted"] == 2
     r = _rows(v)["SWR_PWR_003"]
     assert r["source"] == "generated" and r["parentId"] == "PWR-REQ-003" and r["status"] == "draft"
-    assert r["swc"] == "SWC_Pwr" and r["runnable"].startswith("Run_Pwr_") and {p["port"] for p in r["ports"]} == {"R_BMS_ContactorSts", "P_VCU_MCU_EnaReq"}
+    assert r["swc"] == "Power_Mode_Management_SWC" and r["runnable"].startswith("Power_Mode_Management_Main_") and {p["port"] for p in r["ports"]} == {"BMS_ContactorSts", "VCU_MCU_EnaReq"}
     assert v["summary"] == {"total": 2, "draft": 2, "reviewed": 0, "approved": 0, "suspect": 0, "derived": 0, "orphan": 0}
 
 
@@ -69,7 +69,7 @@ def _json(base):
 def test_every_field_can_be_edited_checked_kept_over_generate_and_reset(proj):  # noqa: F811
     _generated(proj)
     gen = _rows(swr.view("p1", base=proj))["SWR_PWR_003"]
-    ports = gen["ports"] + [{"port": "R_VCU_Diag", "direction": "require", "signal": "VCU_Diag", "route": "from another SWC (RTE)"}]
+    ports = gen["ports"] + [{"port": "VCU_Diag", "direction": "require", "signal": "VCU_Diag", "route": "from another SWC (RTE)"}]
     for bad, match in (({"asil": "ASIL E"}, "ASIL"), ({"swc": "1Bad"}, "C identifier"), ({"periodMs": 0}, "1 to 10000"),
                        ({"ports": ports + ports[-1:]}, "twice"), ({"colour": "red"}, "Unknown field"), ({}, "Nothing changed")):
         with pytest.raises(swr.SwReqError, match=match):
@@ -80,15 +80,15 @@ def test_every_field_can_be_edited_checked_kept_over_generate_and_reset(proj):  
     r = _rows(v)["SWR_PWR_003"]
     assert (r["type"], r["asil"], r["verification"], r["priority"], r["swc"], r["periodMs"], r["code"]) == \
         ("Timing", "ASIL C", "Analysis", "High", "PowerMode_SWC", 10, "PowerMode_SWC.c")
-    assert "R_VCU_Diag" in {p["port"] for p in r["ports"]} and r["dem"] == ["Dem event for DTC P0A1F00"]
-    assert r["generated"]["swc"] == "SWC_Pwr" and "swc" in r["overridden"] and r["parentId"] == "PWR-REQ-003"
+    assert "VCU_Diag" in {p["port"] for p in r["ports"]} and r["dem"] == ["Dem event for DTC P0A1F00"]
+    assert r["generated"]["swc"] == "Power_Mode_Management_SWC" and "swc" in r["overridden"] and r["parentId"] == "PWR-REQ-003"
     # Generate again: the edit stays
     sa.generate("p1", "swdesign", ["PWR:PWR-REQ-003"], base=proj)
     r = _rows(swr.view("p1", base=proj))["SWR_PWR_003"]
     assert r["swc"] == "PowerMode_SWC" and not r["conflict"] and not r["suspect"]
     v = swr.reset("p1", "SWR_PWR_003", "Back to the generated design", base=proj)
     r = _rows(v)["SWR_PWR_003"]
-    assert r["swc"] == "SWC_Pwr" and not r["edited"] and r["versions"][-1]["what"] == "Reset to the generated version"
+    assert r["swc"] == "Power_Mode_Management_SWC" and not r["edited"] and r["versions"][-1]["what"] == "Reset to the generated version"
     with pytest.raises(swr.SwReqError, match="not edited"):
         swr.reset("p1", "SWR_PWR_003", base=proj)
 
@@ -134,7 +134,7 @@ def test_derived_requirement_needs_a_rationale_and_can_be_deleted_until_approved
         swr.add_derived("p1", "PWR", "The SWC shall check its inputs every cycle.", "", base=proj)
     v = swr.add_derived("p1", "PWR", "The SWC shall check its inputs every cycle.", "Plausibility of the inputs (ISO 26262-6).", base=proj)
     d = _rows(v)["SWR_PWR_D01"]
-    assert d["source"] == "derived" and d["swc"] == "SWC_Pwr" and d["rationale"].startswith("Plausibility")
+    assert d["source"] == "derived" and d["swc"] == "Power_Mode_Management_SWC" and d["rationale"].startswith("Plausibility")
     assert v["summary"]["derived"] == 1
     monkeypatch.setenv("ECU_AUTH", "0")
     swr.review("p1", ["SWR_PWR_D01"], "Asha", base=proj)

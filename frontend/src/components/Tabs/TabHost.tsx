@@ -19,6 +19,9 @@ import { Requirements } from "../Tabs/Requirements";
 import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import { WorkspacePanel } from "../Tabs/WorkspacePanel";
+import { SwReqLayerPanel } from "../SwRequirements/SwReqLayerPanel";
+import "../SpecAnalysis/specAnalysis.css";
+import "../SwRequirements/swRequirements.css";
 import { PeripheralSettingsPanel } from "../Tabs/PeripheralSettingsPanel";
 import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
 import { AgentPanel } from "../Agent/AgentPanel";
@@ -130,7 +133,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
     case "hwenv": return <HwEnvArea key={project.id} project={project} onOpenTab={open} />;
-    case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /><PeripheralSettingsPanel project={project} /></>);
+    case "kstack": return (<><AreaHead area={area} /><SwReqLayerPanel projectId={project.id} onOpenTab={open} /><WorkspacePanel project={project} /><PeripheralSettingsPanel project={project} /></>);
     // IDE & Workspace and Build wait until the development environment is set up (Project Configuration)
     // Build holds the IDE project and its build (the IDE & Workspace tab is gone: its tools are set in Development Environment Setup)
     case "ide":
