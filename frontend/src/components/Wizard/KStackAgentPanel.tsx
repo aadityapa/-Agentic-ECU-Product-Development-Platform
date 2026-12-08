@@ -3,7 +3,7 @@ import { KStackVerifyReport } from "./KStackVerifyReport";
 import { createPortal } from "react-dom";
 import { KStackDevicePicker, OTHER_PACKAGE, pickPart, type DevicePick } from "./KStackDevicePicker";
 import {
-  type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, type KStackPlace, KStackAgent, MCAL_HARDWARE, buildInKStack, devicesFor, kstackProjectOf,
+  type AgentDevice, type AgentHello, type AgentRun, type DeviceChoice, type KStackPlace, KStackAgent, MCAL_HARDWARE, buildInKStack, generateCode, devicesFor, kstackProjectOf,
 } from "../../api/kstackAgent";
 import { SYNC_REQUEST, syncClient, syncFromKStack, takeSyncRequest, undecided, type Choice, type SyncResult, type SyncSettings, type SyncState, type Synced } from "../../api/kstackSync";
 import { KStackSyncPanel, PrePushDialog } from "./KStackSyncPanel";
@@ -201,9 +201,9 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace, onRun }: {
   };
   const runBuild = async (device: DeviceChoice | undefined, place: KStackPlace | undefined, keep?: Record<string, string>) => {
     setStarted(Date.now()); setElapsed(0);
-    setState("running"); setRun(null);
+    setState("running"); setRun(null); setGen(null);
     let done: AgentRun | null = null;
-    try { done = await buildInKStack(k, ws, setRun, true, device, place, { keep: keep ?? syncState?.keep ?? {} }); setRun(done); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { done = await buildInKStack(k, ws, setRun, false, device, place, { keep: keep ?? syncState?.keep ?? {} }); setRun(done); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     setState("done");
     onRun?.(done);
     setSynced(null);
@@ -255,6 +255,17 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace, onRun }: {
     setOther(null);
     void build({ vendor: d?.vendor ?? ws.device?.vendor, family: d?.family ?? ws.device?.family, part: d?.part ?? wanted, package: name, noMcal: true });
   };
+  // the code is generated only when the engineer asks for it, after the configuration was verified and validated
+  const [gen, setGen] = useState<{ busy: boolean; ok?: boolean; detail?: string } | null>(null);
+  const generate = async () => {
+    if (!run?.project) return;
+    setGen({ busy: true }); setError("");
+    try {
+      const g = await generateCode(k, run.project, ws);
+      setRun({ ...run, generated: g.generated });
+      setGen({ busy: false, ok: g.ok, detail: g.detail });
+    } catch (e) { setGen({ busy: false, ok: false, detail: e instanceof Error ? e.message : String(e) }); }
+  };
   const zip = async () => {
     if (!run?.project) return;
     try {
@@ -271,7 +282,7 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace, onRun }: {
       <h4>K-Stack on this PC</h4>
       <p className="wiz__hint">
         Uses the K-Stack installed on the PC you are sitting at, with its licence, through the KStack Local Agent. The project is created and
-        configured there from this setup (device, BSW modules, pins and peripheral settings, networks with their databases and node, diagnostics), then validated and generated.
+        configured there from this setup (device, the licensed BSW modules, pins and peripheral settings, networks with their databases and node, diagnostics, the application SWCs with their IoHwAb, network, Dem and Dcm ports connected), then verified and validated. Generate code writes the code into the project's generated folder when you ask for it.
       </p>
       {state === "idle" && <button type="button" className="btn" onClick={() => void look()}>Connect to K-Stack on this PC</button>}
       {state === "looking" && <p role="status">Looking for K-Stack on this PC…</p>}
@@ -350,7 +361,7 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace, onRun }: {
       ))}
       {ready && (state === "found" || state === "done") && (
         <button type="button" className="btn btn--primary" disabled={(!!devices && !pkg) || (inProject && !projectPath)} onClick={start}>
-          {run ? "Configure and generate again" : "Create, configure and generate in K-Stack"}
+          {run ? "Configure and verify again" : "Create, configure and verify in K-Stack"}
         </button>
       )}
       {other && createPortal(
@@ -436,11 +447,18 @@ export function KStackAgentPanel({ workspace: ws, agent, onWorkspace, onRun }: {
       )}
       {state === "done" && run?.project && (
         <div className="made__actions">
+          <button type="button" className="btn btn--primary" disabled={!!gen?.busy} onClick={() => void generate()}
+            title="K-Stack generates the code of the licensed modules into the project's generated folder">
+            {gen?.busy ? "Generating code…" : run.generated ? "Generate code again" : "Generate code"}</button>
           {run.generated && <button type="button" className="btn" onClick={() => void zip()}>Download the generated code (zip)</button>}
           <button type="button" className="btn" onClick={() => void k.post(`/api/projects/${run.project!.id}/open-folder`, { what: "gen" }).catch((e) => setError(String(e.message ?? e)))}>Open the generated folder on this PC</button>
           <button type="button" className="btn" onClick={() => void k.post(`/api/projects/${run.project!.id}/open-folder`, { what: "workspace" }).catch((e) => setError(String(e.message ?? e)))}>Open the K-Stack project folder</button>
         </div>
       )}
+      {state === "done" && run?.project && !gen && !run.generated && (
+        <p className="wiz__hint">The configuration is in K-Stack{errors.length ? `, with ${errors.length} error(s) K-Stack still reports (a module with errors is left out of the code)` : " and verified"}. Generate code when you are ready.</p>
+      )}
+      {gen?.detail && <p className={gen.ok ? "wiz__hint" : "wiz__error"} role="status" aria-label="Code generation">{gen.detail}</p>}
       {state === "done" && run?.project && <p className="wiz__hint">The project is a normal K-Stack project: open {run.project.file} in the K-Stack app to check every setting. What K-Stack refused or still reports is listed above.</p>}
       {error && <p className="wiz__error" role="alert">{error}</p>}
       {syncReady && state !== "running" && (

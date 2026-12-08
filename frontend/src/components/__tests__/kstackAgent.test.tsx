@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KStackAgent, buildInKStack, keepToSwcSchema, networkSignalOps, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
+import { KStackAgent, buildInKStack, diagnosticOps, licensedModules, type SwcPlan, keepToSwcSchema, networkSignalOps, relocateKpa, samePath, type KStackPlace } from "../../api/kstackAgent";
 import type { ProjectWorkspace } from "../../api/workspaceClient";
 import { KStackAgentPanel } from "../Wizard/KStackAgentPanel";
 
@@ -115,6 +115,7 @@ describe("K-Stack on this PC", () => {
       return json({ success: false, output: "C:\\\\K\\\\VCU\\\\gen", modules: [{ module: "Can", success: true, errors: 0, message: "", files: [] }, { module: "LinTp", success: false, errors: 1, message: "", files: [] }], log: [] });
     });
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined);
+    calls.splice(0, calls.length, ...calls.filter((c) => c.url !== "/api/license"));   // the licence check comes first
     expect(calls.map((c) => `${c.method} ${c.url}`).filter((c) => !c.includes("/tree") && !c.includes("/candidates") && !c.includes("/container"))).toEqual(["POST /api/projects",
       "GET /api/hello", "POST /api/projects/k9/networks", "POST /api/projects/k9/diagnostics", "POST /api/projects/k9/validate", "POST /api/projects/k9/generate"]);
     expect(calls[0].body).toMatchObject({ name: "VCU", part: "TC4D7XP", modules: ["Mcu", "Can", "CanIf"], ecuNode: "VCU" });
@@ -145,6 +146,7 @@ describe("K-Stack on this PC", () => {
     const { place, written, settled } = placeHere();
     fakeFetch(agentThatMoves());
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined, true, undefined, place);
+    calls.splice(0, calls.length, ...calls.filter((c) => c.url !== "/api/license"));   // the licence check comes first
     const seq = calls.map((c) => `${c.method} ${c.url}`);
     expect(seq.slice(0, 6)).toEqual(["POST /api/projects", "GET /api/projects/VCU/download", "POST /api/projects/open", "POST /api/projects/VCU_2/modules",
       "GET /api/projects/VCU_2", "DELETE /api/projects/VCU?deleteFiles=true"]);          // the copy in K-Stack's own folder was only the way there
@@ -174,7 +176,7 @@ describe("K-Stack on this PC", () => {
     fakeFetch((c) => c.url === "/api/projects" && c.method === "POST"
       ? json({ project: { ...docsProject, id: "VCU", workspace: c.body.workspace, genFolder: c.body.genFolder, file: `${c.body.workspace}\\VCU.kpa` } }, 201) : move(c));
     const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false, undefined, place);
-    expect(calls[0].body).toMatchObject({ name: "VCU", workspace: place.workspace, genFolder: place.gen });
+    expect(calls.find((c) => c.url === "/api/projects" && c.method === "POST")!.body).toMatchObject({ name: "VCU", workspace: place.workspace, genFolder: place.gen });
     expect(run.project).toMatchObject({ id: "VCU", workspace: place.workspace });
     expect(written).toEqual([]);
     expect(settled).toEqual([true]);
@@ -988,13 +990,21 @@ describe("K-Stack on this PC", () => {
     await userEvent.click(within(panel).getByRole("button", { name: "Connect to K-Stack on this PC" }));
     expect(await within(panel).findByText(/K-Stack 2\.0 found\. This page is not paired with it yet\./)).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Pair with K-Stack" }));
-    await userEvent.click(await within(panel).findByRole("button", { name: "Create, configure and generate in K-Stack" }));
+    await userEvent.click(await within(panel).findByRole("button", { name: "Create, configure and verify in K-Stack" }));
     const done = await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
-    expect(done).toHaveTextContent(/Generate\s*Done\s*1 module\(s\) generated\./);
+    // configured, verified and validated; the code is not generated yet
+    expect(done).toHaveTextContent(/Verify\s*Done/);
+    expect(done).not.toHaveTextContent(/Generate/);
+    expect(calls.some((c) => c.url.endsWith("/generate"))).toBe(false);
     const bar = within(panel).getByRole("progressbar", { name: "Work in K-Stack" });
     expect(bar).toHaveAttribute("aria-valuenow", "100");
     expect(within(panel).getByText(/Finished: all \d+ steps done/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Download the generated code (zip)" })).toBeNull();
+    // the engineer generates the code
+    await userEvent.click(within(panel).getByRole("button", { name: "Generate code" }));
+    expect(await within(panel).findByRole("status", { name: "Code generation" })).toHaveTextContent("1 module(s) generated. Output: W\\\\gen");
     expect(within(panel).getByRole("button", { name: "Download the generated code (zip)" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Generate code again" })).toBeInTheDocument();
   });
 
   it("lists the packages K-Stack has for the device; the engineer chooses before the configuration starts", async () => {
@@ -1018,7 +1028,7 @@ describe("K-Stack on this PC", () => {
     expect(within(panel).getByLabelText("Device family")).toHaveValue("AURIX TC4x");
     expect(within(panel).getByLabelText("Device part")).toHaveValue("TC4D7");                 // TC4D7XP is K-Stack's TC4D7
     expect(within(pkg).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose the package", "BGA292", "BGA436", "Other (not in this list)…"]);
-    const go = within(panel).getByRole("button", { name: "Create, configure and generate in K-Stack" });
+    const go = within(panel).getByRole("button", { name: "Create, configure and verify in K-Stack" });
     expect(go).toBeDisabled();                                                                      // LFBGA292 is not one of them: choose first
     await userEvent.selectOptions(pkg, "BGA292");
     await userEvent.click(go);
@@ -1028,7 +1038,7 @@ describe("K-Stack on this PC", () => {
     // "Other": a dialog asks for the package; without it in K-Stack the project is made without device and MCAL
     calls.length = 0;
     await userEvent.selectOptions(within(panel).getByLabelText("Device package"), "__other__");
-    await userEvent.click(within(panel).getByRole("button", { name: "Configure and generate again" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Configure and verify again" }));
     const dlg = await screen.findByRole("dialog", { name: "Package not in K-Stack" });
     expect(within(dlg).getByLabelText("Package of your part")).toHaveValue("LFBGA292");
     await userEvent.click(within(dlg).getByRole("button", { name: "Check K-Stack again" }));
@@ -1080,7 +1090,7 @@ describe("K-Stack on this PC", () => {
     await userEvent.click(within(panel).getByRole("button", { name: "Connect to K-Stack on this PC" }));
     const where = await within(panel).findByRole("group", { name: "Where K-Stack keeps the project" });
     expect(within(where).getByRole("radio", { name: /In this project's folder on this PC/ })).toBeChecked();
-    const go = within(panel).getByRole("button", { name: "Create, configure and generate in K-Stack" });
+    const go = within(panel).getByRole("button", { name: "Create, configure and verify in K-Stack" });
     expect(go).toBeDisabled();                                                 // K-Stack needs the full path first
     await userEvent.type(within(where).getByLabelText("Full path of the folder on this PC"), "D:\\00_AI_Studio\\Project\\VCU");
     expect(within(where).getByText(`${HERE}\\02_KStack`)).toBeInTheDocument();
@@ -1110,7 +1120,7 @@ describe("K-Stack on this PC", () => {
     expect(within(where).getByText("D:\\ECU\\Proj\\02_KStack")).toBeInTheDocument();           // typed in full on the first step: nothing to ask
     expect(within(where).queryByLabelText("Full path of the folder on this PC")).toBeNull();
     await userEvent.click(within(where).getByRole("radio", { name: /In K-Stack's own projects folder/ }));
-    await userEvent.click(within(panel).getByRole("button", { name: "Create, configure and generate in K-Stack" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Create, configure and verify in K-Stack" }));
     const done = await within(panel).findByRole("list", { name: "What was done in K-Stack on this PC" });
     expect(done).toHaveTextContent(`in ${DOCS}.`);
     expect(calls.some((c) => c.url === "/api/projects/open")).toBe(false);
@@ -1122,5 +1132,56 @@ describe("K-Stack on this PC", () => {
     await userEvent.click(screen.getByRole("button", { name: "Connect to K-Stack on this PC" }));
     expect(await screen.findByText("K-Stack did not answer on this PC.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("K-Stack stage: licensed modules and diagnostic ports", () => {
+  it("configures only the licensed BSW modules, and nothing without a licence", async () => {
+    expect(licensedModules(["Mcu", "Can", "Dcm"], null).modules).toEqual(["Mcu", "Can", "Dcm"]);
+    expect(licensedModules(["Mcu", "Can", "Dcm"], { valid: true, modules: { dcm: "not-licensed", Can: { state: "evaluation" } } }))
+      .toEqual({ modules: ["Mcu", "Can"], left: ["Dcm"], why: "not licensed on this PC" });
+    expect(licensedModules(["Mcu"], { valid: false, headline: "Licence expired" })).toEqual({ modules: [], left: ["Mcu"], why: "Licence expired" });
+
+    window.localStorage.setItem("kstack.agent.token", "t");
+    fakeFetch((c) => (c.url === "/api/license" ? json({ valid: true, modules: { CanIf: "not-licensed" } })
+      : c.url === "/api/projects" ? json({ project: { id: "k1", name: "VCU", part: "TC4D7", modules: ["Mcu", "Can"], networks: [], workspace: "W", file: "W\\VCU.kpa", genFolder: "" } }, 201)
+        : c.url.endsWith("/validate") ? json({ errors: 0, warnings: 0, infos: 0, findings: [] }) : json({ log: [] })));
+    const run = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(calls.find((c) => c.url === "/api/projects" && c.method === "POST")!.body).toMatchObject({ modules: ["Mcu", "Can"] });
+    expect(run.steps[0].detail).toContain("Left out, not licensed on this PC: CanIf.");
+    expect(run.steps.some((s) => s.name === "Generate")).toBe(false);          // generated only on the engineer's click
+
+    calls.length = 0;
+    fakeFetch((c) => (c.url === "/api/license" ? json({ valid: false, headline: "No licence" }) : json({ log: [] })));
+    const none = await buildInKStack(new KStackAgent(), ws, () => undefined, false);
+    expect(none.steps).toEqual([{ name: "Project", ok: false, detail: "Nothing was configured: No licence. Renew or activate the licence in K-Stack, then start again." }]);
+    expect(calls.some((c) => c.url === "/api/projects")).toBe(false);
+  });
+
+  it("connects each Dem event and Dcm DID to the feature SWC it belongs to", () => {
+    const plan: SwcPlan = { interfaces: [], findings: [], components: [
+      { Name: "PowerMode_SWC", Provides: [{ Name: "VCU_MCU_EnaReq" }], Requires: [{ Name: "BMS_ContactorSts" }], Runnables: [] },
+      { Name: "Immobilizer_SWC", Provides: [{ Name: "IMM_Unlocked" }], Requires: [{ Name: "SKM_AuthResp" }], Runnables: [] },
+    ] } as unknown as SwcPlan;
+    const out = diagnosticOps(plan, {
+      interfaces: [{ name: "DataServices_DID_ImmobilizerStatus", operations: [{ name: "ReadData" }] }] as never,
+      components: [{ name: "PowerMode_SWC", ports: [] }, { name: "Immobilizer_SWC", ports: [] }],
+      servicePorts: [
+        { name: "svc:Dem.Event_BMS_Contactor_Fault", direction: "Provide", interface: "DiagnosticMonitor" },
+        { name: "svc:Dcm.DataServices_DID_ImmobilizerStatus", direction: "Require", interface: "DataServices_DID_ImmobilizerStatus" },
+        { name: "svc:Dem.Event_Unknown_Thing", direction: "Provide", interface: "DiagnosticMonitor" },
+        { name: "svc:IoHwAb.P_HW_KL15_In", direction: "Provide", interface: "IoHwAb_DigitalInput" },
+      ],
+    });
+    expect(out.ops).toEqual([
+      { op: "port.add", swc: "PowerMode_SWC", name: "Dem_Event_BMS_Contactor_Fault", direction: "Require", interface: "DiagnosticMonitor" },
+      { op: "connect", provide: "svc:Dem.Event_BMS_Contactor_Fault", require: "PowerMode_SWC.Dem_Event_BMS_Contactor_Fault" },
+      { op: "port.add", swc: "Immobilizer_SWC", name: "Dcm_DataServices_DID_ImmobilizerStatus", direction: "Provide", interface: "DataServices_DID_ImmobilizerStatus" },
+      { op: "connect", provide: "Immobilizer_SWC.Dcm_DataServices_DID_ImmobilizerStatus", require: "svc:Dcm.DataServices_DID_ImmobilizerStatus" },
+      { op: "runnable.add", swc: "Immobilizer_SWC", name: "Immobilizer_Dcm_DataServices_DID_ImmobilizerStatus_ReadData", trigger: "OperationInvokedEvent",
+        port: "Dcm_DataServices_DID_ImmobilizerStatus", element: "ReadData" },
+    ]);
+    expect([out.dem, out.dcm]).toEqual([1, 1]);
+    expect(out.open).toEqual(["svc:Dem.Event_Unknown_Thing: no SWC fits by name, connect it in K-Stack"]);
   });
 });

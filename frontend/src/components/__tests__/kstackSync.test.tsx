@@ -164,7 +164,7 @@ describe("Sync from K-Stack", () => {
     compareAnswer = () => result({ summary: { edited: 1, conflicts: 0, resolved: 1, open: 0, new: 0, overwritten: 1 }, changes: [result().changes[0]] });
     render(<KStackAgentPanel workspace={ws} />);
     await userEvent.click(screen.getByRole("button", { name: "Connect to K-Stack on this PC" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Configure and generate again" }).catch(() => screen.findByRole("button", { name: "Create, configure and generate in K-Stack" })));
+    await userEvent.click(await screen.findByRole("button", { name: "Configure and verify again" }).catch(() => screen.findByRole("button", { name: "Create, configure and verify in K-Stack" })));
     const pre = await screen.findByRole("dialog", { name: "Sync check before push" });
     expect(pre).toHaveTextContent("K-Stack has 1 edit the studio has not seen");
     expect(agentCalls.some((c) => c.url.endsWith("/batch"))).toBe(false);                                     // nothing pushed yet
@@ -180,14 +180,14 @@ describe("Sync from K-Stack", () => {
     window.localStorage.setItem("kstack.agent.project.p1", "k9");
     render(<KStackAgentPanel workspace={ws} />);
     await userEvent.click(screen.getByRole("button", { name: "Connect to K-Stack on this PC" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Create, configure and generate in K-Stack" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create, configure and verify in K-Stack" }));
     let pre = await screen.findByRole("dialog", { name: "Sync check before push" });
     expect(pre).toHaveTextContent("Conflicts with studio");
     await userEvent.click(within(pre).getByRole("button", { name: "Continue" }));                              // keep: the conflict is decided first
     expect(await screen.findByRole("dialog", { name: "What changed in K-Stack" })).toBeInTheDocument();
     expect(agentCalls.some((c) => c.url.endsWith("/batch"))).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: "Decide later" }));
-    await userEvent.click(screen.getByRole("button", { name: "Create, configure and generate in K-Stack" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create, configure and verify in K-Stack" }));
     pre = await screen.findByRole("dialog", { name: "Sync check before push" });
     await userEvent.click(within(pre).getByRole("radio", { name: /Push the studio's version anyway/ }));
     await userEvent.click(within(pre).getByRole("button", { name: "Continue" }));

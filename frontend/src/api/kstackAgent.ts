@@ -865,6 +865,78 @@ function servicePortFor(ports: KPort[], iface: string | undefined, entry: string
   return (c.find((p) => name(p) === want) ?? c.find((p) => name(p).endsWith(want)) ?? c.find((p) => name(p).includes(want)))?.name ?? null;
 }
 
+/** K-Stack's licence answer (GET /api/license); `modules` only when K-Stack reports a licence per module. */
+export interface LicenseReport { valid?: boolean; status?: string; headline?: string; message?: string; modules?: Record<string, string | { state?: string }> }
+const UNLICENSED = /^(not[-_ ]?licen[cs]ed|unlicen[cs]ed|none|expired|invalid|denied)$/i;
+/** The BSW modules this PC's K-Stack licence covers. Without a per-module report every module takes the PC's licence. */
+export function licensedModules(modules: string[], lic: LicenseReport | null): { modules: string[]; left: string[]; why: string } {
+  if (!lic) return { modules, left: [], why: "" };
+  if (lic.valid === false) return { modules: [], left: modules, why: lic.headline || lic.message || lic.status || "K-Stack has no valid licence on this PC" };
+  if (!lic.modules) return { modules, left: [], why: "" };
+  const stateOf = (m: string) => {
+    const key = Object.keys(lic.modules!).find((x) => x.toLowerCase() === m.toLowerCase());
+    const v = key ? lic.modules![key] : undefined;
+    return typeof v === "string" ? v : v?.state ?? "";
+  };
+  const left = modules.filter((m) => UNLICENSED.test(stateOf(m)));
+  return { modules: modules.filter((m) => !left.includes(m)), left, why: left.length ? "not licensed on this PC" : "" };
+}
+
+const DIAG_GENERIC = new Set(["svc", "dem", "dcm", "event", "events", "dataservices", "data", "services", "service", "did", "dtc", "read", "write",
+  "monitor", "diagnosticmonitor", "swc", "port", "if", "impl", "the", "of"]);
+const diagWords = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !DIAG_GENERIC.has(w));
+/** The feature SWC a Dem event or a Dcm DID belongs to: the one whose name and signals share the most words with it. */
+export function diagOwner(name: string, plan: SwcPlan): { swc: string | null; tied: string[] } {
+  const want = new Set(diagWords(name));
+  let best = 0, who: string[] = [];
+  for (const c of plan.components) {
+    const mine = new Set([...diagWords(c.Name), ...[...c.Provides, ...c.Requires].flatMap((p) => diagWords(p.Name))]);
+    const score = [...want].filter((w) => mine.has(w)).length;
+    if (score > best) { best = score; who = [c.Name]; } else if (score > 0 && score === best) who.push(c.Name);
+  }
+  return best > 0 && who.length === 1 ? { swc: who[0], tied: [] } : { swc: null, tied: best > 0 ? who : [] };
+}
+type DiagIface = { name: string; operations?: { name: string }[] };
+/**
+ * The diagnostic ports (K-Stack 0207 service ports, after the CDD import): each Dem event's port is connected to a
+ * require port of the feature SWC that reports it, and each Dcm DataServices port to a provide port of the SWC that
+ * serves the DID, with a runnable for each of its operations. An event or DID no SWC fits is left to the engineer.
+ */
+export function diagnosticOps(plan: SwcPlan, know: SwcKnowledge | null): { ops: Record<string, unknown>[]; dem: number; dcm: number; open: string[] } {
+  const out = { ops: [] as Record<string, unknown>[], dem: 0, dcm: 0, open: [] as string[] };
+  if (!know?.servicePorts?.length) return out;
+  const have = new Map((know.components ?? []).flatMap((c) => (c.ports ?? []).map((p) => [`${c.name}.${p.name}`, p] as const)));
+  const runs = new Set((know.components ?? []).flatMap((c) => (c.runnables ?? []).map((r) => r.symbol)));
+  const ifaces = (know.interfaces ?? []) as DiagIface[];
+  for (const sp of know.servicePorts) {
+    const short = sp.name.slice(sp.name.lastIndexOf(".") + 1);
+    const dem = /^p/i.test(sp.direction) && /dem/i.test(sp.name) && /diagnostic|event/i.test(sp.interface);
+    const dcm = /^r/i.test(sp.direction) && /^DataServices/i.test(sp.interface);
+    if (!dem && !dcm) continue;
+    const who = diagOwner(short, plan);
+    if (!who.swc) {
+      out.open.push(`${sp.name}: ${who.tied.length ? `${who.tied.length} SWCs fit (${who.tied.slice(0, 3).join(", ")})` : "no SWC fits by name"}, connect it in K-Stack`);
+      continue;
+    }
+    const port = `${dem ? "Dem" : "Dcm"}_${short}`.replace(/[^A-Za-z0-9_]/g, "_");
+    const full = `${who.swc}.${port}`;
+    const mine = have.get(full as `${string}.${string}`);
+    if (!mine) out.ops.push({ op: "port.add", swc: who.swc, name: port, direction: dem ? "Require" : "Provide", interface: sp.interface });
+    if (dem) {
+      if (!mine?.connected && !mine?.connectedTo) out.ops.push({ op: "connect", provide: sp.name, require: full });
+      out.dem++;
+      continue;
+    }
+    if (!sp.connected && !sp.connectedTo) out.ops.push({ op: "connect", provide: full, require: sp.name });
+    for (const o of ifaces.find((i) => i.name === sp.interface)?.operations ?? []) {
+      const run = `${who.swc.replace(/_SWC$/i, "")}_${port}_${o.name}`.replace(/[^A-Za-z0-9_]/g, "_");
+      if (!runs.has(run)) out.ops.push({ op: "runnable.add", swc: who.swc, name: run, trigger: "OperationInvokedEvent", port, element: o.name });
+    }
+    out.dcm++;
+  }
+  return out;
+}
+
 /**
  * The SWC operations for K-Stack's agent (0204/0205): what the plan has and K-Stack's project lacks is
  * added (interfaces, components, ports, runnables), then every IoHwAb client port is connected to the
@@ -995,6 +1067,8 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
   const ours = new Set(plan.components.map((c) => c.Name));
   const rteMiss: string[] = [], rteUsed: string[] = [], open: string[] = [], unmapped: string[] = [], offBus: string[] = [];
   let after: SwcKnowledge | null = null;
+  let demPorts = 0, dcmPorts = 0;
+  const diagOpen: string[] = [];
   if (know) {
     say("Connecting the ports K-Stack still lists as open, from its candidates.", 0.6);
     try { after = await learn(); } catch { after = null; }
@@ -1010,6 +1084,10 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
       else open.push(u.provide.length ? `${u.require}: ${u.provide.length} possible sources (${u.provide.slice(0, 3).join(", ")}${u.provide.length > 3 ? " …" : ""}), pick one in K-Stack`
         : `${u.require}: nothing in K-Stack provides ${u.interface}`);
     }
+    // the diagnostics: Dem events and Dcm DIDs (from the CDD import) connected to the feature SWCs
+    const diag = diagnosticOps(plan, after ?? know);
+    second.push(...diag.ops);
+    demPorts = diag.dem; dcmPorts = diag.dcm; diagOpen.push(...diag.open);
     // K-Stack 0209: each network port of ours mapped to the network signal (from the DBC / LDF) it carries
     if (opts.signals) {
       const net = networkSignalOps(plan, after?.networkSignals ?? [], schema);
@@ -1066,6 +1144,8 @@ export async function addSwcsByAgent(k: KStackAgent, id: string, plan: SwcPlan, 
     + (offBus.length ? ` Not Com signals, left to their BSW module: ${offBus.join("; ")}.` : "")
     + (stale.length ? ` K-Stack also has ${stale.length} SWC(s) that are no longer features (from an earlier run, never deleted by the studio): ${stale.slice(0, 5).join(", ")}${stale.length > 5 ? " …" : ""}.` : "")
     + (iohwabPorts ? ` ${iohwabPorts} IoHwAb port(s) made by K-Stack and connected to svc:IoHwAb.` : "")
+    + (demPorts || dcmPorts ? ` Diagnostics: ${demPorts} Dem event port(s) and ${dcmPorts} Dcm data service port(s) connected to their SWC.` : "")
+    + (diagOpen.length ? ` Diagnostics left to you (${diagOpen.length}): ${diagOpen.slice(0, 3).join("; ")}${diagOpen.length > 3 ? " …" : ""}.` : "")
     + (pims ? ` ${pims} per-instance memory(ies) added.` : "")
     + (leftOut.length ? ` Kept to K-Stack's SWC rules, left out: ${leftOut.slice(0, 4).join("; ")}${leftOut.length > 4 ? " …" : ""}.` : "")
     + rteText
@@ -1152,15 +1232,15 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   const swcCan: SwcAbilities = { knowledge: swcKnow, iohwabPorts: swcKnow && swcFeatures.includes("iohwab-ports"),   // K-Stack 0209
     signals: swcKnow && swcFeatures.includes("swc-signals"), pims: swcKnow && swcFeatures.includes("swc-pim") };
   const stages: AgentStage[] = [
-    { name: "Project", what: place ? `Create the K-Stack project in ${place.workspace}, for the device and package, with the BSW modules`
-      : "Create the K-Stack project for the device and package, with the BSW modules, in K-Stack's own projects folder", state: "wait", note: "" },
+    { name: "Project", what: place ? `Create the K-Stack project in ${place.workspace}, for the device and package, with the licensed BSW modules`
+      : "Create the K-Stack project for the device and package, with the licensed BSW modules, in K-Stack's own projects folder", state: "wait", note: "" },
     { name: "Pins and peripherals", what: device?.noMcal ? "Left out: no device data for this package" : "Send the pin and peripheral settings; K-Stack checks every value", state: "wait", note: "" },
     ...netFiles.map((d) => ({ name: `Network ${d.channel}`, what: `Import ${d.name}${d.node ? ` as node ${d.node}` : ""}: messages, signals, PDUs`, state: "wait" as const, note: "" })),
     ...diagFiles.map((d) => ({ name: "Diagnostics", what: `Import the diagnostic description ${d.name}`, state: "wait" as const, note: "" })),
     ...(netFiles.some((d) => d.kind === "dbc") ? [{ name: "Classic CAN", what: "Set CAN FD back to classic CAN where the set-up does not ask for FD (K-Stack turns it on when the chip can do FD)", state: "wait" as const, note: "" }] : []),
     ...(swcs ? [{ name: "Application SWCs", what: `Add ${swcs.components.length} SWC(s), one per feature, with their ports (IoHwAb client ports, network and feature-to-feature ports) and their Init and cyclic MainFunction runnables`
       + (swcAgent ? ", connect them to IoHwAb and to each other" : "") + (swcKnow ? ", kept to K-Stack's SWC rules, with the RTE buckets and OS tasks checked" : "")
-      + (swcCan.signals ? ", network signals mapped to their ports" : "") + "; read them back from K-Stack", state: "wait" as const, note: "" }] : []),
+      + (swcCan.signals ? ", network signals mapped to their ports" : "") + (swcKnow && diagFiles.length ? ", Dem events and Dcm DIDs connected to their SWC" : "") + "; read them back from K-Stack", state: "wait" as const, note: "" }] : []),
     ...(Object.keys(keep).length ? [{ name: "Your K-Stack edits", what: `Put back the ${Object.keys(keep).length} value(s) you adopted from K-Stack where the network, diagnostics or SWC imports changed them`, state: "wait" as const, note: "" }] : []),
     { name: "Verify", what: "Read every parameter back from K-Stack and compare it with the requirements (databases, LIN description, pin set-up); correct what differs", state: "wait", note: "" },
     { name: "Validate", what: "Check the whole configuration, complete what needs no decision, check again", state: "wait", note: "" },
@@ -1190,6 +1270,16 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   const fail = (name: string, e: unknown) => step(name, false, e instanceof Error ? e.message : String(e));
   const stop = () => { for (const s of stages) if (s.state === "now") s.state = "failed"; show(); };
 
+  // 0. only the BSW modules this PC's K-Stack licence covers are configured and generated
+  const lic = licensedModules(ws.modules, await k.get<LicenseReport>("/api/license").catch(() => null));
+  if (!lic.modules.length && lic.left.length) {
+    doing("Project", "Checking K-Stack's licence on this PC.");
+    fail("Project", `Nothing was configured: ${lic.why}. Renew or activate the licence in K-Stack, then start again.`);
+    stop();
+    return run;
+  }
+  ws = { ...ws, modules: lic.modules };
+  const unlicensed = lic.left.length ? ` Left out, ${lic.why}: ${lic.left.join(", ")}.` : "";
   // 1. the project: the one made before for this AI Studio project, or a new one
   const known = store()?.getItem(KEY(ws.projectId));
   doing("Project", known ? "Asking K-Stack for the project made earlier." : "Asking K-Stack to create the project.");
@@ -1204,7 +1294,7 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
       if (same && there) {
         run.project = old;
         if (place) await place.settled(true).catch(() => undefined);
-        step("Project", true, `Using ${old.name} in ${old.workspace}.`);
+        step("Project", true, `Using ${old.name} in ${old.workspace}.${unlicensed}`);
       } else if (!there) elsewhere = old.workspace;
     }
     catch { store()?.removeItem(KEY(ws.projectId)); }
@@ -1255,7 +1345,7 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
         : `${project.name} for ${project.part}${project.package ? ` (${project.package})` : ""} with ${project.modules.length} modules`;
       if (notThere) step("Project", false, `Created ${what}, in ${project.workspace}, K-Stack's own projects folder: it could not be put into ${place?.workspace} (${notThere.replace(/\.$/, "")}).`);
       else step("Project", true, `Created ${what}, in ${project.workspace}.${place && project.genFolder ? ` Generated code goes to ${project.genFolder}.` : ""}`
-        + (elsewhere && place ? ` The earlier K-Stack project in ${elsewhere} was left as it is.` : ""));
+        + (elsewhere && place ? ` The earlier K-Stack project in ${elsewhere} was left as it is.` : "") + unlicensed);
     } catch (e) { fail("Project", e); stop(); return run; }
   }
   let id = run.project.id;
@@ -1390,17 +1480,29 @@ export async function buildInKStack(k: KStackAgent, ws: ProjectWorkspace, tell: 
   if (generate) {
     doing("Generate", `K-Stack generates the code of ${run.project.modules.length || ws.modules.length} modules. A module that still has errors is left out.`, 0.2);
     try {
-      // only what K-Stack generates for this family: a module without a generator would only write an #error
-      const req = onlyRequired(run.project.modules.length ? run.project.modules : ws.modules, await requiredModules(ws.projectId));
-      const all = req.modules;
-      const without = notGenerated(kn, all);
-      run.generated = await k.post<AgentGenerate>(`/api/projects/${id}/generate`, without.length || req.left.length ? { modules: all.filter((m) => !without.includes(m)) } : {});
-      const ok = run.generated.modules.filter((m) => m.success).length, bad = run.generated.modules.length - ok;
-      step("Generate", bad === 0, `${ok} module(s) generated${bad ? `, ${bad} not: ${run.generated.modules.filter((m) => !m.success).map((m) => m.module).join(", ")}` : ""}. Output: ${run.generated.output}`
-        + (without.length ? ` Not generated: ${without.join(", ")} (K-Stack has no generator for them on ${run.project.part}).` : "")
-        + (req.left.length ? ` Left out, no signal needs them (Required modules): ${req.left.join(", ")}.` : ""));
+      const g = await generateCode(k, run.project, ws, kn);
+      run.generated = g.generated;
+      step("Generate", g.ok, g.detail);
     } catch (e) { fail("Generate", e); }
   }
   stop();
   return run;
+}
+
+/** K-Stack generates the code of the licensed, required modules into the project's generated folder. */
+export async function generateCode(k: KStackAgent, project: AgentProject, ws: Pick<ProjectWorkspace, "projectId" | "modules">, kn: Knowledge | null = null):
+  Promise<{ generated: AgentGenerate; ok: boolean; detail: string }> {
+  const lic = licensedModules(project.modules.length ? project.modules : ws.modules, await k.get<LicenseReport>("/api/license").catch(() => null));
+  if (!lic.modules.length && lic.left.length) throw new AgentError(`Nothing was generated: ${lic.why}.`);
+  // only what K-Stack generates for this family: a module without a generator would only write an #error
+  const req = onlyRequired(lic.modules, await requiredModules(ws.projectId));
+  const all = req.modules;
+  const without = notGenerated(kn, all);
+  const generated = await k.post<AgentGenerate>(`/api/projects/${project.id}/generate`,
+    without.length || req.left.length || lic.left.length ? { modules: all.filter((m) => !without.includes(m)) } : {});
+  const ok = generated.modules.filter((m) => m.success).length, bad = generated.modules.length - ok;
+  return { generated, ok: bad === 0, detail: `${ok} module(s) generated${bad ? `, ${bad} not: ${generated.modules.filter((m) => !m.success).map((m) => m.module).join(", ")}` : ""}. Output: ${generated.output}`
+    + (without.length ? ` Not generated: ${without.join(", ")} (K-Stack has no generator for them on ${project.part}).` : "")
+    + (req.left.length ? ` Left out, no signal needs them (Required modules): ${req.left.join(", ")}.` : "")
+    + (lic.left.length ? ` Left out, ${lic.why}: ${lic.left.join(", ")}.` : "") };
 }

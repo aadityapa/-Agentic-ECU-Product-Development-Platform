@@ -147,17 +147,13 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
     const done = parts.filter(([v]) => v).length;
     return { done, total: 3, text: done === 0 ? "No K-Stack project yet" : `K-Stack project ${parts.filter(([v]) => v).map(([, t]) => t).join(", ")}` };
   },
-  // IDE & Workspace: the IDE project made from K-Stack's output
-  ide: (inp) => {
-    const ok = !!inp.data?.ide?.created;
-    return { done: ok ? 1 : 0, total: 1, text: ok ? "IDE project created" : "No IDE project yet" };
-  },
-  // Build: the last build passed
+  // Build: the IDE project made from K-Stack's output, and its last build passed
   build: (inp) => {
+    const made = !!inp.data?.ide?.created;
     const b = inp.data?.build ?? {};
-    if (b.status === "passed") return { done: 1, total: 1, text: "Last build passed" };
-    if (b.status === "failed") return { done: 0, total: 1, text: `Last build failed${b.errors ? `: ${plural(b.errors, "error")}` : ""}` };
-    return { done: 0, total: 1, text: "Not built yet" };
+    const built = b.status === "passed";
+    const buildText = built ? "last build passed" : b.status === "failed" ? `last build failed${b.errors ? `: ${plural(b.errors, "error")}` : ""}` : "not built yet";
+    return { done: (made ? 1 : 0) + (built ? 1 : 0), total: 2, text: `${made ? "IDE project created" : "No IDE project yet"} · ${buildText}` };
   },
   // Test environment: the bench project made in VEH-SIM or CANoe
   testenv: (inp) => {

@@ -18,7 +18,6 @@ import { Dashboard } from "../Tabs/Dashboard";
 import { Requirements } from "../Tabs/Requirements";
 import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
-import { BuildPage } from "../Tabs/BuildPage";
 import { WorkspacePanel } from "../Tabs/WorkspacePanel";
 import { PeripheralSettingsPanel } from "../Tabs/PeripheralSettingsPanel";
 import { SimulationPanel, ReportsPanel } from "../Tabs/LaterPhasePanels";
@@ -127,8 +126,9 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
     case "kstack": return (<><AreaHead area={area} /><WorkspacePanel project={project} /><PeripheralSettingsPanel project={project} /></>);
     // IDE & Workspace and Build wait until the development environment is set up (Project Configuration)
-    case "ide": return <EnvGate projectId={project.id} open={open}><IdeWorkspacePage key={project.id} project={project} onOpenTab={open} /></EnvGate>;
-    case "build": return <EnvGate projectId={project.id} open={open}><BuildPage project={project} /></EnvGate>;
+    // Build holds the IDE project and its build (the IDE & Workspace tab is gone: its tools are set in Development Environment Setup)
+    case "ide":
+    case "build": return <EnvGate projectId={project.id} open={open}><IdeWorkspacePage key={project.id} project={project} onOpenTab={open} /></EnvGate>;
     case "testenv": return (
       <>
         <TestEnvPage key={project.id} project={project} />

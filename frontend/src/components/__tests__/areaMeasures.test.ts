@@ -86,16 +86,16 @@ describe("the measures", () => {
     expect(pctOf("sysconfig", { data: { setup: { mode: "new", steps: ["net"] } } })).toBe(50);
   });
 
-  it("System architecture, K-Stack, IDE, build, test bench, test specification, delivery", () => {
+  it("System architecture, K-Stack, build (IDE project and build), test bench, test specification, delivery", () => {
     expect(pctOf("sysarch", setUp())).toBe(0);
     expect(pctOf("sysarch", setUp({ architecture: true }))).toBe(50);
     expect(pctOf("sysarch", { ...setUp({ architecture: true }), workflow: wf(["architecture"]) })).toBe(100);
     expect(pctOf("kstack", setUp({ kstack: { created: true } }))).toBe(33);
     expect(pctOf("kstack", setUp({ kstack: { created: true, pushed: true, generated: true } }))).toBe(100);
-    expect(pctOf("ide", setUp({ ide: { created: true } }))).toBe(100);
+    expect(pctOf("build", setUp({ ide: { created: true } }))).toBe(50);
     expect(pctOf("build", setUp())).toBe(0);
-    expect(measureArea(area("build"), setUp({ build: { status: "failed", errors: 3 } }))!.text).toBe("Last build failed: 3 errors");
-    expect(pctOf("build", setUp({ build: { status: "passed" } }))).toBe(100);
+    expect(measureArea(area("build"), setUp({ build: { status: "failed", errors: 3 } }))!.text).toBe("No IDE project yet · last build failed: 3 errors");
+    expect(pctOf("build", setUp({ ide: { created: true }, build: { status: "passed" } }))).toBe(100);
     expect(pctOf("testenv", setUp({ testenv: { created: true } }))).toBe(100);
     expect(pctOf("testspec", setUp())).toBe(100);
     expect(pctOf("testspec", { data: { setup: { mode: "new", steps: [] } } })).toBe(0);
@@ -106,7 +106,7 @@ describe("the measures", () => {
   it("areas with nothing honest to count have no measure", () => {
     for (const id of ["agent", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
-    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "ide", "build",
+    expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "kstack", "build",
       "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "swvalidation", "delivery"]);
   });
 
@@ -147,8 +147,8 @@ describe("phases", () => {
     const inp = setUp({ documents: { total: 2, analysed: 2 }, analysis: { statements: 5 }, kstack: { created: true, pushed: true, generated: true } });
     // System Engineering: specs 100, analysis 100, sync (as the analysis) 100, sysconfig 100, sysarch 0, baseline 0 -> 67
     expect(phaseMeasure(phase("syseng"), inp)).toBe(67);
-    // Software Design: System specification analysis 0, K-Stack 100, IDE 0, build 0 -> 25
-    expect(phaseMeasure(phase("swdesign"), inp)).toBe(25);
+    // Software Design: System specification analysis 0, K-Stack 100, build 0 -> 33
+    expect(phaseMeasure(phase("swdesign"), inp)).toBe(33);
   });
 
   it("System Engineering stages: once worked out they are the measure, live over what the server kept", () => {
@@ -166,6 +166,6 @@ describe("phases", () => {
     const vcu = setUp();
     expect(phaseMeasure(phase("syseng"), vcu)).toBeLessThan(100);
     expect(phaseMeasure(phase("swdesign"), vcu)).toBe(0);
-    expect(measuredStatus(area("build"), measureArea(area("build"), vcu), {})).toBe("locked");
+    expect(measuredStatus(area("build"), measureArea(area("build"), vcu), {})).toBe("pending");
   });
 });

@@ -33,7 +33,7 @@ export interface PhaseDef {
 export const PHASES: PhaseDef[] = [
   { id: "config", label: "Project Configuration", desc: "The project itself: name, domain and ECU, and the AI agent with who may use it.", stages: [] },
   { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements"] },
-  { id: "swdesign", label: "Software Design", desc: "The software architecture, K-Stack configuration, the IDE workspace, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
+  { id: "swdesign", label: "Software Design", desc: "The development environment, the software architecture, K-Stack configuration, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
   { id: "hwdesign", label: "Hardware Design", desc: "The ECU hardware: architecture, circuits, schematic, PCB and bill of materials.", stages: [] },
   { id: "vv", label: "Validation & Verification", desc: "The test bench, the test specification and its automation, runs and the delivery report.", stages: ["simulation", "reports"] },
   { id: "status", label: "Project Status Report", desc: "Where the project stands: summary, milestones, risks and issues, and the report.", stages: [] },
@@ -58,8 +58,7 @@ export const AREAS: AreaDef[] = [
   // the software architecture comes before K-Stack, which configures it (KARNEX, 2026-12-08 18:46 IST)
   { id: "swarch", label: "Software architecture", desc: "The ECU's layered AUTOSAR architecture: platform, software components, RTE, BSW and ARXML.", phase: "swdesign", kind: "existing", icon: "sitemap", tab: "clarifications" },
   { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
-  { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
-  { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
+  { id: "build", label: "Build", desc: "The IDE project from K-Stack's output (BSW modules, files, include paths), kept in sync and built, with the build log, problems, memory use and history.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
   { id: "release", label: "Release software", desc: "Make a release from a passed build, marked with its System Engineering baseline: files, hashes and release notes.", phase: "swdesign", kind: "existing", icon: "box" },
   { id: "flashing", label: "Flashing", desc: "Flash a released build onto the ECU through its bootloader with K-Flash.", phase: "swdesign", kind: "existing", icon: "bolt", tab: "flash" },
   // Hardware Design
@@ -97,7 +96,8 @@ export const TAB_TO_AREA: Record<string, string> = {
   clarifications: "swarch",
   architecture: "swarch",
   build: "build",
-  ide: "ide",
+  // IDE & Workspace is part of Build: its tools are set in Development Environment Setup (KARNEX, 2026-12-08 18:54 IST)
+  ide: "build",
   testenv: "testenv",
   simulation: "testenv",
   testing: "testspec",
@@ -125,7 +125,7 @@ export function resolvePlace(active: string | null | undefined): Place {
 }
 
 // Tabs the server's workflow does not list are open in every project.
-const ALWAYS_OPEN = new Set(["dashboard", "settings", "agent", "ide", "testenv", "flash"]);
+const ALWAYS_OPEN = new Set(["dashboard", "settings", "agent", "ide", "build", "testenv", "flash"]);
 
 /** Whether the area's screen can be used yet (an area whose tab the workflow still holds is locked). */
 export function areaOpen(area: AreaDef, availability: Record<string, boolean> | undefined): boolean {

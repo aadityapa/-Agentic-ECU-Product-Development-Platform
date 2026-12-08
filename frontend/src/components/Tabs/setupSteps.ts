@@ -27,10 +27,10 @@ export const AREA_STEPS: Record<string, StepId[]> = {
   testspec: ["tests"],
 };
 
-/** Step -> its area ("ide" is the IDE & Workspace area's own screen). */
+/** Step -> its area ("ide" is the Build area's own screen: the IDE project and its build). */
 export const STEP_AREA: Record<StepId, string> = {
   name: "setup", domain: "setup", ecu: "setup", board: "specs", reqs: "specs", net: "specs", analyse: "analysis", sync: "sync",
-  io: "sysconfig", pins: "sysconfig", fns: "sysarch", tools: "kstack", review: "kstack", tests: "testspec", ide: "ide",
+  io: "sysconfig", pins: "sysconfig", fns: "sysarch", tools: "kstack", review: "kstack", tests: "testspec", ide: "build",
 };
 
 /** The steps of each mode, as the wizard has them (new: a project still being set up; edit: a set-up project). */
