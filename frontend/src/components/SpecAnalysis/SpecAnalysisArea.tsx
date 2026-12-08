@@ -103,7 +103,11 @@ const LABEL: Record<SpecStage, { accept: string; na: string; gen: string; genAll
   swdesign: { accept: "Accept for development", na: "Not for software", gen: "Generate software design", genAll: "Generate design for all accepted",
     linked: "Software design", meter: "Allocated", busy: "Allocating to SWC, runnable and ports…", cov: "allocated to software",
     role: "software engineer" },
+  hwdesign: { accept: "Accept for hardware", na: "Not for hardware", gen: "Generate hardware requirement", genAll: "Generate HW requirements for all accepted",
+    linked: "Hardware requirement", meter: "Allocated", busy: "Allocating to the hardware architecture…", cov: "allocated to hardware",
+    role: "hardware engineer" },
 };
+const ACCEPTED: Record<SpecStage, string> = { vv: "accepted for test", swdesign: "accepted for development", hwdesign: "accepted for hardware" };
 
 const VIA_COLOR: Record<string, string> = { can: "#3b82f6", lin: "#a78bfa", hw: "#f59e0b", internal: "#64748b", net: "#22d3ee" };
 const VIA_NAME: Record<string, string> = { can: "CAN", lin: "LIN", hw: "Hardwired", internal: "Internal", net: "Other network" };
@@ -171,7 +175,7 @@ function BlockDiagram({ f, hl, onPick }: { f: SpecFeature; hl: Set<string>; onPi
 
 type Drawer = { key: string; test?: number } | null;
 
-export function SpecAnalysisArea({ project, stage }: { project: Project; stage: SpecStage }) {
+export function SpecAnalysisArea({ project, stage, onChanged }: { project: Project; stage: SpecStage; onChanged?: () => void }) {
   const L = LABEL[stage];
   const [view, setView] = useState<SpecView | null>(null);
   const [error, setError] = useState("");
@@ -206,7 +210,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
 
   const run = async (what: string, fn: () => Promise<SpecView>) => {
     setBusy(what); setError("");
-    try { setView(await fn()); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
+    try { setView(await fn()); onChanged?.(); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
   };
 
   const feats = view?.features ?? [];
@@ -249,6 +253,19 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
           {t.id}{r.testStates?.[t.id] ? <small className={`ssa-ts is-${r.testStates[t.id]}`}> · {TEST_STATE[r.testStates[t.id]] ?? r.testStates[t.id]}</small> : null}
         </button>
       ));
+    }
+    const h = r.links.hwr;
+    if (h) {
+      return (
+        <>
+          <button type="button" className="ssa-tc" onClick={() => setDrawer({ key: r.key })}>{h.id}</button>
+          <span aria-hidden>→</span>
+          {h.allocation.map((a, i) => (
+            <button key={i} type="button" className="ssa-tc" title={a.what} onClick={() => setDrawer({ key: r.key })}>
+              {[a.element, a.interface, a.pin && `pin ${a.pin}`].filter(Boolean).join(" · ") || a.what}</button>
+          ))}
+        </>
+      );
     }
     const s = r.links.swr;
     return s ? (
@@ -338,14 +355,15 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
         <div><b>{s.total}</b><span>Requirements</span></div>
         <div><b>{s.reviewed}</b><span>Reviewed</span></div>
         <div><b>{s.questions}</b><span>Questions open</span></div>
-        <div><b>{stage === "vv" ? `${s.coverage ?? 0}%` : `${pct(s.linked, s.total)}%`}</b><span>{stage === "vv" ? "Test coverage (approved tests)" : "Allocated to software"}</span></div>
-        <div><b>{stage === "vv" ? all.reduce((n, x) => n + (x.r.links?.tests?.length ?? 0), 0) : all.filter((x) => x.r.links?.swr).length}</b>
-          <span>{stage === "vv" ? "Test cases" : "Software requirements"}, each from a requirement</span></div>
+        <div><b>{stage === "vv" ? `${s.coverage ?? 0}%` : `${pct(s.linked, s.total)}%`}</b><span>{stage === "vv" ? "Test coverage (approved tests)" : stage === "hwdesign" ? "Allocated to hardware" : "Allocated to software"}</span></div>
+        <div><b>{stage === "vv" ? all.reduce((n, x) => n + (x.r.links?.tests?.length ?? 0), 0) : all.filter((x) => x.r.links?.swr || x.r.links?.hwr).length}</b>
+          <span>{stage === "vv" ? "Test cases" : stage === "hwdesign" ? "Hardware requirements" : "Software requirements"}, each from a requirement</span></div>
       </div>
       <div className="ssa-tablewrap">
         <table className="ssa-table" aria-label="Traceability">
           <thead><tr><th>Feature</th><th>Requirement</th><th>Type</th><th>Review</th>
-            {stage === "vv" ? <><th>Test cases</th><th>Kind</th></> : <><th>Software requirement</th><th>SWC · runnable</th><th>Code</th></>}</tr></thead>
+            {stage === "vv" ? <><th>Test cases</th><th>Kind</th></> : stage === "hwdesign" ? <><th>Hardware requirement</th><th>Element · interface · pin</th><th>Circuit</th></>
+              : <><th>Software requirement</th><th>SWC · runnable</th><th>Code</th></>}</tr></thead>
           <tbody>
             {all.map(({ f, r }) => (
               <tr key={r.key}>
@@ -357,6 +375,12 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
                   <>
                     <td>{r.links?.tests?.length ? linkChips(r) : <span className="ssa-src">none</span>}</td>
                     <td className="ssa-src">{r.links?.tests?.length ? r.links.tests.some((t) => t.manual) ? "needs a tester" : "automated" : ""}</td>
+                  </>
+                ) : stage === "hwdesign" ? (
+                  <>
+                    <td>{r.links?.hwr ? <button type="button" className="ssa-tc" onClick={() => setDrawer({ key: r.key })}>{r.links.hwr.id}</button> : <span className="ssa-src">none</span>}</td>
+                    <td className="ssa-mono">{r.links?.hwr ? r.links.hwr.allocation.map((a) => [a.element, a.interface, a.pin].filter(Boolean).join(" · ")).join("; ") : ""}</td>
+                    <td className="ssa-src">{r.links?.hwr ? r.links.hwr.allocation.map((a) => a.circuit).filter(Boolean).join("; ") : ""}</td>
                   </>
                 ) : (
                   <>
@@ -384,7 +408,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
       {busy === "sync" && <p className="ssa-banner" role="status">Synchronising with {view.baselineLabel} and analysing every feature…</p>}
       {s.review && (
         <p className="ssa-review" aria-label="Review status">
-          <b>{s.review.pending}</b> pending review · <b>{s.review.accepted}</b> {stage === "vv" ? "accepted for test" : "accepted for development"}
+          <b>{s.review.pending}</b> pending review · <b>{s.review.accepted}</b> {ACCEPTED[stage]}
           {" "}· <b>{s.review.question}</b> with a question · <b>{s.review.na}</b> {L.na.toLowerCase()}
           {" "}· <b>{s.review.deferred}</b> deferred · of <b>{s.total}</b> requirements{view.baselineLabel ? ` in ${view.baselineLabel}` : ""}
         </p>
@@ -436,7 +460,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
             <div className="ssa-all">
               {view.empty && <p className="ssa-banner" role="status">{view.empty}</p>}
               <p className="ssa-src">Each requirement keeps the ID its system specification gives it ({view.baselineLabel || "live draft"});
-                {stage === "vv" ? " accept it for test" : " accept it for development"}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
+                 {L.accept.toLowerCase()}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
                 A requirement System Engineering must change is deferred: not supported in this baseline, decided in a future release.</p>
               {shown.map((f) => {
                 const st = stat(f);
@@ -499,7 +523,7 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
       </div>
 
       {drawer && dReq && dFeat && (
-        <aside className="ssa-drawer" aria-label={stage === "vv" ? "Test case" : "Software requirement"}>
+        <aside className="ssa-drawer" aria-label={stage === "vv" ? "Test case" : stage === "hwdesign" ? "Hardware requirement" : "Software requirement"}>
           {stage === "vv" && drawer.test !== undefined && dReq.links?.tests?.[drawer.test] ? (() => {
             const t = dReq.links!.tests![drawer.test!];
             return (
@@ -516,6 +540,24 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
                 <div className="ssa-dsec"><h4>Expected results</h4><ul>{t.expected.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
                 <div className="ssa-dsec"><h4>Pass criteria</h4><ul>{t.pass.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
                 {t.fromSpec && <p className="ssa-dsec ssa-src">The Python and CAPL functions of {t.id} are in Automation; the whole sheet is in Test specification.</p>}
+              </>
+            );
+          })() : dReq.links?.hwr ? (() => {
+            const w = dReq.links!.hwr!;
+            return (
+              <>
+                <div className="ssa-card__head">
+                  <h3 className="ssa-mono">{w.id}</h3><span className="ssa-pill">Hardware requirement</span>{w.asil && <span className="ssa-pill">{w.asil}</span>}
+                  <span className="ssa-grow" /><button type="button" className="ssa-btn ssa-btn--sm" onClick={() => setDrawer(null)}>Close</button>
+                </div>
+                <div className="ssa-dsec"><p className="ssa-src">Derived from {dReq.id}{w.sysRef && w.sysRef !== dReq.id ? ` (↑ ${w.sysRef})` : ""} · {dFeat.short} {dReq.where}</p><p>{w.text}</p></div>
+                <div className="ssa-dsec"><h4>Allocated to the hardware architecture{w.designDoc ? ` (${w.designDoc})` : ""}</h4>
+                  {w.note && <p className="ssa-src">{w.note}</p>}
+                  <div className="ssa-tablewrap"><table className="ssa-table"><thead><tr><th>What</th><th>Element</th><th>Interface</th><th>Pin</th><th>Circuit</th></tr></thead>
+                    <tbody>{w.allocation.map((a, i) => <tr key={i}><td>{a.what}</td><td className="ssa-mono">{a.element}{a.elementName ? ` ${a.elementName}` : ""}</td>
+                      <td className="ssa-mono">{a.interface}</td><td className="ssa-mono">{a.pin}</td><td className="ssa-src">{a.circuit}</td></tr>)}</tbody>
+                  </table></div>
+                </div>
               </>
             );
           })() : dReq.links?.swr ? (() => {
@@ -573,7 +615,7 @@ export function SpecQuestionsPanel({ projectId }: { projectId: string }) {
         {qs.slice().reverse().map((x) => (
           <li key={x.id} className="ssa-req">
             <div className="ssa-req__top">
-              <b className="ssa-mono">{x.id}</b><span className="ssa-rid">{x.reqId}</span><span className="ssa-pill">{x.stage === "vv" ? "V&V" : "Software Design"}</span>
+              <b className="ssa-mono">{x.id}</b><span className="ssa-rid">{x.reqId}</span><span className="ssa-pill">{x.stage === "vv" ? "V&V" : x.stage === "hwdesign" ? "Hardware Design" : "Software Design"}</span>
               <span className="ssa-src">{x.feature} · {x.baselineLabel || "draft"} · {x.by}</span>
               <span className="ssa-req__state">{x.status === "open" ? <span className="ssa-pill is-warn">Open</span>
                 : x.status === "withdrawn" ? <span className="ssa-pill">Withdrawn</span>

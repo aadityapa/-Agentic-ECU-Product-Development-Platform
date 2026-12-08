@@ -109,7 +109,7 @@ describe("the measures", () => {
     for (const id of ["agent", "flashing", "flash", "automation", "summary", "release", "milestones"])
       expect(measureArea(area(id), setUp())).toBeNull();
     expect(MEASURED_AREAS).toEqual(["setup", "specs", "analysis", "sync", "sysconfig", "sysarch", "baseline", "swspec", "swreq", "kstack", "build",
-      "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "swvalidation", "delivery"]);
+      "hwspec", "hwarch", "circuit", "schematic", "pcb", "pcblayout", "bom", "testenv", "vvspec", "testspec", "swvalidation", "delivery"]);
   });
 
   it("Software validation: test cases executed in the latest suite approved for execution", () => {

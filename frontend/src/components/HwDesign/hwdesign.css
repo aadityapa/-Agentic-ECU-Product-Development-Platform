@@ -93,3 +93,29 @@
 .hwd-link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
 .hwd-ok { color: var(--ok); }
 .hwd-warn { color: var(--warn); }
+/* Hardware specification (HwSpecPanel.tsx) and decisions on the architecture's points */
+.hws { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.hws__group h4 { margin: 8px 0 6px; }
+.hws__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hws__item { border: 1px solid var(--edge); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.hws__item p { margin: 0; }
+.hws__item.is-excluded { opacity: .7; }
+.hws__line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hws__pill, .hwd-points__pill { font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--edge); }
+.hws__pill.is-accepted, .hws__pill.is-edited, .hwd-points__pill.is-accept, .hwd-points__pill.is-include { color: var(--ok); border-color: var(--ok); }
+.hws__pill.is-excluded, .hwd-points__pill.is-exclude { color: var(--text-dim); }
+.hws__pill.is-open { color: var(--warn); border-color: var(--warn); }
+.hws__form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.hws__form textarea, .hws__form input { flex: 1 1 260px; min-height: 32px; background: var(--bg-elev); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.hws__form textarea { min-height: 70px; }
+.hwd-mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; }
+.hwd-tag { font-size: 11px; color: var(--text-dim); border: 1px solid var(--edge); border-radius: 4px; padding: 0 6px; }
+.hwd-points { margin-top: 12px; }
+.hwd-points h4 { margin: 0 0 6px; }
+.hwd-points__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hwd-points__list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--edge); padding-top: 6px; }
+.hwd-points__list li.is-open .hwd-points__id { color: var(--warn); }
+.hwd-points__id { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; min-width: 90px; }
+.hwd-points__text { flex: 1 1 280px; font-size: 13px; }
+.hwd-points__btns, .hwd-points__ask { display: flex; gap: 6px; align-items: center; }
+.hwd-points__ask input { min-height: 30px; background: var(--bg-elev); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 4px 8px; }

@@ -6,7 +6,8 @@ import { AltiumPanel } from "./AltiumPanel";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Project } from "../../types/project";
 import {
-  hwDesignClient, staleBaseline, toCsv, type BoardMode, type HwDesign, type HwDesignState, type HwStage, type TraceCheck,
+  hwDesignClient, staleBaseline, toCsv, type ArchDecision, type ArchPoints, type BoardMode, type HwDesign, type HwDesignState,
+  type HwSpecFrozen, type HwStage, type TraceCheck,
 } from "../../api/hwDesignClient";
 import "./hwdesign.css";
 
@@ -84,9 +85,52 @@ function BlockDiagram({ d }: { d: HwDesign }) {
   );
 }
 
-function Architecture({ d }: { d: HwDesign }) {
+const SECTION_POINTS: Partial<Record<Section, string[]>> = {
+  static: ["Elements"], if: ["Interfaces"], dyn: ["Power modes"], dec: ["MCU trade study", "Design decisions"], bud: ["Budgets"], safety: ["Safety"],
+};
+const DECISION_TEXT: Record<ArchDecision, string> = { accept: "Accepted", include: "Included", exclude: "Excluded" };
+
+/** The engineer's decision on each point of a section: Accept (or Include for an alternative) or Exclude with a reason. */
+function PointDecisions({ points, sections, onDecide, busy }: {
+  points: ArchPoints; sections: string[]; busy: boolean; onDecide: (ids: string[], d: ArchDecision | "", reason?: string) => void;
+}) {
+  const [excl, setExcl] = useState<{ id: string; reason: string } | null>(null);
+  const pts = points.points.filter((p) => sections.includes(p.section));
+  if (!pts.length) return null;
+  return (
+    <div className="hwd-points" aria-label={`Decisions: ${sections.join(", ")}`}>
+      <h4>Your decision on each point ({pts.filter((p) => p.decision).length} of {pts.length} decided)</h4>
+      <ul className="hwd-points__list">{pts.map((p) => (
+        <li key={p.id} className={p.decision ? `is-${p.decision.decision}` : "is-open"} aria-label={p.id}>
+          <span className="hwd-points__id">{p.id}</span>
+          <span className="hwd-points__text">{p.text}{p.kind === "option" && <em> · alternative</em>}{p.changed && <em> · changed: decide again</em>}
+            {p.decision?.decision === "exclude" && p.decision.reason && <small> · Excluded: {p.decision.reason}</small>}</span>
+          {p.decision && <span className={`hwd-points__pill is-${p.decision.decision}`}>{DECISION_TEXT[p.decision.decision]}</span>}
+          {excl?.id === p.id ? (
+            <span className="hwd-points__ask">
+              <input aria-label={`Why ${p.id} is excluded`} value={excl.reason} onChange={(e) => setExcl({ ...excl, reason: e.target.value })} placeholder="Why" />
+              <button type="button" className="hwd-btn" disabled={!excl.reason.trim()} onClick={() => { onDecide([p.id], "exclude", excl.reason); setExcl(null); }}>Exclude</button>
+              <button type="button" className="hwd-btn" onClick={() => setExcl(null)}>Cancel</button>
+            </span>
+          ) : (
+            <span className="hwd-points__btns">
+              <button type="button" className="hwd-btn" disabled={busy} onClick={() => onDecide([p.id], p.kind === "option" ? "include" : "accept")}>{p.kind === "option" ? "Include" : "Accept"}</button>
+              <button type="button" className="hwd-btn" disabled={busy} onClick={() => setExcl({ id: p.id, reason: "" })}>Exclude</button>
+            </span>
+          )}
+        </li>
+      ))}</ul>
+    </div>
+  );
+}
+
+function Architecture({ d, spec, points, onDecide, busy }: {
+  d: HwDesign; spec?: HwSpecFrozen | null; points?: ArchPoints; busy: boolean;
+  onDecide: (ids: string[], d: ArchDecision | "", reason?: string) => void;
+}) {
   const [sec, setSec] = useState<Section>("req");
   const crit = d.mcuStudy.criteria;
+  const decide = (s: Section) => points && SECTION_POINTS[s] ? <PointDecisions points={points} sections={SECTION_POINTS[s]!} onDecide={onDecide} busy={busy} /> : null;
   return (
     <div className="hwd-arch">
       <nav className="hwd-arch__nav" aria-label="Specification sections">
@@ -97,7 +141,18 @@ function Architecture({ d }: { d: HwDesign }) {
         ))}
       </nav>
       <section className="hwd-card hwd-arch__body">
-        {sec === "req" && (<>
+        {sec === "req" && spec && (<>
+          <h3>1 Hardware requirements</h3>
+          <p className="hwd-note">From the hardware specification <b>v{spec.version}</b>, frozen {spec.at.slice(0, 10)}{spec.by ? ` by ${spec.by}` : ""}
+            {spec.current ? "" : " (the specification has changed since: freeze a new version in System specification analysis)"}. The requirements are
+            kept and reviewed there; the architecture is made from them. {spec.requirements.length} requirements, {spec.standards.filter((x) => x.state !== "excluded").length} standards applied.</p>
+          <Table label="Hardware requirements" head={["ID", "Requirement", "From", "Allocated to", "ASIL"]}
+            rows={spec.requirements.map((r) => [<code key="i">{r.id}</code>, r.text, r.source,
+              r.allocation.map((a) => [a.element, a.interface, a.pin && `pin ${a.pin}`].filter(Boolean).join(" · ")).join("; "), r.asil])} />
+          <Table label="Standards applied" head={["Item", "Standard", "Topic", "Decision"]}
+            rows={spec.standards.map((x) => [<code key="i">{x.id}</code>, x.standard, x.topic, x.state === "excluded" ? "Excluded" : "Applies"])} />
+        </>)}
+        {sec === "req" && !spec && (<>
           <h3>1 Hardware requirements</h3>
           <p className="hwd-note">Derived from the finalized H/W signals and buses; each is traced back, allocated to an element and has a verification criterion. {d.requirements.length} requirements.</p>
           <Table label="Hardware requirements" head={["ID", "Requirement", "Derived from", "Verification", "ASIL", "Element"]}
@@ -109,18 +164,21 @@ function Architecture({ d }: { d: HwDesign }) {
           <Table label="Hardware elements" head={["Element", "Name", "Responsibility", "Requirements", "ASIL"]}
             rows={[...d.elements].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group))
               .map((e) => [<code key="i">{e.id}</code>, e.name, e.responsibility, e.requirements.join(", "), e.asil])} />
+          {decide("static")}
         </>)}
         {sec === "if" && (<>
           <h3>3 Interfaces</h3>
           <p className="hwd-note">The hardware-software interface is the project's HSIS: every MCU pin, its function and limits.</p>
           <Table label="Interfaces" head={["ID", "Type", "Between", "Characteristics", "In HSIS"]}
             rows={d.interfaces.map((i) => [<code key="i">{i.id}</code>, i.kind, i.between, i.characteristics, i.inHsis ? "Yes" : "No"])} />
+          {decide("if")}
         </>)}
         {sec === "dyn" && (<>
           <h3>4 Dynamic behaviour</h3>
           <div className="hwd-modes">{d.modes.map((m) => <span key={m.mode} className="hwd-mode">{m.mode}</span>)}</div>
           <Table label="Power modes" head={["Mode", "Supplies on", "Current", "Entry / exit"]}
             rows={d.modes.map((m) => [m.mode, m.supplies, m.current, m.entry])} />
+          {decide("dyn")}
         </>)}
         {sec === "dec" && (<>
           <h3>5 Design decisions and alternatives</h3>
@@ -129,18 +187,21 @@ function Architecture({ d }: { d: HwDesign }) {
             rows={d.mcuStudy.candidates.map((c) => [
               <b key="p">{c.vendor} {c.part}{c.chosen ? " · chosen" : ""}</b>, ...crit.map((k) => c.scores[k.name] ?? 0), c.total, c.notes])} />
           <ul className="hwd-list">{d.decisions.map((x) => <li key={x}>{x}</li>)}</ul>
+          {decide("dec")}
         </>)}
         {sec === "bud" && (<>
           <h3>6 Resource and power budgets</h3>
           <Table label="Budgets" head={["Resource", "Used", d.boardMode === "board" ? "On the board" : "Planned", "Reserve", "Note"]}
             rows={d.budgets.map((b) => [b.resource, b.used, b.available || "—", b.available ? `${b.reservePct} %` : "—",
               <span key="n" className={b.ok ? "" : "hwd-bad"}>{b.ok ? b.note : `Short: ${b.used - b.available}. ${b.note}`}</span>])} />
+          {decide("bud")}
         </>)}
         {sec === "safety" && (<>
           <h3>7 Safety, robustness and standards</h3>
           <p className="hwd-note">ASIL target: {d.asilTarget}{d.asilStated ? "" : " (not stated: enter the ASIL from the HARA)"}</p>
           <Table label="Safety measures" head={["Topic", "Architecture measure", "Standard"]}
             rows={d.safety.map((s) => [s.topic, s.measure, s.standard])} />
+          {decide("safety")}
         </>)}
         {sec === "trace" && (<>
           <h3>8 Traceability, verification and review</h3>
@@ -153,9 +214,12 @@ function Architecture({ d }: { d: HwDesign }) {
   );
 }
 
-function StageBody({ stage, d, projectName }: { stage: HwStage; d: HwDesign; projectName: string }) {
+function StageBody({ stage, d, projectName, st, onDecide, busy }: {
+  stage: HwStage; d: HwDesign; projectName: string; st?: HwDesignState | null; busy?: boolean;
+  onDecide?: (ids: string[], d: ArchDecision | "", reason?: string) => void;
+}) {
   switch (stage) {
-    case "arch": return <Architecture d={d} />;
+    case "arch": return <Architecture d={d} spec={st?.spec} points={st?.archPoints} busy={!!busy} onDecide={onDecide ?? (() => undefined)} />;
     case "circuit": return (
       <section className="hwd-card">
         <p className="hwd-note">One circuit block per finalized signal and bus. Rows marked "verify" use typical driver figures to confirm against the datasheet.</p>
@@ -233,6 +297,26 @@ export function HwDesignArea({ project, areaId, onOpenTab }: { project: Project;
   const state = d?.stages?.[stage];
   const findings = (d?.review ?? []).filter((f) => f.stage === stage);
   const mode: BoardMode = d?.boardMode ?? (st?.boardFixed ? "board" : "new");
+  const locked = stage === "arch" && st?.archOpen === false;
+  const undecided = stage === "arch" ? st?.archPoints?.undecided ?? 0 : 0;
+  const decide = async (ids: string[], decision: ArchDecision | "", reason = "") => {
+    setBusy("decide"); setErr("");
+    try {
+      const archPoints = await hwDesignClient.decide(project.id, ids, decision, reason);
+      setSt((s) => (s ? { ...s, archPoints } : s));
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  };
+  if (locked) {
+    return (
+      <div className="hwd" data-testid="hw-design">
+        <header className="hwd-head"><div><h2 className="hwd-title">{STAGE_TITLE[stage]}</h2></div></header>
+        <div className="hwd-banner" role="status" aria-label="Hardware architecture is locked">
+          <p>{st?.archWhy || "Freeze the hardware specification first."}</p>
+          <button type="button" className="hwd-btn hwd-btn--primary" onClick={() => onOpenTab?.("hwspec")}>Open System specification analysis</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="hwd" data-testid="hw-design">
@@ -260,7 +344,8 @@ export function HwDesignArea({ project, areaId, onOpenTab }: { project: Project;
           </button>
           {d && <button type="button" className="hwd-btn" disabled={!!busy} onClick={() => run("rev", () => hwDesignClient.review(project.id))}>
             {busy === "rev" ? "Reviewing…" : "AI review"}</button>}
-          {d && <button type="button" className="hwd-btn hwd-btn--primary" disabled={!!busy || state?.status === "approved"}
+          {d && <button type="button" className="hwd-btn hwd-btn--primary" disabled={!!busy || state?.status === "approved" || undecided > 0}
+            title={undecided ? `Decide every point first: ${undecided} still open` : ""}
             onClick={() => run("ok", () => hwDesignClient.approve(project.id, stage))}>
             {state?.status === "approved" ? "Approved" : "Approve"}</button>}
         </div>
@@ -288,7 +373,12 @@ export function HwDesignArea({ project, areaId, onOpenTab }: { project: Project;
         </section>
       )}
 
-      {d && <StageBody stage={stage} d={d} projectName={project.name.replace(/[^\w-]+/g, "_")} />}
+      {stage === "arch" && d && st?.archPoints && st.archPoints.points.length > 0 && (
+        <p className={undecided ? "hwd-banner" : "hwd-ok"} role="status" aria-label="Architecture decisions">
+          {undecided ? `${undecided} of ${st.archPoints.points.length} points of the architecture still to decide (accept, include or exclude with a reason): Approve waits for them.`
+            : `Every point of the architecture is decided (${st.archPoints.points.length}).`}</p>
+      )}
+      {d && <StageBody stage={stage} d={d} projectName={project.name.replace(/[^\w-]+/g, "_")} st={st} busy={!!busy} onDecide={(ids, x, r) => void decide(ids, x, r)} />}
       {stage === "schematic" && <AltiumPanel projectId={project.id} onOpenTab={onOpenTab} />}
     </div>
   );

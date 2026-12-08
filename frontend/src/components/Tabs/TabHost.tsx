@@ -25,6 +25,7 @@ import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { DevEnvArea } from "../DevEnv/DevEnvArea";
 import { HwEnvArea } from "../HwEnv/HwEnvArea";
+import { HwSpecPanel } from "../HwDesign/HwSpecPanel";
 import { EnvGate } from "../DevEnv/EnvGate";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
@@ -124,6 +125,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "milestones": return <MilestonesOverview key={project.id} projectId={project.id} onOpen={open} />;
     case "release": return <ReleasePanel key={project.id} projectId={project.id} onOpen={open} />;
     case "swreq": return (<><AreaHead area={area} /><SwRequirementsArea key={project.id} project={project} onOpenTab={open} /></>);
+    case "hwspec": return <HwSpecArea key={`${project.id}-hw`} project={project} area={area} open={open} />;
     case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
@@ -154,6 +156,19 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
       return <HwDesignArea key={`${project.id}-${area.id}`} project={project} areaId={area.id} onOpenTab={open} />;
     default: return <NewArea area={area} />;
   }
+}
+
+/** Hardware Design → System specification analysis: the hardware-related requirements of the baseline (as in Software
+ *  Design) and, below them, the hardware specification made from the accepted ones, reviewed and frozen. */
+function HwSpecArea({ project, area, open }: { project: Project; area: AreaDef; open: (id: string) => void }) {
+  const [rev, setRev] = useState(0);
+  return (
+    <>
+      <AreaHead area={area} />
+      <SpecAnalysisArea project={project} stage="hwdesign" onChanged={() => setRev((n) => n + 1)} />
+      <HwSpecPanel projectId={project.id} onOpenTab={open} refresh={rev} />
+    </>
+  );
 }
 
 function PhaseOverview({ phase, open, statusOf, measureOf }: {

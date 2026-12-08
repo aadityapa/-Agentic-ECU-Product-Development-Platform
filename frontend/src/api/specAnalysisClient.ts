@@ -1,7 +1,7 @@
 // System specification analysis in Software Design and V&V, and System Engineering's answers to the questions they
 // raise. Server: app/api/spec_analysis.py (app/services/spec_analysis.py).
 
-export type SpecStage = "swdesign" | "vv";
+export type SpecStage = "swdesign" | "vv" | "hwdesign";
 export type ReviewStatus = "" | "accepted" | "question" | "na" | "answered" | "deferred";
 
 export interface SpecSignal {
@@ -20,7 +20,11 @@ export interface SwRequirement {
   id: string; text: string; swc: string; runnable: string; periodMs: number; ports: SwPort[]; dem: string[]; asil: string; code: string;
 }
 
-export interface SpecLinks { tests?: SpecTest[]; swr?: SwRequirement; hash: string; by: string; at: string; baselineId: string }
+/** Hardware Design: the hardware requirement made from a system requirement and the architecture it is allocated to. */
+export interface HwAllocation { signal: string; element: string; elementName: string; interface: string; pin: string; circuit: string; what: string }
+export interface HwRequirement { id: string; text: string; type: string; asil: string; sysRef: string; allocation: HwAllocation[]; designDoc: string; note: string }
+
+export interface SpecLinks { tests?: SpecTest[]; swr?: SwRequirement; hwr?: HwRequirement; hash: string; by: string; at: string; baselineId: string }
 
 export interface SpecQuestion {
   id: string; stage: SpecStage; key: string; reqId: string; feature: string; featureCode: string; document: string;
@@ -46,6 +50,8 @@ export interface SpecFeature {
   code: string; short: string; name: string; document: string; asil: string; purpose: string; derived: boolean;
   states: string[]; transitions: { id?: string; source: string; target: string; condition?: string; action?: string }[];
   signals: SpecSignal[]; requirements: SpecRequirement[];
+  /** Hardware Design: requirements of the feature that are not hardware-related (not shown) */
+  otherRequirements?: number;
 }
 
 export interface SpecSummary {

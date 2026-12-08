@@ -31,7 +31,7 @@ export interface ProgressData {
   /** System specification analysis per stage: requirements, reviewed (accepted or set aside), done (accepted and
    *  linked, or set aside), linked, open questions */
   swRequirements?: { total?: number; approved?: number; reviewed?: number; draft?: number };
-  specAnalysis?: Partial<Record<"swdesign" | "vv", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number; pending?: number }>>;
+  specAnalysis?: Partial<Record<"swdesign" | "vv" | "hwdesign", { total?: number; reviewed?: number; done?: number; linked?: number; questions?: number; pending?: number }>>;
   /** the System Engineering stages as last worked out (syseng_stages.json): Collect, Analysis, Sync, HW Signals,
    *  System architecture; absent for a project that never opened them */
   stages?: Partial<Record<SysStageId, StageInfo>>;
@@ -54,11 +54,11 @@ function hwMeasure(inp: MeasureInput, stage: keyof NonNullable<ProgressData["hwd
     : s ? { done: 1, total: 2, text: "Designed · not approved yet" } : { done: 0, total: 2, text: "Not designed yet" };
 }
 
-function specMeasure(inp: MeasureInput, stage: "swdesign" | "vv"): Measure {
+function specMeasure(inp: MeasureInput, stage: "swdesign" | "vv" | "hwdesign"): Measure {
   const s = inp.data?.specAnalysis?.[stage];
   const total = s?.total ?? 0, done = s?.done ?? 0, q = s?.questions ?? 0;
   if (!total) return { done: 0, total: 1, text: "No requirement read yet" };
-  const what = stage === "vv" ? "covered by an approved test case (or not testable)" : "reviewed and allocated to software";
+  const what = stage === "vv" ? "covered by an approved test case (or not testable)" : stage === "hwdesign" ? "reviewed and allocated to hardware" : "reviewed and allocated to software";
   const pend = stage === "vv" && s?.pending ? ` · ${s.pending} pending test specification` : "";
   return { done: q ? Math.min(done, total - 1) : done, total,
     text: `${done} of ${plural(total, "requirement")} ${what}${pend}${q ? ` · ${plural(q, "question")} open` : ""}` };
@@ -192,6 +192,7 @@ export const MEASURES: Record<string, (inp: MeasureInput) => Measure | null> = {
   // System specification analysis: every requirement accepted and linked (tests / software design) or set aside,
   // and no question open
   swspec: (inp) => specMeasure(inp, "swdesign"),
+  hwspec: (inp) => specMeasure(inp, "hwdesign"),
   // Software requirements: approved of all
   swreq: (inp) => {
     const s = inp.data?.swRequirements ?? {};

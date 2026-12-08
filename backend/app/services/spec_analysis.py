@@ -26,8 +26,8 @@ from typing import Any
 
 from app.core.config import settings
 
-STAGES = ("swdesign", "vv")
-STAGE_LABEL = {"swdesign": "Software Design", "vv": "Validation & Verification"}
+STAGES = ("swdesign", "vv", "hwdesign")
+STAGE_LABEL = {"swdesign": "Software Design", "vv": "Validation & Verification", "hwdesign": "Hardware Design"}
 REVIEW = ("accepted", "question", "na", "answered", "deferred", "")
 FILE = "spec_analysis.json"
 MAX_QUESTION = 2000
@@ -139,6 +139,22 @@ def _type_of(text: str, given: str) -> str:
     return "Functional"
 
 
+_HW_WORDS = re.compile(r"\b(pin|voltage|current|supply|battery|kl ?30|kl ?15|ground|gnd|wake|sleep|quiescent|short[- ]circuit|"
+                       r"open[- ]load|overcurrent|over-?voltage|under-?voltage|reverse polarity|transient|esd|emc|emission|"
+                       r"immunity|temperature|thermal|vibration|ip ?\d\d|connector|harness|transceiver|termination|"
+                       r"bit ?rate|kbit|mbit|adc|pwm|driver|relay|sensor|actuator|mosfet|fuse|crystal|oscillator)\b", re.I)
+
+
+def hw_related(r: dict, f) -> bool:
+    """A requirement Hardware Design has to read: of a hardware, safety, network or diagnostic kind, about a hardwired
+    signal, or in hardware words (pin, voltage, supply, wake, EMC, temperature …)."""
+    if r.get("type") in ("Hardware", "Safety", "Network", "Diagnostic"):
+        return True
+    if any(f.sigs[n].via == "hw" for n in r.get("signals", []) if n in f.sigs):
+        return True
+    return bool(_HW_WORDS.search(r.get("text", "")))
+
+
 def _signals_in(text: str, names: list[str]) -> list[str]:
     return [n for n in names if re.search(rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])", text)]
 
@@ -219,12 +235,26 @@ def _features(inp: dict) -> list[dict]:
                          "signals": sorted(sigs, key=lambda n: (f.sigs[n].out, n)),
                          "notes": _notes(r["text"], set(f.sigs), every, doc_text, doc) if not r.get("derived") else [],
                          "hash": _hash(r["id"], r["text"])})
+        for r in reqs:
+            r["hw"] = hw_related(r, f)
         out.append({"code": f.code, "short": short, "name": f.name, "document": doc, "asil": f.asil,
                     "purpose": a.get("purpose", ""), "derived": derived,
                     "states": [s.get("name", "") for s in f.states if s.get("name")],
                     "transitions": f.transitions,
                     "signals": [_sig_view(f.sigs[n]) for n in f.inputs + f.outputs],
                     "requirements": reqs, "_feature": f})
+    return out
+
+
+def _stage_features(inp: dict, stage: str) -> list[dict]:
+    feats = _features(inp)
+    if stage != "hwdesign":
+        return feats
+    out = []
+    for f in feats:
+        keep = [r for r in f["requirements"] if r.get("hw")]
+        if keep:
+            out.append({**f, "requirements": keep, "otherRequirements": len(f["requirements"]) - len(keep)})
     return out
 
 
@@ -255,7 +285,7 @@ def _save(project_id: str, st: dict, base: Path | None = None) -> None:
 
 def _stage(stage: str) -> str:
     if stage not in STAGES:
-        raise SpecError("The stage is swdesign or vv.")
+        raise SpecError("The stage is swdesign, vv or hwdesign.")
     return stage
 
 
@@ -297,7 +327,7 @@ def _coverage(r: dict, tests: dict[str, str]) -> None:
 def view(project_id: str, stage: str, base: Path | None = None) -> dict:
     stage = _stage(stage)
     inp = _stage_inputs(project_id, stage, base)
-    feats = _features(inp)
+    feats = _stage_features(inp, stage)
     st = _load(project_id, base)
     sst = st["stages"][stage]
     if inp["baselineId"] and not sst.get("basis"):
@@ -420,10 +450,10 @@ def sync(project_id: str, stage: str, by: str = "", base: Path | None = None) ->
     basis = sst.get("basis") or {}
     if basis.get("baselineId") == inp["baselineId"]:
         raise SpecError(f"The analysis is already on {inp['baselineLabel']}.")
-    new = _flat([{k: v for k, v in f.items() if k != "_feature"} for f in _features(inp)])
+    new = _flat([{k: v for k, v in f.items() if k != "_feature"} for f in _stage_features(inp, stage)])
     old = {}
     if basis.get("baselineId"):
-        old = _flat([{k: v for k, v in f.items() if k != "_feature"} for f in _features(_inputs_for(project_id, basis["baselineId"], base))])
+        old = _flat([{k: v for k, v in f.items() if k != "_feature"} for f in _stage_features(_inputs_for(project_id, basis["baselineId"], base), stage)])
     links = sst["links"]
     items = []
     for k, r in new.items():
@@ -670,15 +700,58 @@ def _sw_design(f: dict, r: dict, n: int) -> dict:
             "code": f"{swc}.c"}
 
 
+def _hw_design(f: dict, r: dict, n: int, design) -> dict:
+    """The hardware requirement made from an accepted system requirement, allocated to the hardware architecture's
+    elements, interfaces and pins (the hardware twin of _sw_design)."""
+    sig = {s["name"]: s for s in f["signals"]}
+    circuits = {c.signal: c for c in (design.circuits if design else [])}
+    els = {e.id: e for e in (design.elements if design else [])}
+    ifs = {i.id: i for i in (design.interfaces if design else [])}
+    group_el = {}
+    for e in (design.elements if design else []):
+        group_el.setdefault(e.group, e.id)
+    alloc: list[dict] = []
+    for name in r["signals"]:
+        s = sig.get(name) or {}
+        wired = circuits.get(name)
+        if s.get("via") == "hw" or (wired and wired.kind not in ("can", "lin")):     # the design's circuit says it is wired
+            c = circuits.get(name)
+            alloc.append({"signal": name, "element": c.element if c else group_el.get("output" if s.get("out") else "input", ""),
+                          "interface": f"IF-{name}" if f"IF-{name}" in ifs else "", "pin": s.get("pin", ""),
+                          "circuit": c.block if c else "", "what": f"{'Output' if s.get('out') else 'Input'} {name}"})
+        elif s.get("via") in ("can", "lin", "net"):
+            bus = s.get("bus") or ""
+            iface = next((i.id for i in ifs.values() if bus and bus.replace(" ", "_") in i.id), "")
+            alloc.append({"signal": name, "element": group_el.get("network", ""), "interface": iface, "pin": "",
+                          "circuit": circuits[bus].block if bus in circuits else "", "what": f"{bus} network transceiver" if bus else "Network transceiver"})
+    if not alloc:
+        grp = {"Safety": "mcu", "Diagnostic": "mcu", "Network": "network"}.get(r["type"], "power" if _HW_WORDS.search(r["text"]) else "mcu")
+        alloc.append({"signal": "", "element": group_el.get(grp, ""), "interface": "", "pin": "", "circuit": "",
+                      "what": {"mcu": "MCU and its monitoring", "network": "Network interface", "power": "Power supply"}[grp]})
+    for a in alloc:
+        a["elementName"] = els[a["element"]].name if a["element"] in els else ""
+    return {"id": f"HW-REQ-{f['code']}-{n:03d}", "text": r["text"], "type": r["type"], "asil": r.get("asil") or f.get("asil", ""),
+            "sysRef": r.get("sysRef", "") or r["id"], "allocation": alloc,
+            "designDoc": design.docId if design else "",
+            "note": "" if design else "No hardware architecture yet: the elements are filled in once it is designed."}
+
+
 def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: Path | None = None) -> dict:
     from app.generate import test_spec
 
     stage = _stage(stage)
     inp = _stage_inputs(project_id, stage, base)
-    feats = _features(inp)
+    feats = _stage_features(inp, stage)
     st = _load(project_id, base)
     sst = st["stages"][stage]
     spec = None
+    design = None
+    if stage == "hwdesign":
+        from app.services.hw_design import HwDesignService
+        try:
+            design = (HwDesignService(base) if base else HwDesignService()).get(project_id)
+        except Exception:  # noqa: BLE001
+            design = None
     if stage == "vv":
         hw = inp["hw"]
         spec = test_spec.specification([a.model_dump() for a in inp["apps"]], [s.model_dump() for s in (hw.signals if hw else [])],
@@ -693,11 +766,15 @@ def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: P
             found.add(r["key"])
             rev = sst["reviews"].get(r["key"]) or {}
             if rev.get("status") != "accepted" or rev.get("hash") != r["hash"]:
-                raise SpecError(f"Accept {r['id']} first: only accepted requirements get {'test cases' if stage == 'vv' else 'a software design'}.")
+                raise SpecError(f"Accept {r['id']} first: only accepted requirements get "
+                                f"{ {'vv': 'test cases', 'hwdesign': 'a hardware requirement'}.get(stage, 'a software design')}.")
             if stage == "vv":
                 tests = [_test_view(sf, t) for t in _match_tests(r, sf["tests"] if sf else [])] or [_written_test(f, r, n)]
                 written += [(f, r, t) for t in tests if not t["fromSpec"]]
                 sst["links"][r["key"]] = {"tests": tests, "hash": r["hash"], "by": by[:80], "at": _now(),
+                                          "baselineId": inp["baselineId"]}
+            elif stage == "hwdesign":
+                sst["links"][r["key"]] = {"hwr": _hw_design(f, r, n, design), "hash": r["hash"], "by": by[:80], "at": _now(),
                                           "baselineId": inp["baselineId"]}
             else:
                 sst["links"][r["key"]] = {"swr": _sw_design(f, r, n), "hash": r["hash"], "by": by[:80], "at": _now(),

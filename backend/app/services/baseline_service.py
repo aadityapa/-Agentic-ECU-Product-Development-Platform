@@ -900,7 +900,7 @@ _STAGE_WORDS = {
     "swdesign": r"software design|k-?stack|\bide\b|workspace|\bbuild\b|\bbsw\b|\bswc\b|mcal|autosar|flash(ing)?\b|release",
     "vv": r"\bv&v\b|validation|verification|test (bench|environment|spec)|\bbench\b|\bhil\b|canoe|veh-?sim|automation",
 }
-AREA_STAGE = {"hwarch": "hwdesign", "circuit": "hwdesign", "schematic": "hwdesign", "pcb": "hwdesign", "pcblayout": "hwdesign",
+AREA_STAGE = {"hwspec": "hwdesign", "hwarch": "hwdesign", "circuit": "hwdesign", "schematic": "hwdesign", "pcb": "hwdesign", "pcblayout": "hwdesign",
               "bom": "hwdesign", "swspec": "swdesign", "kstack": "swdesign", "ide": "swdesign", "build": "swdesign", "release": "swdesign",
               "flashing": "swdesign", "testenv": "vv", "vvspec": "vv", "testspec": "vv", "swvalidation": "vv", "flash": "vv", "automation": "vv",
               "reportanalysis": "vv", "delivery": "vv"}

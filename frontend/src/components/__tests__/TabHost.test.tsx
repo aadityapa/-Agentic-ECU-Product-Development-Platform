@@ -80,7 +80,7 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
       "Validation & Verification", "Project Status Report",
     ]);
     expect(tabs.map((t) => t.querySelector(".phasetab__no")?.textContent)).toEqual(["1", "2", "3", "4", "5", "6"]);
-    expect(tabs[3]).toHaveTextContent("7 areas");
+    expect(tabs[3]).toHaveTextContent("8 areas");
     expect(tabs[5]).toHaveAttribute("aria-selected", "true");     // opens on Status summary, as before
   });
 
@@ -94,7 +94,7 @@ describe("TabHost by phase (phase tabs, overview cards)", () => {
     await userEvent.click(phaseTab(/Software Design/));
     expect(cardNames()).toEqual(["Development Environment Setup", "System specification analysis", "Software requirements", "Software architecture", "K-Stack", "Build", "Release software", "Flashing"]);
     await userEvent.click(phaseTab(/Hardware Design/));
-    expect(cardNames()).toEqual(["Tool and Environment Setup", "Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);
+    expect(cardNames()).toEqual(["Tool and Environment Setup", "System specification analysis", "Hardware architecture", "Circuit design", "Schematic design", "PCB design", "PCB layout", "BOM"]);
     await userEvent.click(phaseTab(/Validation & Verification/));
     expect(cardNames()).toEqual(["Test environment", "System specification analysis", "Test specification", "Software validation", "Flash", "Automation", "Report analysis", "Delivery report"]);
   });

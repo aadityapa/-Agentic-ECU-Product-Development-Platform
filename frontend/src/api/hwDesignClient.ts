@@ -40,7 +40,23 @@ export interface HwDesignState {
   design: HwDesign | null; ready: boolean; boardFixed: boolean; board: string; reason: string;
   /** the baseline Hardware Design works on now; "" = the live draft */
   stageBaselineId?: string; stageBaselineLabel?: string;
+  /** the hardware specification's latest frozen version (System specification analysis), or null */
+  spec?: HwSpecFrozen | null;
+  /** Hardware architecture opens once the specification is frozen (or it was approved before this flow) */
+  archOpen?: boolean; archWhy?: string;
+  /** every point of the architecture with the engineer's decision */
+  archPoints?: ArchPoints;
 }
+
+export interface HwSpecFrozenItem { id: string; kind: string; topic: string; standard: string; text: string; source: string; asil: string; state: string;
+  allocation: { element: string; interface: string; pin: string; what: string }[] }
+export interface HwSpecFrozen { version: string; at: string; by: string; current: boolean; requirements: HwSpecFrozenItem[]; standards: HwSpecFrozenItem[] }
+export type ArchDecision = "accept" | "include" | "exclude";
+export interface ArchPoint {
+  id: string; section: string; text: string; kind: "item" | "option"; changed?: boolean;
+  decision: { decision: ArchDecision; reason: string; by: string; at: string } | null;
+}
+export interface ArchPoints { points: ArchPoint[]; undecided: number; decided: number }
 
 /** The design was made from another System Engineering baseline than the one Hardware Design now uses. */
 export function staleBaseline(st: HwDesignState | null): boolean {
@@ -68,6 +84,8 @@ export const hwDesignClient = {
   get: (id: string) => fetch(base(id)).then((r) => json<HwDesignState>(r)),
   generate: (id: string, mode: BoardMode | "" = "") => post(`${base(id)}/generate`, { mode }).then((r) => json<HwDesign>(r)),
   review: (id: string) => post(`${base(id)}/review`).then((r) => json<HwDesign>(r)),
+  decide: (id: string, ids: string[], decision: ArchDecision | "", reason = "") =>
+    post(`${base(id)}/decide`, { ids, decision, reason }).then((r) => json<ArchPoints>(r)),
   approve: (id: string, stage: HwStage, by = "", comment = "") =>
     post(`${base(id)}/approve/${stage}`, { by, comment }).then((r) => json<HwDesign>(r)),
 };
