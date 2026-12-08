@@ -28,7 +28,8 @@ import time
 from pathlib import Path
 
 DEFAULT_PORT = 5087
-DEFAULT_EXE = r"C:\Program Files\Karnex\Karnex VBS\vbs.exe"
+DEFAULT_EXE = r"C:\Program Files\Karnex VBS\vbs.exe"           # where the VBS installer puts it
+OLD_EXE = r"C:\Program Files\Karnex\Karnex VBS\vbs.exe"           # the folder assumed before 2026-12-08
 MCP_PROTOCOL = "2025-06-18"          # vbs mcp also takes 2024-11-05 and 2025-03-26
 CODES = ("invalid_argument", "not_found", "already_exists", "conflict", "validation_failed", "not_licensed",
          "hardware_error", "gui_unavailable", "not_supported", "io_error", "internal_error")
@@ -372,7 +373,7 @@ def find_exe(data_dir: Path) -> str:
             cands.append((p if p.is_dir() else p.parent) / "vbs.exe")
     except Exception:  # noqa: BLE001 - detection is optional here
         pass
-    cands.append(Path(DEFAULT_EXE))
+    cands += [Path(DEFAULT_EXE), Path(OLD_EXE)]
     for c in cands:
         if c.is_file():
             return str(c)
@@ -419,7 +420,13 @@ def license_of(info: dict) -> dict:
     if isinstance(info.get("licensed"), bool) and not lic:
         lic = {"status": "licensed" if info["licensed"] else "not licensed"}
     text = str(lic.get("status") or lic.get("state") or "").lower()
-    if any(w in text for w in ("not", "unlic", "expired", "invalid", "missing", "none")):
+    days = lic.get("daysLeft", lic.get("daysRemaining"))
+    if lic.get("valid") is True and not any(w in text for w in ("eval", "trial", "demo")):
+        # VBS 1.0: {valid, status, mode, edition, licensedTo, expiry, daysRemaining, headline}
+        state = "licensed"
+    elif lic.get("valid") is False:
+        state = "not-licensed"
+    elif any(w in text for w in ("not", "unlic", "expired", "invalid", "missing", "none")):
         state = "not-licensed"
     elif any(w in text for w in ("eval", "trial", "demo")):
         state = "evaluation"
@@ -431,22 +438,31 @@ def license_of(info: dict) -> dict:
         state = "not-licensed"
     else:
         state = "unknown"
-    parts = [str(lic.get(k)) for k in ("edition", "holder", "customer", "message") if lic.get(k)]
+    if lic.get("headline"):
+        head = str(lic["headline"])
+        if lic.get("licensedTo"):
+            head += f" · {lic['licensedTo']}"
+        if lic.get("expiry") or lic.get("expires"):
+            head += f" · until {lic.get('expiry') or lic.get('expires')}"
+        return {"state": state, "text": head, "daysLeft": days}
+    parts = [str(lic.get(k)) for k in ("edition", "holder", "customer", "licensedTo", "message") if lic.get(k)]
     if lic.get("expires") or lic.get("expiry"):
         parts.append(f"until {lic.get('expires') or lic.get('expiry')}")
-    return {"state": state, "text": " · ".join(parts) or (text or "licensing.dat beside vbs.exe"),
-            "daysLeft": lic.get("daysLeft")}
+    return {"state": state, "text": " · ".join(parts) or (str(lic.get("status") or "") or "licensing.dat beside vbs.exe"),
+            "daysLeft": days}
 
 
 def info_of(info: dict) -> dict:
     info = info if isinstance(info, dict) else {}
-    ver = info.get("version") or info.get("vbsVersion") or info.get("appVersion") or info.get("productVersion") or ""
+    ver = (info.get("version") or info.get("vbsVersion") or info.get("appVersion") or info.get("productVersion")
+           or info.get("automationVersion") or "")
     if isinstance(ver, dict):
         ver = ver.get("app") or ver.get("vbs") or ver.get("product") or next(iter(ver.values()), "")
     widgets = info.get("widgetKinds") or info.get("widgets") or info.get("controlKinds") or []
     gui = info.get("gui") if isinstance(info.get("gui"), dict) else {}
-    running = info.get("appRunning", info.get("guiRunning", gui.get("running")))
-    return {"version": str(ver), "license": license_of(info), "widgets": list(widgets) if isinstance(widgets, list) else [],
+    running = info.get("appRunning", info.get("guiRunning", gui.get("running", gui.get("automationAvailable"))))
+    return {"version": str(ver), "automationVersion": str(info.get("automationVersion") or ""),
+            "license": license_of(info), "widgets": list(widgets) if isinstance(widgets, list) else [],
             "running": bool(running) if running is not None else None}
 
 

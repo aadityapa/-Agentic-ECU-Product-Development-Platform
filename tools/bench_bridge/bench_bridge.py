@@ -16,7 +16,7 @@ pairs each origin once (6-digit code shown on this PC, Yes there gives the page 
 
 Nothing else: no commands, no other files. Standard library only (Python 3.9+).
 
-  python bench_bridge.py [--port 5088] [--vbs-port 5087] [--vbs-exe "C:\\Program Files\\Karnex\\Karnex VBS\\vbs.exe"]
+  python bench_bridge.py [--port 5088] [--vbs-port 5087] [--vbs-exe "C:\\Program Files\\Karnex VBS\\vbs.exe"]
                          [--root <folder for bench files>] [--allow-origin https://other.site]
 The VBS token: KARNEX_VBS_TOKEN, or the file vbs.token in the bridge's folder (%LOCALAPPDATA%\\Karnex\\BenchBridge).
 """
@@ -43,7 +43,8 @@ VERSION = "1.0.0"
 DEFAULT_PORT = 5088
 VBS_PORT = 5087
 ORIGINS = ("https://aistudio.karnexgroup.com", "http://localhost:4114")
-DEFAULT_EXE = r"C:\Program Files\Karnex\Karnex VBS\vbs.exe"
+DEFAULT_EXE = r"C:\Program Files\Karnex VBS\vbs.exe"           # where the VBS installer puts it
+OLD_EXE = r"C:\Program Files\Karnex\Karnex VBS\vbs.exe"           # the folder assumed before 2026-12-08
 TOOL_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 MAX_CALL = 4 * 1024 * 1024
 MAX_FILES = 64 * 1024 * 1024
@@ -185,7 +186,7 @@ class Bridge:
             if not tok and (self.home / "vbs.token").is_file():
                 tok = (self.home / "vbs.token").read_text(encoding="utf-8").strip()
             exe = os.environ.get("KARNEX_VBS_EXE", "")
-            exe = str(Path(exe).parent / "vbs.exe") if exe else (DEFAULT_EXE if Path(DEFAULT_EXE).is_file() else (shutil.which("vbs") or ""))
+            exe = str(Path(exe).parent / "vbs.exe") if exe else next((e for e in (DEFAULT_EXE, OLD_EXE) if Path(e).is_file()), "") or shutil.which("vbs") or ""
             vbs = Vbs(VBS_PORT, tok, exe)
         self.vbs = vbs
         self.approver = approver or ask_on_this_pc

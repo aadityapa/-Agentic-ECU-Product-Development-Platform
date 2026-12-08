@@ -350,7 +350,9 @@ def test_vehsim_detection_through_vbs_info_and_hardware_list(project, tmp_path, 
     svc, _ = _service(ws, tmp_path, client=vbs, monkeypatch=monkeypatch)
     svc.set_settings(p.id, {"tool": "vehsim"})
     v = svc.view(p.id)
-    assert v["tool"]["version"] == "2.3.1" and v["tool"]["license"]["state"] == "evaluation" and not v["locked"]
+    # the scanned (installer) version is shown, vbs_info's beside it
+    assert v["tool"]["version"] == "1.2" and v["tool"]["automationVersion"] == "2.3.1"
+    assert v["tool"]["license"]["state"] == "evaluation" and not v["locked"]
     assert v["tool"]["vbs"]["widgets"] == ["Gauge", "Slider"] and v["vbs"]["route"] == "backend"
     ids = [i["id"] for i in v["channels"]["interfaces"]]
     assert ids == ["vbs:Vector:VN1630:123", "vbs:virtual"]

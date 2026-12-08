@@ -18,12 +18,15 @@
         "vbs.exe"
       ],
       "folders": [
+        "{pf}/Karnex VBS",
+        "{pf}/Karnex VBS*",
         "{pf}/Karnex/Karnex VBS",
         "{pf}/Karnex/Karnex VBS*",
         "{pf}/Karnex/VBS*"
       ],
       "versionFrom": [
         "registry",
+        "file",
         "folder"
       ],
       "license": {
@@ -33,7 +36,7 @@
       "automation": {
         "port": 5087,
         "transport": "auto",
-        "exe": "C:/Program Files/Karnex/Karnex VBS/vbs.exe",
+        "exe": "C:/Program Files/Karnex VBS/vbs.exe",
         "serve": "vbs serve --port 5087 --token <secret>",
         "note": "5086 is the K-Flash agent's port."
       },

@@ -194,6 +194,72 @@ def test_reading_vbs_info_and_hardware_list():
     assert ifs[-1]["id"] == "vbs:virtual" and ifs[-1]["ports"][0]["hardware"] == "virtual"
 
 
+# vbs_info as Karnex VBS 1.0.50 answers it on DESKTOP-G736Q05 (2026-12-08): no "version" key.
+REAL_VBS_INFO = {
+    "product": "Karnex VBS", "automationVersion": "1.0.0", "host": "OneShot", "projectExtension": ".kvbs",
+    "protocols": ["CAN", "CAN FD", "LIN"], "widgetKinds": ["Gauge", "Slider"],
+    "license": {"valid": True, "status": "Active", "mode": "Subscription", "edition": "Pro", "licensedTo": "Karnex",
+                "expiry": "2027-01-07", "daysRemaining": 30, "features": "All",
+                "headline": "Pro — Subscription (30 days 15 hrs left)"},
+    "gui": {"automationAvailable": False, "pipe": "KarnexVbs.Automation"},
+    "headlessSimulation": {"running": False},
+}
+
+
+def test_real_vbs_info_answer():
+    inf = vbs_client.info_of(REAL_VBS_INFO)
+    assert inf["version"] == "1.0.0" and inf["automationVersion"] == "1.0.0" and inf["running"] is False
+    lic = inf["license"]
+    assert lic["state"] == "licensed" and lic["daysLeft"] == 30
+    assert lic["text"].startswith("Pro — Subscription (30 days 15 hrs left)") and "2027-01-07" in lic["text"]
+    # older shapes keep working
+    assert vbs_client.license_of({"license": {"valid": False, "status": "Expired"}})["state"] == "not-licensed"
+    assert vbs_client.license_of({"license": {"status": "Evaluation", "daysLeft": 3}})["daysLeft"] == 3
+    assert vbs_client.info_of({"version": "2.0", "automationVersion": "1.0.0"})["version"] == "2.0"
+
+
+def test_installer_version_shown_with_the_automation_version_beside_it():
+    from app.services import test_tool_adapters
+    test_tool_adapters._DETECT.clear()
+    row = {"id": "vehsim", "found": True, "version": "1.0.50", "source": "registry", "path": r"C:\Program Files\Karnex VBS\KarnexVbs.exe"}
+    out = test_tool_adapters.with_vbs(row, FakeVbs({"vbs_info": REAL_VBS_INFO, "hardware_list": []}))
+    assert out["version"] == "1.0.50" and out["automationVersion"] == "1.0.0" and out["status"] == "ok"
+    assert out["source"] == "registry · vbs_info (http)" and out["license"]["state"] == "licensed"
+    assert out["vbs"]["running"] is False
+    # hosted site through the Bench Bridge: the server's scan is not the PC's; the automation version is all there is
+    for r in ({"id": "vehsim", "found": False, "version": ""}, row):
+        out = test_tool_adapters.with_vbs(r, None, info=REAL_VBS_INFO, hardware=[], via="Bench Bridge")
+        assert out["version"] == "1.0.0" and out["status"] == "ok" and out["source"] == "vbs_info (Bench Bridge)"
+
+
+def test_installer_folder_and_uninstall_entry_give_the_product_version(tmp_path):
+    inst = tmp_path / "Karnex VBS"
+    inst.mkdir()
+    (inst / "KarnexVbs.exe").write_bytes(b"MZ")
+    (inst / "vbs.exe").write_bytes(b"MZ")
+    reg = [{"name": "Karnex VBS version 1.0.50", "version": "1.0.50", "location": str(inst) + "\\", "icon": ""}]
+    nob = {"pf": [], "drive": [], "home": []}
+    res = test_tools.scan(tmp_path / "data", registry=reg, vector=[], bases=nob)
+    v = next(t for t in res["tools"] if t["id"] == "vehsim")
+    assert v["found"] and v["version"] == "1.0.50" and v["status"] == "ok" and v["source"] == "registry"
+    assert Path(v["path"]).parent == inst
+    # without the Uninstall entry: found in {pf}/Karnex VBS (the installer's folder)
+    res = test_tools.scan(tmp_path / "data", registry=[], vector=[], bases={"pf": [str(tmp_path)], "drive": [], "home": []})
+    v = next(t for t in res["tools"] if t["id"] == "vehsim")
+    assert v["found"] and Path(v["path"]).parent == inst
+
+
+def test_file_version_source_is_read_when_listed(tmp_path, monkeypatch):
+    from app.services import ide_detect
+    exe = tmp_path / "Tool" / "tool.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"MZ")
+    monkeypatch.setattr(ide_detect, "_file_version", lambda p: "1.0.0" if p == str(exe) else "")
+    spec = {"exe": ["tool.exe"], "folders": [str(tmp_path / "Tool")], "versionFrom": ["registry", "file", "folder"]}
+    assert ide_detect._locate(spec, [], "", bases={"pf": [], "drive": [], "home": []})["version"] == "1.0.0"
+    assert vbs_client.DEFAULT_EXE.endswith(r"Program Files\Karnex VBS\vbs.exe")
+
+
 # ------------------------------------------------------------------ project_create from a DBC
 def _bench() -> dict:
     d = bench_db.dbc(DBC)

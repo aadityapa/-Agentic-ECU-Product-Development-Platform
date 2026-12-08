@@ -127,7 +127,7 @@ export function TestEnvPage({ project }: { project: Project }) {
             </label>
             {tool && (
               <table className="tenv__table tenv__table--kv"><tbody>
-                <tr><th>Installed</th><td>{tool.found ? `${tool.version || "version not read"}` : "No"}{tool.path && <span className="tenv__mono tenv__dim"> · {tool.path}</span>}</td></tr>
+                <tr><th>Installed</th><td>{tool.found ? `${tool.version || "version not read"}${tool.automationVersion && tool.automationVersion !== tool.version ? ` (automation ${tool.automationVersion})` : ""}` : "No"}{tool.path && <span className="tenv__mono tenv__dim"> · {tool.path}</span>}</td></tr>
                 <tr><th>Supported</th><td>{tool.rangeText} <span className={`tenv__pill ${STATUS_CLS[tool.status]}`}>{STATUS_TEXT[tool.status]}</span></td></tr>
                 <tr><th>Licence</th><td>{LIC_TEXT[tool.license?.state ?? "unknown"]}{tool.license?.text ? <span className="tenv__dim"> · {tool.license.text}</span> : null}</td></tr>
                 <tr><th>Bus interface</th><td>{tool.driver ? `${tool.driver.label}: ${tool.driver.found ? "installed" : "not found"}` : tool.vbs ? (tool.vbs.reachable ? `VBS answered (${tool.vbs.via}): ${tool.interfaces.length} interface${tool.interfaces.length === 1 ? "" : "s"}` : "VBS not reachable") : "—"}</td></tr>

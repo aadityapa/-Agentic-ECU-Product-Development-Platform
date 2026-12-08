@@ -5,7 +5,7 @@ export interface BusInterface { id: string; label: string; ports: Port[] }
 export interface ToolLicense { state: "licensed" | "evaluation" | "not-licensed" | "unknown"; text: string; daysLeft?: number | null }
 export interface TestTool {
   id: "vehsim" | "canoe" | string; label: string; vendor?: string; description?: string;
-  found: boolean; path: string; version: string; source?: string; rangeText: string;
+  found: boolean; path: string; version: string; automationVersion?: string; source?: string; rangeText: string;
   status: "ok" | "old" | "new" | "missing" | "unknown";
   license: ToolLicense; driver?: { label: string; found: boolean; path: string } | null;
   interfaces: BusInterface[]; agent?: boolean;

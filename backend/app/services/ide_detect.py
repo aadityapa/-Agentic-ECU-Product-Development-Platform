@@ -162,6 +162,32 @@ def _run_version(exe: str, args: list[str]) -> str:
     return ""
 
 
+def _file_version(exe: str) -> str:
+    """The product version stamped into a Windows program (its version resource). Windows only; '' elsewhere
+    or when it cannot be read in a few seconds."""
+    if platform.system() != "Windows" or not exe:
+        return ""
+    try:
+        import win32api  # type: ignore[import-not-found]
+        info = win32api.GetFileVersionInfo(exe, r"\VarFileInfo\Translation")
+        if info:
+            lang, cp = info[0]
+            v = win32api.GetFileVersionInfo(exe, rf"\StringFileInfo\{lang:04x}{cp:04x}\ProductVersion")
+            if v:
+                return version_text(str(v)) or str(v)
+    except Exception:  # noqa: BLE001 - pywin32 is optional; PowerShell below
+        pass
+    ps = "(Get-Item -LiteralPath $env:KARNEX_VERSION_EXE).VersionInfo.ProductVersion"   # path by env: spaces stay whole
+    try:
+        p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],  # noqa: S603,S607
+                           capture_output=True, text=True, timeout=8, check=False,
+                           env={**os.environ, "KARNEX_VERSION_EXE": exe})
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    out = (p.stdout or "").strip()
+    return version_text(out) or ""
+
+
 def _folder_version(path: str) -> str:
     """The version an install folder is named after: C:\\NXP\\S32DS.3.5\\eclipse -> 3.5."""
     found = _VERSION.findall(path.replace("\\", "/"))
@@ -219,6 +245,8 @@ def _locate(spec: dict, reg: list[dict], user: str, extra_dirs: list[Path] | Non
     for how in spec.get("versionFrom", ["folder"]):
         if how == "registry" and reg_hit and reg_hit.get("version") and hit["source"] in ("registry", "install folder", "set by you"):
             hit["version"] = version_text(reg_hit["version"]) or reg_hit["version"]
+        elif how == "file":
+            hit["version"] = _file_version(hit["path"])
         elif how == "folder":
             hit["version"] = _folder_version(str(Path(hit["path"]).parent))
         elif how == "run" and run_versions:

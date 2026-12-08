@@ -120,6 +120,7 @@ _DETECT: dict = {}
 def with_vbs(row: dict, client: vbs_client.VbsClient | None, info=None, hardware=None, via: str = "") -> dict:
     """The installation row with what VBS says about itself: vbs_info (version, licence, widget kinds, running)
     and hardware_list (bus interfaces). info/hardware given: the Bench Bridge's answers, carried by the page."""
+    from_page = info is not None          # the Bench Bridge's answers: the PC the page runs on, not this server
     if info is None and client is not None:
         key = (id(client), client.via)
         hit = _DETECT.get(key)
@@ -144,11 +145,17 @@ def with_vbs(row: dict, client: vbs_client.VbsClient | None, info=None, hardware
         return {**row, "agent": False, "vbs": {"reachable": False, "via": "", "error": err}}
     inf = vbs_client.info_of(info)
     spec = test_tools.tool_spec("vehsim") or {}
-    version = inf["version"] or row.get("version", "")
+    # The product version is the installer's (Uninstall entry, e.g. 1.0.50) when this PC's scan found it;
+    # vbs_info reports only the automation version (1.0.0), shown beside it. Without a scan (hosted site
+    # through the Bench Bridge, whose answers come from the engineer's PC) the automation version is all there is.
+    scanned = row.get("version", "") if row.get("found") and not from_page else ""
+    version = scanned or inf["version"]
     status = ide_detect.check_range(version, spec.get("supported")) if version else "unknown"
     ifaces = vbs_client.interfaces_of(hardware or [])
-    return {**row, "found": True, "version": version, "status": status, "license": inf["license"], "agent": True,
-            "source": f"vbs_info ({via})", "interfaces": ifaces, "driver": None,
+    source = f"{row.get('source') or 'scan'} · vbs_info ({via})" if scanned else f"vbs_info ({via})"
+    return {**row, "found": True, "version": version, "automationVersion": inf.get("automationVersion") or inf["version"],
+            "status": status, "license": inf["license"], "agent": True,
+            "source": source, "interfaces": ifaces, "driver": None,
             "vbs": {"reachable": True, "via": via, "widgets": inf["widgets"], "running": inf["running"], "error": None}}
 
 
