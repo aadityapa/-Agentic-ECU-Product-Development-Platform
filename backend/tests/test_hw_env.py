@@ -172,3 +172,44 @@ def test_api_round_trip(env, monkeypatch):
         assert c.get("/api/projects/nope/hw-env").status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_altium_licence_from_its_alf_files(tmp_path):
+    lic = tmp_path / "Licenses"
+    lic.mkdir()
+    assert hw_env.altium_license([lic], "2026-12-08")["state"] == "managed by Altium"       # no file: Altium manages it
+    (lic / "old.alf").write_text("<License><Type>Standalone</Type><ExpirationDate>15.06.2025</ExpirationDate></License>", encoding="utf-8")
+    got = hw_env.altium_license([lic], "2026-12-08")
+    assert (got["state"], got["expiry"]) == ("expired", "2025-06-15") and "Expired on 2025-06-15" in got["text"]
+    (lic / "new.alf").write_text("Product=Altium Designer\nSubscription End Date: 31-Mar-2027\n", encoding="utf-8")
+    got = hw_env.altium_license([lic], "2026-12-08")
+    assert (got["state"], got["type"], got["expiry"]) == ("licensed", "standalone", "2027-03-31") and len(got["files"]) == 2
+    (lic / "od.alf").write_text("On-Demand licence, perpetual", encoding="utf-8")
+    assert hw_env.altium_license([lic], "2026-12-08")["expiry"] == ""                     # a perpetual one: no end date
+    assert hw_env.altium_license([tmp_path / "nope"], "2026-12-08")["state"] == "managed by Altium"
+
+
+def test_check_pc_reads_altium_version_from_its_folder_and_its_licence(env, tmp_path, monkeypatch):
+    p, _ws, _projects, svc = env
+    ad = tmp_path / "PF" / "Altium" / "AD24"
+    ad.mkdir(parents=True)
+    (ad / "X2.EXE").write_bytes(b"MZ")
+    monkeypatch.setattr(ide_detect, "_bases", lambda: {"pf": [str(tmp_path / "PF")], "drive": [], "home": []})
+    monkeypatch.setattr(ide_detect, "_file_version", lambda exe: "")                    # no version stamped in the test file
+    monkeypatch.setattr(hw_env, "_python_facts", lambda: {"python": "3.11.9", "pyvisa": "", "resources": [], "visaError": ""})
+    lic = tmp_path / "ProgramData" / "Altium" / "Licenses"
+    lic.mkdir(parents=True)
+    (lic / "site.alf").write_text("Expiry Date: 2099-01-31", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
+    svc.save(p.id, {"edaTool": "altium"})
+    v = svc.check_pc(p.id)
+    alt = next(t for t in v["scan"]["tools"] if t["id"] == "altium")
+    assert alt["status"] == "found" and alt["version"] == "24" and alt["versionFrom"] == "folder"
+    assert alt["license"]["state"] == "licensed" and alt["license"]["expiry"] == "2099-01-31"
+    assert any(c["level"] == "ok" and "Altium Designer licence: Licensed" in c["text"] for c in v["checks"])
+    # the version stamped in X2.EXE wins over the folder name
+    monkeypatch.setattr(ide_detect, "_file_version", lambda exe: "24.1.2")
+    assert next(t for t in svc.check_pc(p.id)["scan"]["tools"] if t["id"] == "altium")["version"] == "24.1.2"
+    # a licence that cannot be read never fails the check
+    monkeypatch.setattr(hw_env, "altium_license", lambda: 1 / 0)
+    assert next(t for t in svc.check_pc(p.id)["scan"]["tools"] if t["id"] == "altium")["license"]["state"] == "unknown"

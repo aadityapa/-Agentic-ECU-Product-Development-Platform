@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Project } from "../../types/project";
 import {
-  hwEnvClient, type BringUp, type Connector, type HwEnvDraft, type HwEnvSettings, type HwEnvView, type Instrument, type SoftwareRow,
+  hwEnvClient, type BringUp, type Connector, type HwEnvDraft, type HwEnvSettings, type HwEnvView, type Instrument, type SoftwareRow, type ToolLicense,
 } from "../../api/hwEnvClient";
 import "../IdeBuild/ideBuild.css";
 import "../DevEnv/devEnv.css";
@@ -12,7 +12,16 @@ import "./hwEnv.css";
 // environment (EDA tool, libraries, form factor, rules, export pack) and the test environment (bench instruments,
 // test software, bring-up checks, V&V's HIL read only). Every saved change is recorded as HWENV-nn.
 
-const DOT: Record<string, string> = { ok: "denv__dot--ok", warn: "denv__dot--warn", error: "denv__dot--err" };
+const LIC: Record<string, string> = { licensed: "ideb__ok", expired: "ideb__err" };
+/** "Licensed · standalone · until 2027-03-31", "Expired 2025-06-15", "Licence managed by Altium (on-demand / server)". */
+function licenceShort(l: ToolLicense): string {
+  if (l.state === "licensed") return `Licensed${l.type ? ` · ${l.type}` : ""}${l.expiry ? ` · until ${l.expiry}` : ""}`;
+  if (l.state === "expired") return `Licence expired ${l.expiry}`;
+  if (l.state === "managed by Altium") return `Licence managed by Altium (${l.type || "on-demand / server"})`;
+  return "Licence unknown";
+}
+
+const DOT: Record<string, string> ={ ok: "denv__dot--ok", warn: "denv__dot--warn", error: "denv__dot--err" };
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -179,7 +188,7 @@ export function HwEnvArea({ project, onOpenTab }: { project: Project; onOpenTab?
         <div className="denv__tiles">
           <div className="ideb__tile"><div className="ideb__k">EDA tool</div>
             <div className={`ideb__tilev ${foundTool?.status === "found" ? "ideb__ok" : "ideb__warn"}`}>{tool?.label ?? cur.edaTool} {cur.edaVersion}</div>
-            <div className="ideb__tilen">{foundTool ? (foundTool.status === "found" ? `installed ${foundTool.version}` : foundTool.status === "missing" ? "not found here" : "not checked") : "not checked yet"}</div></div>
+            <div className="ideb__tilen">{foundTool ? (foundTool.status === "found" ? `installed ${foundTool.version}${foundTool.license ? ` · ${licenceShort(foundTool.license)}` : ""}` : foundTool.status === "missing" ? "not found here" : "not checked") : "not checked yet"}</div></div>
           <div className="ideb__tile"><div className="ideb__k">Board</div>
             <div className="ideb__tilev">{w && h ? `${cur.width} × ${cur.height} mm` : "Size open"}</div>
             <div className="ideb__tilen">{cur.layers} layers · IPC class {cur.ipcClass}</div></div>
@@ -213,6 +222,13 @@ export function HwEnvArea({ project, onOpenTab }: { project: Project; onOpenTab?
                     <label className="ideb__lbl">Licence
                       <select className="ideb__input" value={cur.edaLicense} onChange={(e) => set({ edaLicense: e.target.value })}>
                         {view.choices.licenses.map((l) => <option key={l} value={l}>{l}</option>)}</select></label>
+                    {foundTool?.status === "found" && (
+                      <p className="ideb__small denv__wide" style={{ margin: 0 }} aria-label="Found on this PC for the EDA tool">
+                        Found on this PC: {tool?.label} {foundTool.version || "(version not read)"}
+                        {foundTool.license && <> · <span className={LIC[foundTool.license.state] ?? "ideb__warn"}>{licenceShort(foundTool.license)}</span></>}
+                        {foundTool.license && foundTool.license.state !== "licensed" ? ". Confirm the licence above." : ""}
+                      </p>
+                    )}
                     <label className="ideb__lbl denv__wide">Project file
                       <input className="ideb__input ideb__mono" value={cur.edaProject} placeholder={`Made by Generate workspace (${tool?.project ?? ""})`} onChange={(e) => set({ edaProject: e.target.value })} /></label>
                     <label className="ideb__lbl denv__wide">Hardware project folder
@@ -396,7 +412,8 @@ export function HwEnvArea({ project, onOpenTab }: { project: Project; onOpenTab?
                     <thead><tr><th>Tool</th><th>Installed</th><th>Where</th></tr></thead>
                     <tbody>{view.scan.tools.map((t) => (
                       <tr key={t.id}><td>{t.label}</td>
-                        <td className={t.status === "found" ? "ideb__ok" : "ideb__dim"}>{t.status === "found" ? (t.version || "yes") : t.status === "missing" ? "not found" : "not checked"}</td>
+                        <td className={t.status === "found" ? "ideb__ok" : "ideb__dim"}>{t.status === "found" ? (t.version || "yes") : t.status === "missing" ? "not found" : "not checked"}
+                          {t.license && <div className={`ideb__small ${LIC[t.license.state] ?? "ideb__warn"}`} title={t.license.text}>{licenceShort(t.license)}</div>}</td>
                         <td className="ideb__mono ideb__small">{t.path}</td></tr>
                     ))}</tbody>
                   </table></div>

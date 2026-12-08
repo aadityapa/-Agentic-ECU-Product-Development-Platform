@@ -19,7 +19,12 @@ export type HwEnvDraft = Partial<HwEnvSettings>;
 export interface HwEnvChange { field: string; label: string; old: string; new: string }
 export interface HwEnvEntry { id: string; at: string; by: string; changes: HwEnvChange[]; fingerprint: string }
 export interface HwEnvCheck { level: "ok" | "warn" | "error"; text: string }
-export interface HwScanTool { id: string; kind: string; label: string; status: "found" | "missing" | "not checked"; version: string; path: string; source: string }
+/** A licence as the tool's own licence files show it (Altium: the .alf files), read without starting the tool. */
+export interface ToolLicense { state: "licensed" | "expired" | "managed by Altium" | "unknown"; type: string; expiry: string; files: string[]; text: string }
+export interface HwScanTool {
+  id: string; kind: string; label: string; status: "found" | "missing" | "not checked"; version: string; path: string; source: string;
+  versionFrom?: string; license?: ToolLicense;
+}
 export interface HwScan {
   at: string; hosted: boolean; tools: HwScanTool[];
   python: { python?: string; pyvisa?: string; resources?: string[]; visaError?: string };

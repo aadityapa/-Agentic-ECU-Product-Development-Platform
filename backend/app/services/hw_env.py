@@ -89,7 +89,7 @@ TOOL_SPECS: list[dict] = [
     {"id": "kicad", "kind": "eda", "label": "KiCad", "displayName": r"^KiCad", "exe": ["kicad.exe"],
      "folders": ["{pf}/KiCad/*", "{pf}/KiCad"], "versionFrom": ["registry", "folder"]},
     {"id": "altium", "kind": "eda", "label": "Altium Designer", "displayName": r"^Altium Designer", "exe": ["X2.EXE", "X2.exe"],
-     "folders": ["{pf}/Altium/AD*"], "versionFrom": ["registry", "folder"]},
+     "folders": ["{pf}/Altium/AD*"], "versionFrom": ["registry", "file", "folder"]},
     {"id": "orcad", "kind": "eda", "label": "OrCAD X / Allegro", "displayName": r"Cadence|OrCAD|Allegro",
      "exe": ["capture.exe", "Capture.exe", "allegro.exe"], "folders": ["{drive}/Cadence/*/tools"], "versionFrom": ["registry", "folder"]},
     {"id": "fusion", "kind": "eda", "label": "Fusion Electronics (Eagle)", "displayName": r"Autodesk Fusion|EAGLE",
@@ -381,6 +381,9 @@ class HwEnvService:
             add("warn", "This PC was not checked yet: press Check this PC.")
         elif found and found.get("status") == "found":
             add("ok", f"{tool} {found.get('version') or ''} is installed.".replace("  ", " "))
+            lic = found.get("license")
+            if lic:
+                add({"licensed": "ok", "expired": "error"}.get(lic.get("state", ""), "warn"), f"{tool} licence: {lic.get('text', '')}")
             if env["edaVersion"] and found.get("version") and not str(found["version"]).startswith(str(env["edaVersion"]).split(".")[0]):
                 add("warn", f"You chose {tool} {env['edaVersion']}, but {found['version']} is installed.")
         elif found and found.get("status") == "not checked":
@@ -638,6 +641,95 @@ def scan_pc() -> dict:
             if r:
                 hit = {"path": r.get("location", ""), "version": ide_detect.version_text(r.get("version", "")) or r.get("version", ""),
                        "source": "registry"}
-        tools.append({"id": s["id"], "kind": s["kind"], "label": s["label"], "status": "found" if (hit["path"] or hit["source"]) else "missing",
-                      "version": hit.get("version", ""), "path": hit.get("path", ""), "source": hit.get("source", "")})
+        row = {"id": s["id"], "kind": s["kind"], "label": s["label"], "status": "found" if (hit["path"] or hit["source"]) else "missing",
+               "version": hit.get("version", ""), "path": hit.get("path", ""), "source": hit.get("source", "")}
+        if s["id"] == "altium" and row["status"] == "found":
+            if not row["version"]:
+                m = re.search(r"[\\/]AD(\d{2})(?:[\\/]|$)", row["path"])   # C:/Program Files/Altium/AD24/X2.EXE -> 24
+                if m:
+                    row["version"], row["versionFrom"] = m.group(1), "folder"
+            try:
+                row["license"] = altium_license()
+            except Exception:  # noqa: BLE001 - the licence never fails the check
+                row["license"] = {"state": "unknown", "type": "", "expiry": "", "files": [], "text": "Licence unknown: could not be read."}
+        tools.append(row)
     return {"at": at, "hosted": False, "tools": tools, "python": _python_facts()}
+
+
+# ---------------------------------------------------------------- Altium licence
+_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_EXPIRY = re.compile(r"(expir\w*|valid\s*(?:to|until|thru|through)|end\s*date|subscription\s*end\w*)\W{0,6}([^\r\n<>\"]{0,40})", re.I)
+
+
+def _date_in(text: str) -> str:
+    """The first date in a short text as YYYY-MM-DD ('' none). ISO, 31-Dec-2026 / 31 December 2026, 31.12.2026 / 31/12/2026."""
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", text)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.search(r"(\d{1,2})[\s-]([A-Za-z]{3})[a-z]*[\s,-]+(\d{4})", text)
+        if m and m.group(2).lower() in _MONTHS:
+            d, mo, y = int(m.group(1)), _MONTHS[m.group(2).lower()], int(m.group(3))
+        else:
+            m = re.search(r"(\d{1,2})[./](\d{1,2})[./](\d{4})", text)
+            if not m:
+                return ""
+            d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if not (1 <= mo <= 12 and 1 <= d <= 31):
+        return ""
+    return f"{y:04d}-{mo:02d}-{d:02d}"
+
+
+def _alf(path: Path) -> dict:
+    """What one Altium licence file (.alf) says: its type and its expiry. The format is not published, so only
+    words the file states are read; nothing is guessed."""
+    try:
+        text = path.read_bytes()[:1_000_000].decode("utf-8", errors="ignore")
+    except OSError:
+        return {"file": str(path), "expiry": "", "perpetual": False, "type": ""}
+    expiry = ""
+    for m in _EXPIRY.finditer(text):
+        expiry = _date_in(m.group(2))
+        if expiry:
+            break
+    perpetual = bool(re.search(r"perpetual|never\s*expires", text, re.I))
+    kind = "on-demand" if re.search(r"on[-\s]?demand", text, re.I) else "private server" if re.search(r"private\s*(licen[cs]e\s*)?server", text, re.I) else "standalone"
+    return {"file": str(path), "expiry": expiry, "perpetual": perpetual, "type": kind}
+
+
+def altium_license(folders: list[Path] | None = None, today: str | None = None) -> dict:
+    """The Altium licence as its licence files show it, without starting Altium: the .alf files in
+    %PROGRAMDATA%/Altium/Licenses. Licensed (a file not past its expiry, or perpetual), expired (every file past it),
+    or, with no file, managed by Altium (on-demand from the Altium account or a private licence server), which only
+    Altium itself can tell: the engineer confirms it."""
+    import os
+    if folders is None:
+        pd = os.environ.get("PROGRAMDATA") or "C:/ProgramData"
+        folders = [Path(pd) / "Altium" / "Licenses"]
+    today = today or time.strftime("%Y-%m-%d")
+    files = []
+    for f in folders:
+        try:
+            files += sorted(Path(f).glob("*.alf")) + sorted(Path(f).glob("*.ALF"))
+        except OSError:
+            continue
+    seen, rows = set(), []
+    for p in files:
+        if str(p).lower() in seen:
+            continue
+        seen.add(str(p).lower())
+        rows.append(_alf(p))
+    if not rows:
+        return {"state": "managed by Altium", "type": "on-demand / server", "expiry": "", "files": [],
+                "text": "No licence file on this PC: the licence is managed by Altium (on-demand or a private server). Confirm it in Altium."}
+    good = [r for r in rows if r["perpetual"] or not r["expiry"] or r["expiry"] >= today]
+    dated = sorted((r["expiry"] for r in good if r["expiry"]), reverse=True)
+    best = good[0] if good else max(rows, key=lambda r: r["expiry"])
+    if good:
+        exp = dated[0] if dated and not any(r["perpetual"] for r in good) else ""
+        undated = not exp and not any(r["perpetual"] for r in good)
+        text = (f"Licensed ({best['type']}), " + (f"valid until {exp}" if exp else "perpetual" if not undated else "expiry not stated in the file")
+                + f": {Path(best['file']).name}.")
+        return {"state": "licensed", "type": best["type"], "expiry": exp, "files": [r["file"] for r in rows], "text": text}
+    return {"state": "expired", "type": best["type"], "expiry": best["expiry"], "files": [r["file"] for r in rows],
+            "text": f"Expired on {best['expiry']} ({Path(best['file']).name}). Renew it, or Altium may use an on-demand licence."}

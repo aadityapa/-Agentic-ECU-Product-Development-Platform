@@ -162,6 +162,30 @@ describe("Tool and Environment Setup", () => {
     expect(within(card).getByText(/PyVISA 1.14.1 · VISA: USB0::0x2A8D::INSTR/)).toBeInTheDocument();
   });
 
+  it("shows Altium's installed version and its licence in Found on this PC and the EDA tool card", async () => {
+    serve({
+      [`GET ${API}`]: () => view({ settings: { ...view().settings, edaTool: "altium" } }),
+      [`POST ${API}/check-pc`]: () => view({ settings: { ...view().settings, edaTool: "altium" }, scan: { at: "2026-12-08T19:40:00", hosted: false, python: {},
+        tools: [{ id: "altium", kind: "eda", label: "Altium Designer", status: "found", version: "24.1.2", path: "C:\Program Files\Altium\AD24\X2.EXE", source: "registry",
+          license: { state: "licensed", type: "standalone", expiry: "2027-03-31", files: ["C:\ProgramData\Altium\Licenses\site.alf"], text: "Licensed (standalone), valid until 2027-03-31: site.alf." } }] } }),
+    });
+    render(<HwEnvArea project={project} />);
+    await screen.findByTestId("hw-env");
+    await userEvent.click(screen.getByRole("button", { name: "Check this PC" }));
+    const card = await screen.findByRole("region", { name: "Found on this PC" });
+    expect(within(card).getByText("Licensed · standalone · until 2027-03-31")).toBeInTheDocument();
+    expect(screen.getByLabelText("Found on this PC for the EDA tool")).toHaveTextContent("Found on this PC: Altium Designer 24.1.2 · Licensed · standalone · until 2027-03-31");
+  });
+
+  it("an Altium without a licence file says Altium manages it and asks to confirm", async () => {
+    serve({ [`GET ${API}`]: () => view({ settings: { ...view().settings, edaTool: "altium" }, scan: { at: "2026-12-08T19:40:00", hosted: false, python: {},
+      tools: [{ id: "altium", kind: "eda", label: "Altium Designer", status: "found", version: "24", path: "", source: "install folder",
+        license: { state: "managed by Altium", type: "on-demand / server", expiry: "", files: [], text: "No licence file on this PC." } }] } }) });
+    render(<HwEnvArea project={project} />);
+    await screen.findByTestId("hw-env");
+    expect(screen.getByLabelText("Found on this PC for the EDA tool")).toHaveTextContent("Licence managed by Altium (on-demand / server). Confirm the licence above.");
+  });
+
   it("without a project folder Generate workspace waits and points to Development Environment Setup", async () => {
     const opened: string[] = [];
     serve({ [`GET ${API}`]: () => view({ created: false, root: "", settings: { ...view().settings, hwFolder: "" } }) });
