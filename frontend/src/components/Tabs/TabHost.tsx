@@ -90,7 +90,9 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
         <AgentPanel key={project.id} project={project} />
       </>
     );
-    case "specs": return <Requirements project={project} />;
+    // while the project is being set up, the Requirements step above is the one place to add documents;
+    // the old "Requirements input" screen is not shown under it (engineer, 2026-12-08)
+    case "specs": return settingUp ? null : <Requirements project={project} />;
     case "analysis": return (
       <>
         <AreaHead area={area} />

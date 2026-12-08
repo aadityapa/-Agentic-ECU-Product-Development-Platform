@@ -167,6 +167,17 @@ describe("set-up steps inside their areas", () => {
     expect(within(ov).queryByTestId("area-progress-sync")).not.toBeInTheDocument();     // nothing to measure
   });
 
+  it("Collect system specifications of a project being set up shows its steps, not the old Requirements input screen", async () => {
+    kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
+    const openArea = { ...project, tabAvailability: { ...project.tabAvailability, requirements: true } } as Project;
+    render(<ProjectProvider initialProject={openArea}><Opener tab="specs" /><TabHost /></ProjectProvider>);
+    // the area is open: its set-up steps show (Hardware board, Requirements), the old screen under them does not
+    expect(await screen.findByText("Is the hardware board already fixed?")).toBeInTheDocument();
+    expect(screen.queryByText(/This opens when/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Requirements input" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Extraction preview")).not.toBeInTheDocument();
+  });
+
   it("once the ECU is set, Project setup shows only name, domain and ECU; Change brings the ECU step back", async () => {
     kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     open("setup");
