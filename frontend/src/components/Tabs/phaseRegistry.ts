@@ -33,7 +33,7 @@ export interface PhaseDef {
 export const PHASES: PhaseDef[] = [
   { id: "config", label: "Project Configuration", desc: "The project itself: name, domain and ECU, and the AI agent with who may use it.", stages: [] },
   { id: "syseng", label: "System Engineering", desc: "From the requirement documents to a finalized set of signals, a board and a system configuration.", stages: ["requirements"] },
-  { id: "swdesign", label: "Software Design", desc: "K-Stack configuration, the software architecture, the IDE workspace, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
+  { id: "swdesign", label: "Software Design", desc: "The software architecture, K-Stack configuration, the IDE workspace, the build, and the software release.", stages: ["clarifications", "architecture", "build"] },
   { id: "hwdesign", label: "Hardware Design", desc: "The ECU hardware: architecture, circuits, schematic, PCB and bill of materials.", stages: [] },
   { id: "vv", label: "Validation & Verification", desc: "The test bench, the test specification and its automation, runs and the delivery report.", stages: ["simulation", "reports"] },
   { id: "status", label: "Project Status Report", desc: "Where the project stands: summary, milestones, risks and issues, and the report.", stages: [] },
@@ -54,8 +54,9 @@ export const AREAS: AreaDef[] = [
   { id: "baseline", label: "Baseline", desc: "Freeze System Engineering as an approved baseline (SYS-BL vX.Y) in a milestone; the later phases work on it.", phase: "syseng", kind: "existing", icon: "check" },
   // Software Design
   { id: "swspec", label: "System specification analysis", desc: "Each feature of the baseline: block diagram of its signals, its requirements to review, and the software requirement, SWC and ports each one is allocated to.", phase: "swdesign", kind: "existing", icon: "doc" },
-  { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
+  // the software architecture comes before K-Stack, which configures it (KARNEX, 2026-12-08 18:46 IST)
   { id: "swarch", label: "Software architecture", desc: "The ECU's layered AUTOSAR architecture: platform, software components, RTE, BSW and ARXML.", phase: "swdesign", kind: "existing", icon: "sitemap", tab: "clarifications" },
+  { id: "kstack", label: "K-Stack", desc: "The K-Stack project: push the configuration, review and verify it.", phase: "swdesign", kind: "existing", icon: "layers" },
   { id: "ide", label: "IDE & Workspace", desc: "Create the IDE project from K-Stack's output, its BSW modules and files.", phase: "swdesign", kind: "existing", icon: "code", tab: "ide" },
   { id: "build", label: "Build", desc: "Detect the tools, open K-Stack and the IDE, and build.", phase: "swdesign", kind: "existing", icon: "hammer", tab: "build" },
   { id: "release", label: "Release software", desc: "Make a release from a passed build, marked with its System Engineering baseline: files, hashes and release notes.", phase: "swdesign", kind: "existing", icon: "box" },
