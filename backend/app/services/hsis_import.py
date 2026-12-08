@@ -80,6 +80,28 @@ def save(board: dict, filename: str = "", data: bytes | None = None) -> dict:
     return board
 
 
+SCHEMATIC_TYPES = (".pdf", ".net", ".asc", ".xml", ".edif", ".edn", ".sch", ".kicad_sch", ".schdoc", ".dsn", ".zip")
+
+
+def save_schematic(board_id: str, filename: str, data: bytes) -> str:
+    """Keep the board's schematic beside its data (<id>.schematic<ext>); returns the file name as given."""
+    ext = Path(filename).suffix.lower()
+    if ext not in SCHEMATIC_TYPES:
+        raise HsisError(f"A schematic is taken as {', '.join(SCHEMATIC_TYPES)}; {filename} is not one of them.")
+    d = _dir()
+    for old in d.glob(f"{board_id}.schematic.*"):
+        old.replace(d / f"{old.name}.old")          # one schematic per board; the earlier one is kept aside
+    (d / f"{board_id}.schematic{ext}").write_bytes(data)
+    return Path(filename).name
+
+
+def schematic_path(board_id: str) -> Path | None:
+    if not re.fullmatch(r"[a-z0-9_]{3,60}", board_id or ""):
+        return None
+    d = Path(settings.data_dir) / "_boards"
+    return next((f for f in sorted(d.glob(f"{board_id}.schematic.*")) if not f.name.endswith(".old")), None) if d.is_dir() else None
+
+
 def delete(board_id: str) -> bool:
     d = Path(settings.data_dir) / "_boards"
     hit = False

@@ -1416,3 +1416,7 @@ tr.is-skipped .sigs__name { text-decoration: line-through; }
 .reqs__card--one.is-now .reqs__card-in { animation: reqs-one .32s ease-out both; }
 @keyframes reqs-one { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .reqs__card--one.is-now .reqs__card-in { animation: none; } }
+.hsis__file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; font-size: 13px; }
+.hsis__filelabel { min-width: 170px; color: var(--text-dim); }
+.hsis__filelabel small { display: block; font-size: 11px; }
+.hsis__picked { font-weight: 600; }

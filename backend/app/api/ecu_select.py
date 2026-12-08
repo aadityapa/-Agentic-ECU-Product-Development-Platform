@@ -42,9 +42,10 @@ def karnex_variants(svc: EcuSelectService = Depends(get_service)):
 
 @router.post("/karnex-variants/import-hsis", response_model=HsisImport)
 async def import_hsis(file: UploadFile = File(...), name: str = Form(default=""), mcu: str = Form(default=""),
-                      save: bool = Form(default=False)):
+                      save: bool = Form(default=False), schematic: UploadFile | None = File(default=None)):
     """Read an HSIS document into a board. With save=false the board is only
-    shown; with save=true it is stored and offered for every project."""
+    shown; with save=true it is stored and offered for every project. A schematic
+    sent with it (save=true) is kept with the board; it is not read."""
     from app.data.peripherals import peripherals_for  # noqa: F401  (same data path as the built-in boards)
     from app.services import hsis_import
 
@@ -58,6 +59,13 @@ async def import_hsis(file: UploadFile = File(...), name: str = Form(default="")
             from app.models.project import utcnow_iso
 
             board["addedAt"] = utcnow_iso()
+            if schematic is not None and schematic.filename:
+                sdata = await schematic.read()
+                if len(sdata) > 30_000_000:
+                    raise HTTPException(422, "The schematic is larger than 30 MB.")
+                board["schematic"] = hsis_import.save_schematic(board["id"], schematic.filename, sdata)
+            elif prev := hsis_import.custom_board(board["id"]):
+                board["schematic"] = prev.get("schematic", "")      # adding the HSIS again keeps its schematic
             hsis_import.save(board, file.filename or "", data)
     except hsis_import.HsisError as e:
         raise HTTPException(422, str(e)) from e
@@ -94,6 +102,20 @@ def design_board(body: dict = Body(...)):
     return {"variant": KarnexVariant(**{k: board[k] for k in KarnexVariant.model_fields if k in board}), "saved": True,
             "replaces": replaces, "pins": pins, "summary": board["notes"], "fileName": filename,
             "document": base64.b64encode(data).decode()}
+
+
+@router.get("/karnex-variants/{variant_id}/schematic")
+def variant_schematic(variant_id: str):
+    """The schematic uploaded with an added board."""
+    from fastapi.responses import FileResponse
+
+    from app.services import hsis_import
+
+    path = hsis_import.schematic_path(variant_id)
+    board = hsis_import.custom_board(variant_id)
+    if not path or not board:
+        raise HTTPException(404, "This board has no schematic.")
+    return FileResponse(path, filename=board.get("schematic") or path.name)
 
 
 @router.delete("/karnex-variants/{variant_id}", status_code=204)

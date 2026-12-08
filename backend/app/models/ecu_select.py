@@ -55,6 +55,9 @@ class KarnexVariant(BaseModel):
     connectors: list[dict] = Field(default_factory=list)   # HSIS pinout
     peripherals: list[dict] = Field(default_factory=list)  # MCU peripherals on offer
     custom: bool = False                 # added from an HSIS document, not built in
+    # the board's schematic as the engineer uploaded it with the HSIS (file name; kept beside the board's data,
+    # GET /api/karnex-variants/{id}/schematic). Not read yet: the board data comes from the HSIS
+    schematic: str = ""
     # MCU pins behind each connector channel, "kind:order" -> [{mcuPin, pad, signal, function}]
     mcuMap: dict[str, list[dict]] = Field(default_factory=dict)
 

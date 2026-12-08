@@ -621,6 +621,13 @@ describe("SetupWizard", () => {
     await screen.findByRole("radiogroup", { name: "Karnex board" });
 
     const file = new File(["x"], "Trailer_HSIS.docx");
+    // "Add a new hardware board": the HSIS document, and the schematic kept with the board
+    await userEvent.click(screen.getByRole("button", { name: "Add a new hardware board" }));
+    const card = screen.getByRole("region", { name: "Add a new hardware board" });
+    expect(within(card).getByRole("button", { name: "Choose the HSIS document" })).toBeInTheDocument();
+    const sch = new File(["%PDF"], "Trailer_Schematic.pdf", { type: "application/pdf" });
+    await userEvent.upload(screen.getByLabelText("Schematic"), sch, { applyAccept: false });
+    expect(within(card).getByText(/Trailer_Schematic\.pdf/)).toBeInTheDocument();
     await userEvent.upload(screen.getByLabelText("HSIS document"), file, { applyAccept: false });
     // the document is only read first: what was found is shown
     const found = await screen.findByRole("group", { name: "Board read from the HSIS document" });
@@ -628,6 +635,7 @@ describe("SetupWizard", () => {
     expect(within(found).getByDisplayValue("TRAILER EBS ECU")).toBeInTheDocument();
     expect(within(found).getByText(/24 pins/)).toBeInTheDocument();
     expect(within(found).getByText(/Mystery_Net/)).toBeInTheDocument();
+    expect(within(found).getByText(/Trailer_Schematic\.pdf/)).toBeInTheDocument();   // the schematic stays picked
     await userEvent.type(within(found).getByPlaceholderText("For example S32K144"), "S32K146");
 
     // adding stores it, reloads the boards and matches again with the new one selected
@@ -637,7 +645,7 @@ describe("SetupWizard", () => {
       return { ...m, matches: [...m.matches, vm("hsis_trailer", { variantName: "TRAILER EBS ECU" })] };
     });
     await userEvent.click(within(found).getByRole("button", { name: "Add this board" }));
-    await waitFor(() => expect(read).toHaveBeenLastCalledWith(file, { save: true, name: "TRAILER EBS ECU", mcu: "S32K146" }));
+    await waitFor(() => expect(read).toHaveBeenLastCalledWith(file, { save: true, name: "TRAILER EBS ECU", mcu: "S32K146", schematic: sch }));
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     const added = await within(boards).findByRole("radio", { name: /TRAILER EBS ECU/ });
     await waitFor(() => expect(added).toBeChecked());
@@ -873,7 +881,7 @@ describe("H/W Signals", () => {
     expect(within(table).queryByText(/Looks like the same wire as HW_APS2_Volt/)).not.toBeInTheDocument();   // two sensors, not one
     expect(within(table).getByText(/A numbered pair with HW_APS2_Volt: usually a redundant sensor/)).toBeInTheDocument();
     // the board was fixed on the board question: the pins needed are compared with it
-    expect(screen.getByText("Against Karnex Open ECU — Low variant.")).toBeInTheDocument();
+    expect(await screen.findByText("Against Karnex Open ECU — Low variant.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
 
     await userEvent.click(within(table).getByRole("button", { name: "Duplicates of HW_BrkSwF" }));

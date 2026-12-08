@@ -575,6 +575,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     }
   };
   const isCustomBoard = (id: string) => variants.some((v) => v.id === id && v.custom);
+  const schematicOf = (id: string) => variants.find((v) => v.id === id)?.schematic ?? "";
 
   const variantId = choice ?? result?.recommendedVariantId ?? null;
   const boardVariant = variants.find((v) => v.id === variantId) ?? null;
@@ -1718,6 +1719,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                     <span className="wiz__boardopt-name">
                       {m.variantName}{m.recommended ? (m.status === "full" ? " (recommended)" : " (closest, does not cover your requirements)") : ""}
                       {isCustomBoard(m.variantId) && <span className="wiz__boardopt-tag">from your HSIS</span>}
+                      {schematicOf(m.variantId) && <span className="wiz__boardopt-tag">schematic: {schematicOf(m.variantId)}</span>}
                     </span>
                     <span className="wiz__boardopt-why">
                       {m.status === "partial" ? m.gaps.join("; ") : m.reason}
@@ -1743,12 +1745,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
                 </div>
               )}
-              {!editing && <HsisBoard onAdded={(id) => boardAdded(id, true)} />}
-              {!editing && (
-                <p className="wiz__hint">
-                  A board known only by its schematic: reading a schematic (PDF or netlist) comes in a later step. Add the board from its HSIS for now.
-                </p>
-              )}
+              <HsisBoard onAdded={(id) => boardAdded(id, true)} />
               {designCard(true)}
             </div>
             )}

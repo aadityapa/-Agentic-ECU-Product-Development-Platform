@@ -167,6 +167,8 @@ export interface KarnexVariant {
   peripherals?: BoardPeripheral[];
   /** Added from an HSIS document, not built in. */
   custom?: boolean;
+  /** The board's schematic, uploaded with its HSIS (file name; GET /karnex-variants/{id}/schematic). Not read yet. */
+  schematic?: string;
   /** The main crystal, when the board's HSIS states it. */
   crystal?: { hz: number; quote: string; document: string };
   /** MCU pins behind each connector channel: "kind:order" -> pins. */
@@ -357,9 +359,10 @@ export const ecuSelectClient = {
     return fetch(`${BASE}/karnex-variants`).then((r) => json<KarnexVariant[]>(r));
   },
   /** Read an HSIS document into a board; save=true stores it for every project. */
-  importHsis(file: File, opts: { save: boolean; name?: string; mcu?: string }): Promise<HsisImport> {
+  importHsis(file: File, opts: { save: boolean; name?: string; mcu?: string; schematic?: File | null }): Promise<HsisImport> {
     const fd = new FormData();
     fd.append("file", file);
+    if (opts.schematic) fd.append("schematic", opts.schematic);
     fd.append("save", opts.save ? "true" : "false");
     if (opts.name) fd.append("name", opts.name);
     if (opts.mcu) fd.append("mcu", opts.mcu);

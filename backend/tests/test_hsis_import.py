@@ -161,6 +161,32 @@ def test_import_endpoint_previews_then_saves(store):
     assert c.delete("/api/karnex-variants/abs").status_code == 404
 
 
+def test_a_new_board_keeps_its_schematic(store):
+    """KARNEX, 2026-12-08: a new board is added with its HSIS and its schematic; the schematic is kept, not read."""
+    from app.main import app
+    c = TestClient(app)
+    data = _doc({"X1": X1, "X2": X2}, MCU)
+    f = {"file": ("Trailer_EBS_HSIS_V1.docx", data, "application/octet-stream"),
+         "schematic": ("Trailer_EBS_Schematic.pdf", b"%PDF-1.7 schematic", "application/pdf")}
+    done = c.post("/api/karnex-variants/import-hsis", files=f, data={"save": "true"}).json()
+    vid = done["variant"]["id"]
+    assert done["variant"]["schematic"] == "Trailer_EBS_Schematic.pdf"
+    assert next(v for v in c.get("/api/karnex-variants").json() if v["id"] == vid)["schematic"] == "Trailer_EBS_Schematic.pdf"
+    got = c.get(f"/api/karnex-variants/{vid}/schematic")
+    assert got.status_code == 200 and got.content == b"%PDF-1.7 schematic"
+    # the HSIS added again without a schematic keeps the one it has
+    again = c.post("/api/karnex-variants/import-hsis", files={"file": f["file"]}, data={"save": "true"}).json()
+    assert again["variant"]["schematic"] == "Trailer_EBS_Schematic.pdf"
+    # only schematic and netlist files are taken
+    bad = c.post("/api/karnex-variants/import-hsis", data={"save": "true"},
+                 files={"file": f["file"], "schematic": ("notes.txt", b"x", "text/plain")})
+    assert bad.status_code == 422 and "schematic" in bad.json()["detail"]
+    assert c.get("/api/karnex-variants/abs/schematic").status_code == 404
+    # removing the board takes its schematic aside too
+    assert c.delete(f"/api/karnex-variants/{vid}").status_code == 204
+    assert (store / "_boards" / "_removed" / f"{vid}.schematic.pdf").is_file()
+
+
 def test_the_crystal_the_hsis_states_is_read():
     got = hi.crystal_of(["X1 | Crystal oscillator | 20 MHz | ±30 ppm", "RTC crystal 32.768 kHz"])
     assert got["hz"] == 20e6 and "20 MHz" in got["quote"]
