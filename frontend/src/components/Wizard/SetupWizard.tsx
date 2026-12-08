@@ -620,6 +620,20 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     if (hsisCrystal) return { crystalHz: hsisCrystal.hz, crystalSource: `hsis: ${hsisCrystal.document} (${hsisCrystal.quote})` };
     return { crystalHz: 0, crystalSource: "" };
   };
+  /** The crystal and the MCU peripherals: K-Stack inputs, asked on the K-Stack and IDE step (on a created
+   *  project, on its Review), not with the board (KARNEX, 2026-12-08). */
+  const mcuInputs = () => variant && (
+    <>
+      {crystalField()}
+      <div className="wiz__section periph__section">
+        <h3 className="wiz__h3">MCU peripherals</h3>
+        <p className="wiz__hint">
+          Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
+        </p>
+        <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
+      </div>
+    </>
+  );
   const crystalField = () => (
     <div className="wiz__section wiz__crystal" role="group" aria-label="Crystal on the board">
       <h3 className="wiz__h3">Crystal on the board</h3>
@@ -1193,7 +1207,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     io: !!req && hwPending === 0,
     net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
-    tools: !!variant,
+    tools: !!variant && crystalOk,
     tests: !!variant && !!ecu,
     review: !!variant && !!ecu,
     ide: true,
@@ -1735,16 +1749,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                   </label>
                 ))}
               </div>
-              {!later && variant && crystalField()}
-              {!later && variant && (
-                <div className="wiz__section periph__section">
-                  <h3 className="wiz__h3">MCU peripherals</h3>
-                  <p className="wiz__hint">
-                    Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
-                  </p>
-                  <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
-                </div>
-              )}
+              {/* the crystal and the MCU peripherals are K-Stack inputs: asked on the K-Stack and IDE step (KARNEX, 2026-12-08) */}
               <HsisBoard onAdded={(id) => boardAdded(id, true)} />
               {designCard(true)}
             </div>
@@ -1817,7 +1822,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 Reset to typical values
               </button>
             )}
-            <p className="wiz__hint">MCU peripherals (SPI, I2C, timers) depend on the board. They are asked for once the board is chosen.</p>
+            <p className="wiz__hint">MCU peripherals (SPI, I2C, timers) and the crystal are K-Stack inputs: they are asked on the K-Stack and IDE step.</p>
             {boardOpen ? <BoardFit result={result} /> : <FitNote result={result} variant={variant} choice={choice && choice !== result?.recommendedVariantId ? choice : null} />}
             </>
             )}
@@ -1992,7 +1997,6 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               </p>
             )}
 
-            {variant && !crystalMhz && !hsisCrystal && laterPick && crystalField()}
             {variant && (proposals.length > 0 || busRows.length > 0) && (
               <PinMapping variant={variant} proposals={proposals} buses={busRows} pins={pins} typed={sigNames} onChoose={chooseSignal}
                 onConfirmAll={confirmAllSignals} onRename={(id, n) => setSigNames((cur) => ({ ...cur, [id]: n }))}
@@ -2002,15 +2006,6 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               <p className="wiz__fit wiz__fit--partial" role="status">
                 Decide the {unconfirmed} open signal{unconfirmed === 1 ? "" : "s"} above to continue: confirm the pin, or choose Do not consider.
               </p>
-            )}
-            {variant && confirmed && (
-              <div className="wiz__section periph__section">
-                <h3 className="wiz__h3">MCU peripherals</h3>
-                <p className="wiz__hint">
-                  Peripherals of the {variant.mcu} that your software uses. They are added to the K-Stack project. The connector pins stay as they are.
-                </p>
-                <PeripheralPicker catalog={variant.peripherals ?? []} state={periph} onState={setPeriph} needs={req ?? undefined} />
-              </div>
             )}
 
             {(variant?.connectors ?? []).map((c) => {
@@ -2093,6 +2088,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
               onOptions={setOptions}
               section="tools"
             />
+            {mcuInputs()}
           </>
         );
 
@@ -2210,6 +2206,8 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
                 </>
               )}
             </dl>
+            {/* a created project has no K-Stack and IDE step: its crystal and MCU peripherals are changed here */}
+            {editing && mcuInputs()}
             {!editing && options && (
               <p className="wiz__hint">
                 Creating the project also creates the K-Stack project with the pin mapping, and the workspace project.

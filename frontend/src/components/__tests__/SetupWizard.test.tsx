@@ -153,23 +153,9 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
     const boards = await screen.findByRole("radiogroup", { name: "Karnex board" });
     expect(within(boards).getByRole("radio", { name: /Low variant \(recommended\)/ })).toBeChecked();
-    // the HSIS doesn't state the crystal, so the engineer is asked for it
-    await userEvent.type(screen.getByLabelText("Crystal frequency in MHz"), "20");
-    // MCU peripherals: counts for the listed ones, and one typed in by hand
-    await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
-    await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
-    await userEvent.click(screen.getByRole("button", { name: "More FTM timers" }));
-    expect(screen.queryByLabelText("Security module")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Show all peripherals \(1 more\)/ }));
-    expect(screen.getByLabelText("Security module")).toHaveValue("0");
-    await userEvent.type(screen.getByLabelText("Add a peripheral"), "SENT receiver{enter}");
-    expect(screen.getByText("Added by you")).toBeInTheDocument();
-    // typing a listed name raises that peripheral instead of duplicating it
-    await userEvent.type(screen.getByLabelText("Add a peripheral"), "i2c{enter}");
-    expect(screen.getByLabelText("I2C")).toHaveValue("1");
-    await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
-    expect(screen.getByText("1 more than the MCU has")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Fewer SPI" }));
+    // the crystal and the MCU peripherals are K-Stack inputs: not asked with the board (KARNEX, 2026-12-08)
+    expect(screen.queryByLabelText("Crystal frequency in MHz")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
     await cont();
 
     // then the requirement documents; without any, Continue goes on
@@ -235,6 +221,23 @@ describe("SetupWizard", () => {
     // K-Stack and IDE, asked once the Open ECU is configured: the platform
     // starts on the one that suits the board's MCU (Renesas here)
     expect(screen.getByText("Which K-Stack and IDE for this Open ECU?")).toBeInTheDocument();
+    // the HSIS doesn't state the crystal, so the engineer is asked for it
+    await userEvent.type(screen.getByLabelText("Crystal frequency in MHz"), "20");
+    // MCU peripherals: counts for the listed ones, and one typed in by hand
+    await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
+    await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
+    await userEvent.click(screen.getByRole("button", { name: "More FTM timers" }));
+    expect(screen.queryByLabelText("Security module")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Show all peripherals \(1 more\)/ }));
+    expect(screen.getByLabelText("Security module")).toHaveValue("0");
+    await userEvent.type(screen.getByLabelText("Add a peripheral"), "SENT receiver{enter}");
+    expect(screen.getByText("Added by you")).toBeInTheDocument();
+    // typing a listed name raises that peripheral instead of duplicating it
+    await userEvent.type(screen.getByLabelText("Add a peripheral"), "i2c{enter}");
+    expect(screen.getByLabelText("I2C")).toHaveValue("1");
+    await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
+    expect(screen.getByText("1 more than the MCU has")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Fewer SPI" }));
     expect(screen.getByText(/uses the Renesas RH850\/F1K/)).toBeInTheDocument();
     expect(screen.getByLabelText("Which K-Stack version is used?")).toHaveValue(workspaceOptions.kstack[0].path);
     // tool-chain details: the target device comes from the board, the rest is typed
@@ -526,7 +529,7 @@ describe("SetupWizard", () => {
     expect(within(fit).getByText(/Low variant/)).toBeInTheDocument();
     expect(within(fit).getByText("Karnex high")).toBeInTheDocument();
     expect(screen.queryByText(/on this board/)).not.toBeInTheDocument();
-    expect(screen.getByText(/asked for once the board is chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/asked on the K-Stack and IDE step/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
     expect(screen.getByText("Best fit so far, not confirmed")).toBeInTheDocument();
     await cont();
@@ -544,8 +547,8 @@ describe("SetupWizard", () => {
     expect(await screen.findByText("What is wired to each pin?")).toBeInTheDocument();
     expect(screen.getByText(/Board: .*Low variant/)).toBeInTheDocument();
     expect(screen.queryByText("Best fit so far, not confirmed")).not.toBeInTheDocument();
-    // the peripherals of the confirmed board are asked for here
-    expect(screen.getByRole("button", { name: "More SPI" })).toBeInTheDocument();
+    // the peripherals are asked on the K-Stack and IDE step, not on the pins
+    expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     // and the choice can be reopened
     await userEvent.click(screen.getByRole("button", { name: "Change the board" }));

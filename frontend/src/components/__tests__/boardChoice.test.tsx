@@ -36,12 +36,13 @@ beforeEach(() => {
   vi.spyOn(workspaceClient, "options").mockResolvedValue(workspaceOptions);
 });
 
-const save = async () => {
+const save = async (onReview?: () => Promise<void>) => {
   for (let i = 0; i < 6 && !screen.queryByRole("button", { name: "Save hardware" }); i += 1) {
     const b = screen.getByRole("button", { name: "Continue" });
     await waitFor(() => expect(b).toBeEnabled());
     await userEvent.click(b);
   }
+  if (onReview) await onReview();
   await userEvent.click(screen.getByRole("button", { name: "Save hardware" }));
 };
 
@@ -57,10 +58,16 @@ describe("board question and H/W Signals after creation", () => {
     await userEvent.click(within(screen.getByRole("group", { name: "Group of HW_BrkSwF" })).getByRole("button", { name: "Merge into HW_BrkSwF" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Merge and remove 1 duplicate" }));
     expect(within(table).getByText("Merged: BRK_SW_F_IN removed")).toBeInTheDocument();
-    await save();
+    // the Review of a created project asks the crystal and the MCU peripherals (no K-Stack and IDE step there)
+    await save(async () => {
+      expect(screen.getByText("Review the hardware")).toBeInTheDocument();
+      expect(screen.getByLabelText("Crystal frequency in MHz")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "More SPI" }));
+    });
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     const out = onFinish.mock.calls[0][0];
     expect(out.hardware.signals.map((s: RequirementSignal) => s.name)).toEqual(["HW_BrkSwF", "HW_KillSw"]);
+    expect(out.hardware.peripherals.find((p: { name: string }) => p.name === "SPI")?.count).toBe(1);
     expect(out.hardware.boardMode).toBe("fixed");
   });
 
@@ -72,6 +79,9 @@ describe("board question and H/W Signals after creation", () => {
     expect(await screen.findByText("Is the hardware board already fixed?")).toBeInTheDocument();
     // an older project without an answer: its board counts as fixed
     expect(screen.getByRole("radio", { name: /Yes, the board is fixed/ })).toBeChecked();
+    // no crystal or MCU peripherals with the board: K-Stack inputs, on the Review of a created project
+    expect(screen.queryByLabelText("Crystal frequency in MHz")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More SPI" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: /No, decide from the system specification/ }));
     expect(screen.getByText(/The project keeps its current board until then/)).toBeInTheDocument();
     await save();
