@@ -50,6 +50,9 @@ export interface SpecFeature {
 
 export interface SpecSummary {
   total: number; reviewed: number; done: number; questions: number; linked: number; deferred?: number;
+  /** where each requirement stands in its review: pending (not reviewed, or answered and to review again), accepted,
+   *  question (sent to System Engineering), na (not for software / not testable), deferred */
+  review?: { pending: number; accepted: number; question: number; na: number; deferred: number };
   /** V&V: accepted requirements, those with an approved test case, those still pending, covered / accepted in % */
   testable?: number; covered?: number; pending?: number; coverage?: number;
 }

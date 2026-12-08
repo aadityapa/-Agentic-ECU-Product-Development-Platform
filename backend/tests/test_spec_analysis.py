@@ -122,7 +122,8 @@ def test_view_lists_features_with_signals_and_requirements(proj):
     assert "PWR_tHVCloseTimeout has no value" in notes and '"quickly"' in notes
     assert r["IMM-REQ-001"]["signals"] == ["SKM_AuthResp", "IMM_Unlocked"] and r["IMM-REQ-001"]["where"]
     assert v["summary"] == {"total": 5, "reviewed": 0, "done": 0, "questions": 0, "linked": 0, "testable": 0, "covered": 0,
-                            "pending": 0, "coverage": 0, "deferred": 0}
+                            "pending": 0, "coverage": 0, "deferred": 0,
+                            "review": {"pending": 5, "accepted": 0, "question": 0, "na": 0, "deferred": 0}}
     assert v["empty"] == ""
 
 
@@ -207,6 +208,15 @@ def test_changed_requirement_in_a_new_baseline_resets_review_and_makes_links_sus
     r = _reqs(sa.view("p1", "vv", base=proj))
     assert r["PWR-REQ-003"]["changed"] and r["PWR-REQ-003"]["status"] == "" and r["PWR-REQ-003"]["suspect"]
     assert r["PWR-REQ-002"]["status"] == ""
+
+
+def test_summary_counts_pending_review_and_accepted(proj):
+    v = sa.view("p1", "swdesign", base=proj)
+    assert v["summary"]["review"] == {"pending": 5, "accepted": 0, "question": 0, "na": 0, "deferred": 0}
+    sa.review("p1", "swdesign", ["PWR:PWR-REQ-001", "PWR:PWR-REQ-002"], "accepted", base=proj)
+    sa.ask("p1", "swdesign", "PWR:PWR-REQ-003", "Which delay?", base=proj)
+    r = sa.view("p1", "swdesign", base=proj)["summary"]["review"]
+    assert r["pending"] == 2 and r["accepted"] == 2 and r["question"] == 1
 
 
 def test_progress_carries_the_summary(proj):

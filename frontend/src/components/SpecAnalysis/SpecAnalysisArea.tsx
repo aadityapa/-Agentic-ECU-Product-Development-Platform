@@ -4,7 +4,7 @@
 // not for software). Accepted requirements get test cases (V&V) or a software requirement allocated to a SWC,
 // runnable and ports (Software Design); every requirement links to them. Server: app/services/spec_analysis.py.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../types/project";
 import {
   specAnalysisClient, type DeltaItem, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
@@ -187,9 +187,20 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
   const [q, setQ] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
 
+  // a newly chosen baseline is synchronised and analysed straight away (KARNEX, 2026-12-08: "When user select the base
+  // line … should start the synchronization and start the Analysis for all features"); the changes found are shown,
+  // and accepting them stays the engineer's (in V&V accepting marks requirements pending test specification)
+  const autoSynced = useRef("");
   const load = useCallback(() => {
     setError("");
-    specAnalysisClient.get(project.id, stage).then(setView).catch((e: Error) => setError(e.message));
+    specAnalysisClient.get(project.id, stage).then(async (v) => {
+      setView(v);
+      if (v.sync?.behind && v.baselineId && autoSynced.current !== v.baselineId) {
+        autoSynced.current = v.baselineId;
+        setBusy("sync");
+        try { setView(await specAnalysisClient.sync(project.id, stage)); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
+      }
+    }).catch((e: Error) => setError(e.message));
   }, [project.id, stage]);
   useEffect(load, [load]);
 
@@ -370,6 +381,14 @@ export function SpecAnalysisArea({ project, stage }: { project: Project; stage: 
         {" "}A question goes to System Engineering (Analysis): a "no change" answer closes it in this baseline, a changed requirement comes with the next one.
       </p>
       {error && <p className="ssa-error" role="alert">{error}</p>}
+      {busy === "sync" && <p className="ssa-banner" role="status">Synchronising with {view.baselineLabel} and analysing every feature…</p>}
+      {s.review && (
+        <p className="ssa-review" aria-label="Review status">
+          <b>{s.review.pending}</b> pending review · <b>{s.review.accepted}</b> {stage === "vv" ? "accepted for test" : "accepted for development"}
+          {" "}· <b>{s.review.question}</b> with a question · <b>{s.review.na}</b> {L.na.toLowerCase()}
+          {" "}· <b>{s.review.deferred}</b> deferred · of <b>{s.total}</b> requirements{view.baselineLabel ? ` in ${view.baselineLabel}` : ""}
+        </p>
+      )}
       {stage === "vv" && (
         <p className="ssa-coverage" aria-label="Test coverage">
           Test coverage <b>{s.covered ?? 0} / {s.testable ?? 0}</b> accepted requirements ({s.coverage ?? 0} %) have an approved test case

@@ -368,7 +368,13 @@ def _summary(feats: list[dict], qs: list[dict], stage: str) -> dict:
     open_q = sum(1 for q in qs if q["stage"] == stage and q["status"] == "open")
     deferred = sum(1 for r in reqs if r["status"] == "deferred")
     out = {"total": len(reqs), "reviewed": reviewed + deferred, "questions": open_q, "deferred": deferred,
-           "linked": sum(1 for r in reqs if r.get("links") and not r["suspect"])}
+           "linked": sum(1 for r in reqs if r.get("links") and not r["suspect"]),
+           # where every requirement of the baseline stands in its review (KARNEX, 2026-12-08: "show that pending for
+           # Review, Accepted"): pending = not reviewed yet, or answered and waiting for its review again
+           "review": {"pending": sum(1 for r in reqs if r["status"] in ("", "answered")),
+                      "accepted": sum(1 for r in reqs if r["status"] == "accepted"),
+                      "question": sum(1 for r in reqs if r["status"] == "question"),
+                      "na": sum(1 for r in reqs if r["status"] == "na"), "deferred": deferred}}
     if stage == "vv":
         # done = covered by an approved test case, or not testable
         testable = sum(1 for r in reqs if r["status"] == "accepted")

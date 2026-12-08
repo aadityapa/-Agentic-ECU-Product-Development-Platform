@@ -120,6 +120,8 @@
 .ssa-diff del{color:var(--err);text-decoration:line-through;background:color-mix(in srgb,var(--err) 12%,transparent)}
 .ssa-diff ins{color:var(--ok);text-decoration:none;background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .ssa-coverage{font-size:13px;color:var(--text-dim);margin:0 0 10px}.ssa-coverage b{color:var(--text)}
+.ssa-review{font-size:13px;color:var(--text-dim);margin:0 0 10px;padding:6px 10px;border:1px solid var(--border);border-radius:6px}.ssa-review b{color:var(--text)}
+
 .ssa-ts{font-size:11px;color:var(--text-dim)}.ssa-ts.is-approved{color:var(--ok)}.ssa-ts.is-reviewed{color:var(--accent)}.ssa-ts.is-retired{color:var(--err)}
 
 /* every requirement of the baseline, grouped by feature */

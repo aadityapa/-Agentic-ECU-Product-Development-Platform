@@ -154,7 +154,7 @@ describe("baseline sync and changes (V&V)", () => {
     ],
   });
 
-  it("offers the sync when V&V moved to a newer baseline, shows the word changes and accepts them", async () => {
+  it("syncs on its own when V&V moved to a newer baseline, shows the word changes and accepts them by hand", async () => {
     const behind = { ...viewOf([R1(), R3()]), baselineLabel: "SYS-BL v1.2", sync: { basisId: "BL-001", basisLabel: "SYS-BL v1.1", behind: true }, delta: null };
     const synced = { ...behind, sync: { basisId: "BL-002", basisLabel: "SYS-BL v1.2", behind: false }, delta: delta("open"),
       summary: { total: 2, reviewed: 1, done: 1, questions: 0, linked: 1, testable: 2, covered: 1, pending: 1, coverage: 50 } };
@@ -163,11 +163,11 @@ describe("baseline sync and changes (V&V)", () => {
       summary: { ...synced.summary, testable: 3, pending: 2, coverage: 33 } };
     serve((url) => (url.endsWith("/sync") ? synced : url.endsWith("/accept-changes") ? accepted : behind));
     render(<SpecAnalysisArea project={project} stage="vv" />);
-    const panel = await screen.findByRole("region", { name: "Baseline changes" });
-    expect(panel).toHaveTextContent("Validation & Verification now works on SYS-BL v1.2; its analysis is still on SYS-BL v1.1.");
-    await userEvent.click(within(panel).getByRole("button", { name: "Analyse changes since SYS-BL v1.1" }));
-    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/vv/sync" });
     const p2 = await screen.findByRole("region", { name: "Baseline changes" });
+    expect(await within(p2).findByLabelText("Change counts")).toBeInTheDocument();
+    // the sync ran by itself, once; nothing was accepted without the engineer
+    expect(calls.filter((c) => c.url.endsWith("/sync"))).toHaveLength(1);
+    expect(calls.some((c) => c.url.endsWith("/accept-changes"))).toBe(false);
     expect(within(p2).getByLabelText("Change counts")).toHaveTextContent("0 added · 1 changed · 1 removed · 4 unchanged · 7 reviewed or approved test cases carried over · 2 to accept");
     const diff = within(p2).getByLabelText("Difference of PWR-REQ-003");
     expect(diff.querySelector("ins")).toHaveTextContent("for 50 ms");
@@ -196,6 +196,16 @@ describe("all requirements of the baseline, by feature", () => {
     expect(row).toHaveTextContent("It changes to 50 ms in the next release.");
     expect(within(row).getByRole("button", { name: "Accept for development" })).toBeDisabled();
     expect(within(row).getByRole("button", { name: "Question" })).toBeDisabled();
+  });
+
+  it("shows how many requirements are pending review and accepted", async () => {
+    const v = viewOf([R1(), R3({ status: "accepted" })], "swdesign");
+    serve(() => ({ ...v, summary: { ...v.summary, review: { pending: 1, accepted: 1, question: 0, na: 0, deferred: 0 } } }));
+    render(<SpecAnalysisArea project={project} stage="swdesign" />);
+    expect(await screen.findByLabelText("Review status")).toHaveTextContent(
+      "1 pending review · 1 accepted for development · 0 with a question");
+    expect(screen.getByLabelText("Review status")).toHaveTextContent("of 2 requirements in SYS-BL v1.2");
+    expect(calls.some((c) => c.url.endsWith("/sync"))).toBe(false);
   });
 
   it("says why nothing can be listed", async () => {
