@@ -125,3 +125,6 @@
 .hws__acts .hwd-btn { margin: 0 4px 4px 0; }
 .hws__filters .hwd-actions { flex-wrap: wrap; }
 .hws__why { font-size: 12px; max-width: 420px; }
+.hwd-arch__sec.is-done span { color: var(--ok); }
+.hwd-open { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0; font-family: "IBM Plex Mono", Consolas, monospace; font-size: 12px; }
+div.hwd-banner, div.hwd-ok { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }

@@ -3,7 +3,8 @@ user acceptance needed like accept or include likewise").
 
 Each point of the architecture (an element, an interface, a power mode, the chosen MCU and each alternative of the trade
 study, a design decision, a budget, a safety measure) is Accepted, Included (an alternative or an optional point the
-engineer takes in) or Excluded with a reason. A decision keeps a hash of the point as it read: when the design is
+engineer takes in) or Excluded with a reason. Accepting an alternative of the trade study accepts it as evaluated and not
+chosen (KARNEX, 2026-12-09: "all accepts for each steps"), so every point can be accepted in one go. A decision keeps a hash of the point as it read: when the design is
 generated again and the point changed, it is to decide again. Approving the architecture needs every point decided.
 Kept in ``<data>/<project>/hw_arch_decisions.json``.
 """
@@ -78,7 +79,7 @@ class HwArchService:
 
     def view(self, project_id: str, design) -> dict:
         if not design:
-            return {"points": [], "undecided": 0, "decided": 0}
+            return {"points": [], "undecided": 0, "decided": 0, "sections": {}, "open": []}
         st = self._load(project_id)
         pts = points(design)
         for p in pts:
@@ -89,7 +90,16 @@ class HwArchService:
                 p["decision"] = None
                 p["changed"] = bool(dcs)
         und = sum(1 for p in pts if not p["decision"])
-        return {"points": pts, "undecided": und, "decided": len(pts) - und}
+        sections: dict[str, dict] = {}
+        for p in pts:
+            sec = sections.setdefault(p["section"], {"total": 0, "decided": 0, "open": []})
+            sec["total"] += 1
+            if p["decision"]:
+                sec["decided"] += 1
+            else:
+                sec["open"].append(p["id"])
+        return {"points": pts, "undecided": und, "decided": len(pts) - und, "sections": sections,
+                "open": [p["id"] for p in pts if not p["decision"]]}
 
     def decide(self, project_id: str, design, ids: list[str], decision: str, reason: str = "", by: str = "") -> dict:
         if not design:
@@ -104,8 +114,6 @@ class HwArchService:
             p = pts.get(pid)
             if not p:
                 raise HwArchError(f"Unknown point: {pid}")
-            if decision == "accept" and p["kind"] == "option":
-                raise HwArchError(f"{pid} is an alternative: include it or exclude it.")
             if decision == "include" and p["kind"] != "option":
                 raise HwArchError(f"{pid} is part of the architecture: accept it or exclude it.")
             if not decision:

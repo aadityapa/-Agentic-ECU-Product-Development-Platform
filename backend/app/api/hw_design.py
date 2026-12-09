@@ -66,6 +66,8 @@ class HwDesignState(BaseModel):
     archWhy: str = ""
     # every point of the architecture with the engineer's decision (accept / include / exclude)
     archPoints: dict = {}
+    # the hardware specification's items still to decide (section 1 of the architecture)
+    specOpen: dict = {}
 
 
 class DecideBody(BaseModel):
@@ -91,14 +93,43 @@ def get_design(project_id: str) -> HwDesignState:
     design = _svc().get(project_id)
     spec = HwSpecService().frozen(project_id)
     approved = bool(design and design.stages.get("arch") and design.stages["arch"].status == "approved")
-    open_ = bool(spec) or approved
+    sv = _spec_view(project_id)
+    # Hardware architecture opens once hardware requirements were accepted in System specification analysis (KARNEX,
+    # 2026-12-09), or a specification was frozen before, or the architecture was approved before this flow
+    open_ = bool(spec) or approved or bool(sv and sv["counts"]["requirements"])
     return HwDesignState(
         design=design, ready=ready, stageBaselineId=bid, stageBaselineLabel=label or bid,
         boardFixed=bool(sel and board_fixed(sel)), board=sel.variantName if sel else "",
         reason="" if ready else "Finalize the H/W signals in System Engineering first (Analysis → H/W Signals).",
         spec=spec, archOpen=open_,
-        archWhy="" if open_ else "Freeze the hardware specification first (System specification analysis): the architecture is made from it.",
-        archPoints=HwArchService().view(project_id, design))
+        archWhy="" if open_ else ("Accept the hardware-related requirements in System specification analysis first: the "
+                                  "architecture is made from them."),
+        archPoints=HwArchService().view(project_id, design),
+        specOpen={"undecided": sv["counts"]["undecided"], "openIds": sv.get("openIds", []), "total": sv["counts"]["total"],
+                  "requirements": sv["counts"]["requirements"]} if sv else {})
+
+
+def _spec_view(project_id: str) -> dict | None:
+    try:
+        return HwSpecService().view(project_id)
+    except Exception:  # noqa: BLE001 - no analysis yet: the architecture works as before
+        return None
+
+
+@router.get("/{project_id}/hw-design/export")
+def export(project_id: str, format: str = "pdf"):  # noqa: A002
+    """The Hardware Architecture Specification as Word or PDF (section 1 the hardware requirements with the standards,
+    then the architecture with the engineer's decision on each point)."""
+    from fastapi.responses import Response
+    from app.services.hw_report import export_architecture
+    _exists(project_id)
+    if format not in ("pdf", "docx"):
+        raise HTTPException(status_code=400, detail="format is pdf or docx")
+    d = _svc().get(project_id)
+    if not d:
+        raise HTTPException(status_code=409, detail="No hardware architecture yet.")
+    data, media, name = export_architecture(project_id, d, _spec_view(project_id), HwArchService().view(project_id, d), format)
+    return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.post("/{project_id}/hw-design/decide")
@@ -140,6 +171,13 @@ def approve(project_id: str, stage: str, body: ApproveBody | None = None) -> HwD
         if pts["undecided"]:
             raise HTTPException(status_code=409, detail=f"Decide every point of the architecture first: {pts['undecided']} still open "
                                                         "(accept, include or exclude with a reason).")
+        sv = _spec_view(project_id)
+        if sv and sv["counts"]["requirements"] and sv["counts"]["undecided"]:
+            raise HTTPException(status_code=409, detail=f"Decide every hardware requirement and standard first (section 1): "
+                                                        f"{sv['counts']['undecided']} still open.")
+        if sv and sv["canFreeze"] and not sv["frozen"]:
+            # approving the architecture freezes the hardware specification it is made from (the next version)
+            HwSpecService().freeze(project_id, b.by or _who())
     try:
         return _svc().approve(project_id, stage, b.by, b.comment)
     except NoSystemData as e:

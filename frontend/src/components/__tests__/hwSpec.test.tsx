@@ -103,7 +103,7 @@ describe("Hardware architecture after the specification", () => {
     expect(opened).toEqual(["hwspec"]);
   });
 
-  it("shows the frozen specification's requirements, asks a decision per point, and approves only when all are decided", async () => {
+  it("an older project: shows the frozen specification's requirements, a decision per point, Approve when all are decided", async () => {
     const pts = (d: unknown) => ({ points: [{ id: "HWE-01", section: "Elements", text: "Power supply: KL30 entry", kind: "item", decision: d }], undecided: d ? 0 : 1, decided: d ? 1 : 0 });
     const calls = serve({
       "GET /api/projects/p1/hw-design": () => ({ design, ready: true, boardFixed: true, board: "Open ECU", reason: "", archOpen: true, archPoints: pts(null),
@@ -117,12 +117,68 @@ describe("Hardware architecture after the specification", () => {
     expect(await screen.findByRole("table", { name: "Hardware requirements" })).toHaveTextContent("HW-REQ-PWR-001");
     expect(screen.getByText(/From the hardware specification/)).toHaveTextContent("v1.0");
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
-    expect(screen.getByRole("status", { name: "Architecture decisions" })).toHaveTextContent("1 of 1 points of the architecture still to decide");
-    await userEvent.click(screen.getByRole("button", { name: /Static architecture/ }));
+    expect(screen.getByRole("status", { name: "Architecture decisions" })).toHaveTextContent("1 point still to decide");
+    // the open point is listed and opens its section
+    await userEvent.click(within(screen.getByRole("status", { name: "Architecture decisions" })).getByRole("button", { name: "HWE-01" }));
     const p = screen.getByRole("listitem", { name: "HWE-01" });
     await userEvent.click(within(p).getByRole("button", { name: "Accept" }));
     expect(await screen.findByText("Accepted")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/projects/p1/hw-design/export?format=pdf");
     expect(calls.find((c) => c.key === "POST /api/projects/p1/hw-design/decide")?.body).toEqual({ ids: ["HWE-01"], decision: "accept", reason: "" });
+  });
+
+  it("section 1 holds the hardware requirements; Accept all per step; Approve opens Circuit design", async () => {
+    const opened: string[] = [];
+    const pts = (d: unknown) => ({ points: [
+      { id: "HWE-01", section: "Elements", text: "Power supply", kind: "item", decision: d },
+      { id: "MCU-TC397", section: "MCU trade study", text: "TC397 alternative", kind: "option", decision: d }], undecided: d ? 0 : 2, decided: d ? 2 : 0 });
+    let approved = false;
+    let specDone = false;
+    const specView = () => spec({ items: [item({ state: "accepted" }), item({ id: "STD-EMC-01", kind: "standard", topic: "EMC", standard: "CISPR 25", text: "Emission limits.",
+      source: "CISPR 25", allocation: [], asil: "", state: specDone ? "accepted" : "" })],
+      counts: { total: 2, requirements: 1, undecided: specDone ? 0 : 1, accepted: specDone ? 2 : 1, excluded: 0 }, openIds: specDone ? [] : ["STD-EMC-01"] });
+    const state = (d: unknown) => ({ design: { ...design, stages: { arch: { ...design.stages.arch, status: approved ? "approved" : "draft" } } },
+      ready: true, boardFixed: true, board: "Open ECU", reason: "", archOpen: true, archPoints: pts(d), spec: null,
+      specOpen: { undecided: specDone ? 0 : 1, openIds: specDone ? [] : ["STD-EMC-01"], total: 2, requirements: 1 } });
+    let decided: unknown = null;
+    const calls = serve({
+      "GET /api/projects/p1/hw-design": () => state(decided),
+      "GET /api/projects/p1/hw-spec": () => specView(),
+      "POST /api/projects/p1/hw-spec/decide": () => { specDone = true; return specView(); },
+      "POST /api/projects/p1/hw-design/decide": () => { decided = { decision: "accept", reason: "", by: "Asha", at: "" }; return pts(decided); },
+      "POST /api/projects/p1/hw-design/approve/arch": () => { approved = true; return state(decided).design; },
+    });
+    render(<HwDesignArea project={project} areaId="hwarch" onOpenTab={(t) => opened.push(t)} />);
+    // section 1: the hardware requirements of the accepted system requirements, with the standards
+    const s1 = await screen.findByRole("region", { name: "Hardware specification" });
+    expect(within(s1).getByRole("row", { name: "HW-REQ-PWR-001" })).toBeInTheDocument();
+    expect(within(s1).queryByRole("button", { name: "Freeze" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Architecture decisions" })).toHaveTextContent("3 points still to decide");
+    await userEvent.click(within(s1).getByRole("button", { name: "Accept all (1)" }));
+    expect(await within(s1).findByText("All 2 items decided.")).toBeInTheDocument();
+    // one click for every open point of sections 2-7
+    await userEvent.click(screen.getByRole("button", { name: "Accept all open points of sections 2–7 (2)" }));
+    expect(await screen.findByText(/Every point is decided/)).toBeInTheDocument();
+    expect(calls.find((c) => c.key === "POST /api/projects/p1/hw-design/decide")?.body).toEqual({ ids: ["HWE-01", "MCU-TC397"], decision: "accept", reason: "" });
+    expect(screen.getByRole("button", { name: /Static architecture/ })).toHaveTextContent("✓");
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByRole("button", { name: "Approved" });
+    expect(opened).toEqual(["circuit"]);
+    expect(screen.getByRole("link", { name: "Download Word" })).toHaveAttribute("href", "/api/projects/p1/hw-design/export?format=docx");
+  });
+
+  it("a section's own Accept all decides only its open points", async () => {
+    const pts = { points: [{ id: "HWE-01", section: "Elements", text: "Power supply", kind: "item", decision: null },
+      { id: "HWE-02", section: "Elements", text: "Sensor supply", kind: "item", decision: null }], undecided: 2, decided: 0 };
+    const calls = serve({
+      "GET /api/projects/p1/hw-design": () => ({ design, ready: true, boardFixed: true, board: "Open ECU", reason: "", archOpen: true, archPoints: pts, spec: null }),
+      "POST /api/projects/p1/hw-design/decide": () => pts,
+    });
+    render(<HwDesignArea project={project} areaId="hwarch" />);
+    await userEvent.click(await screen.findByRole("button", { name: /Static architecture/ }));
+    const box = screen.getByLabelText("Decisions: Elements");
+    await userEvent.click(within(box).getByRole("button", { name: "Accept all (2)" }));
+    expect(calls.find((c) => c.key === "POST /api/projects/p1/hw-design/decide")?.body).toEqual({ ids: ["HWE-01", "HWE-02"], decision: "accept", reason: "" });
   });
 });

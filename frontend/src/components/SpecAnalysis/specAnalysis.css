@@ -138,3 +138,4 @@
 .ssa-sync .ssa-card__head .ssa-delta__counts{margin:0}
 .ssa-req.is-removed{opacity:.75;box-shadow:inset 3px 0 0 var(--err)}
 .ssa-req.is-removed del{color:var(--text-dim)}
+.ssa-allbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 10px; }

@@ -46,6 +46,8 @@ export interface HwDesignState {
   archOpen?: boolean; archWhy?: string;
   /** every point of the architecture with the engineer's decision */
   archPoints?: ArchPoints;
+  /** section 1: the hardware specification's items still to decide */
+  specOpen?: { undecided?: number; openIds?: string[]; total?: number; requirements?: number };
 }
 
 export interface HwSpecFrozenItem { id: string; kind: string; topic: string; standard: string; text: string; source: string; asil: string; state: string;
@@ -56,7 +58,10 @@ export interface ArchPoint {
   id: string; section: string; text: string; kind: "item" | "option"; changed?: boolean;
   decision: { decision: ArchDecision; reason: string; by: string; at: string } | null;
 }
-export interface ArchPoints { points: ArchPoint[]; undecided: number; decided: number }
+export interface ArchPoints {
+  points: ArchPoint[]; undecided: number; decided: number;
+  sections?: Record<string, { total: number; decided: number; open: string[] }>; open?: string[];
+}
 
 /** The design was made from another System Engineering baseline than the one Hardware Design now uses. */
 export function staleBaseline(st: HwDesignState | null): boolean {
@@ -84,6 +89,8 @@ export const hwDesignClient = {
   get: (id: string) => fetch(base(id)).then((r) => json<HwDesignState>(r)),
   generate: (id: string, mode: BoardMode | "" = "") => post(`${base(id)}/generate`, { mode }).then((r) => json<HwDesign>(r)),
   review: (id: string) => post(`${base(id)}/review`).then((r) => json<HwDesign>(r)),
+  /** The Hardware Architecture Specification as PDF or Word. */
+  exportUrl: (id: string, format: "pdf" | "docx") => `${base(id)}/export?format=${format}`,
   decide: (id: string, ids: string[], decision: ArchDecision | "", reason = "") =>
     post(`${base(id)}/decide`, { ids, decision, reason }).then((r) => json<ArchPoints>(r)),
   approve: (id: string, stage: HwStage, by = "", comment = "") =>

@@ -381,7 +381,7 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
           )}
           {mine && rowBusy[r.key] !== "gen" && <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {rowBusy[r.key] === "confirm" ? "Sending to Software requirements…" : "Saving…"}</span>}
           <span className="ssa-grow" />
-          {rowBusy[r.key] === "gen" ? <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {L.busy}</span> : (
+          {stage === "hwdesign" ? null : rowBusy[r.key] === "gen" ? <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {L.busy}</span> : (
             <button type="button" className={`ssa-btn ssa-btn--sm${r.links && !r.suspect ? "" : " ssa-btn--primary"}`}
               disabled={!!busy || mine || r.status !== "accepted"} title={r.status !== "accepted" ? "Accept the requirement first" : undefined}
               onClick={() => void runRow(r.key, "gen", null, () => specAnalysisClient.generate(project.id, stage, [r.key]))}>
@@ -401,7 +401,8 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
               })}>Send to System Engineering</button>
           </div>
         )}
-        {r.links && <div className={`ssa-links${r.suspect ? " is-suspect" : ""}`}>{L.linked}: {linkChips(r)}{r.suspect && <span className="ssa-pill is-warn">Suspect</span>}
+        {/* Hardware Design: the hardware requirements are made and shown in Hardware architecture, not here (KARNEX, 2026-12-09) */}
+        {r.links && stage !== "hwdesign" && <div className={`ssa-links${r.suspect ? " is-suspect" : ""}`}>{L.linked}: {linkChips(r)}{r.suspect && <span className="ssa-pill is-warn">Suspect</span>}
           {stage === "swdesign" && r.links.swr && (designSent(r.links)
             ? <span className="ssa-pill is-ok" title={r.links.confirmedBy ? `Confirmed by ${r.links.confirmedBy}` : undefined}>In Software requirements</span>
             : <span className="ssa-pill is-warn">Draft · not in Software requirements yet</span>)}
@@ -546,6 +547,22 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
                 (and ↑ the system requirement it traces to). It is kept from baseline to baseline: a change is marked on its requirement, and a requirement a
                 newer baseline removes stays listed as removed. {L.accept}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
                 A requirement System Engineering must change is deferred: not supported in this baseline, decided in a future release.</p>
+              {(() => {
+                const open = feats.flatMap((f) => f.requirements).filter((r) => !r.status && !r.question);
+                const all = feats.flatMap((f) => f.requirements);
+                const accepted = all.filter((r) => r.status === "accepted").length;
+                return (
+                  <div className="ssa-allbar" role="group" aria-label="Accept all">
+                    <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !open.length}
+                      onClick={() => void run("accept-all", () => specAnalysisClient.review(project.id, stage, open.map((r) => r.key), "accepted"))}>
+                      {busy === "accept-all" ? "Accepting…" : `Accept all not reviewed (${open.length})`}</button>
+                    {stage === "hwdesign" && !open.length && accepted > 0 && (
+                      <span className="ssa-src" role="status" aria-label="Hardware requirements decided">Every hardware requirement is decided ({accepted} accepted).{" "}
+                        {onOpenTab && <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => onOpenTab("hwarch")}>Open Hardware architecture</button>}</span>
+                    )}
+                  </div>
+                );
+              })()}
               {shown.map((f) => {
                 const st = stat(f);
                 const d = f.requirements.filter((r) => r.status === "deferred").length;
@@ -557,6 +574,14 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
                     <div className="ssa-card__head">
                       <h4><span className="ssa-mono ssa-cyan">{f.short} · {f.code}</span> {f.name}</h4><span className="ssa-grow" />
                       <span className="ssa-src">{f.requirements.length} requirements · {st.rv} reviewed{d ? ` · ${d} deferred` : ""}{gone.length ? ` · ${gone.length} removed` : ""}</span>
+                      {(() => {
+                        const open = f.requirements.filter((r) => !r.status && !r.question);
+                        return open.length > 0 && (
+                          <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy} aria-label={`Accept all of ${f.name}`}
+                            onClick={() => void run("accept-all", () => specAnalysisClient.review(project.id, stage, open.map((r) => r.key), "accepted"))}>
+                            Accept all ({open.length})</button>
+                        );
+                      })()}
                       <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => { setCode(f.code); setMode("analysis"); setSig(""); setSel(""); }}>Block diagram</button>
                     </div>
                     <ul className="ssa-reqs">{rows.map((r) => reqRow(f, r))}</ul>

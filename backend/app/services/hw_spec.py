@@ -109,15 +109,18 @@ class HwSpecService:
         from app.services import spec_analysis
         v = analysis or self._analysis(project_id)
         design = self._design(project_id)
+        decided = self._load(project_id)["decisions"]
         out = []
-        # every hardware-related requirement of the baseline, in one list with the standards (KARNEX, 2026-12-08:
-        # "i need all in list and in last accept edit exclude option in list"): the HW requirement made from it is the
-        # one generated in the analysis, else made here the same way
+        # the hardware requirements of the system requirements accepted in System specification analysis (KARNEX,
+        # 2026-12-09: "hw requirement need to show or generate which one accepted in last page"), shown in Hardware
+        # architecture's section 1 with the standards; one the engineer decided here before stays listed
         for f in v["features"]:
             for n, r in enumerate(f["requirements"], 1):
                 link = r.get("links") or {}
                 w = link.get("hwr") if link and not r.get("suspect") else None
                 w = w or spec_analysis._hw_design(f, r, n, design)  # noqa: SLF001
+                if r.get("status") != "accepted" and w["id"] not in decided:
+                    continue
                 out.append({"id": w["id"], "kind": "requirement", "topic": f"{f['short']} · {f['name']}", "standard": "",
                             "text": w["text"], "source": f"{r['id']}" + (f" (↑ {r['sysRef']})" if r.get("sysRef") else ""),
                             "category": r.get("category", "document"), "key": r["key"], "analysis": r.get("status", ""),
@@ -151,6 +154,8 @@ class HwSpecService:
                 it["generated"], it["text"] = it["text"], d.get("text", it["text"])
             if it["state"] == "excluded":
                 it["reason"] = d.get("reason", "")
+            if not d and it["kind"] == "requirement" and it.get("analysis") == "accepted":
+                it.update(state="accepted", auto=True)       # accepted on the analysis page: taken as accepted here
             if not d and it["kind"] == "requirement" and it.get("analysis") in ("na", "deferred"):
                 # decided in the analysis above: not for hardware, or deferred by System Engineering
                 it.update(state="excluded", reason="Not for hardware (analysis)" if it["analysis"] == "na"
@@ -181,9 +186,10 @@ class HwSpecService:
                 "frozen": frozen, "version": last["version"] if last else "", "frozenAt": last["at"] if last else "",
                 "frozenBy": last["by"] if last else "", "changes": changes,
                 "canFreeze": not undecided and live_reqs > 0 and not frozen,
+                "openIds": undecided,
                 "why": ("" if frozen else
-                        "Freeze needs at least one hardware requirement: the baseline gave none (no requirement document, no "
-                        "H/W signal). Add one with Add item, or choose a baseline that holds them." if not reqs else
+                        "No hardware requirement yet: accept the hardware-related requirements in System specification "
+                        "analysis (or Add item)." if not reqs else
                         f"Decide every item first: {len(undecided)} not decided yet ({', '.join(undecided[:5])}"
                         f"{' …' if len(undecided) > 5 else ''})." if undecided else
                         "Freeze needs at least one hardware requirement that is not excluded." if not live_reqs else ""),

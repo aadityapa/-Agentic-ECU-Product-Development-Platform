@@ -16,6 +16,8 @@ export interface HwSpecView {
   frozen: boolean; version: string; frozenAt: string; frozenBy: string;
   changes: { id: string; kind: "added" | "changed" | "removed"; text: string; was?: string }[];
   canFreeze: boolean; why: string; asil: string;
+  /** the IDs of the items still to decide */
+  openIds?: string[];
   versions: { version: string; at: string; by: string; baselineLabel: string; counts: HwSpecView["counts"] }[];
 }
 

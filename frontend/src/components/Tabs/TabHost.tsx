@@ -27,7 +27,6 @@ import { AgentPanel } from "../Agent/AgentPanel";
 import { IdeWorkspacePage } from "../IdeBuild/IdeWorkspacePage";
 import { DevEnvArea } from "../DevEnv/DevEnvArea";
 import { HwEnvArea } from "../HwEnv/HwEnvArea";
-import { HwSpecPanel } from "../HwDesign/HwSpecPanel";
 import { EnvGate } from "../DevEnv/EnvGate";
 import { TestEnvPage } from "../TestEnv/TestEnvPage";
 import { FlashPage } from "../Flash/FlashPage";
@@ -159,15 +158,14 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
   }
 }
 
-/** Hardware Design → System specification analysis: the hardware-related requirements of the baseline (as in Software
- *  Design) and, below them, the hardware specification made from the accepted ones, reviewed and frozen. */
+/** Hardware Design → System specification analysis: only the hardware-related requirements of the baseline (as in
+ *  Software Design), accepted one by one or all together; the hardware requirements made from the accepted ones are in
+ *  Hardware architecture's section 1 (KARNEX, 2026-12-09). */
 function HwSpecArea({ project, area, open }: { project: Project; area: AreaDef; open: (id: string) => void }) {
-  const [rev, setRev] = useState(0);
   return (
     <>
       <AreaHead area={area} />
-      <SpecAnalysisArea project={project} stage="hwdesign" onChanged={() => setRev((n) => n + 1)} />
-      <HwSpecPanel projectId={project.id} onOpenTab={open} refresh={rev} />
+      <SpecAnalysisArea project={project} stage="hwdesign" onOpenTab={open} />
     </>
   );
 }

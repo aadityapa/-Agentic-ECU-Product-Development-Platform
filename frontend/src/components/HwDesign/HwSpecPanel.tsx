@@ -22,7 +22,11 @@ const catOf = (i: HwSpecItem) => (i.kind === "standard" ? "standard" : i.kind ==
 
 const STATE: Record<string, string> = { accepted: "Accepted", edited: "Edited", excluded: "Excluded", "": "To review" };
 
-export function HwSpecPanel({ projectId, onOpenTab, refresh = 0 }: { projectId: string; onOpenTab?: (tab: string) => void; refresh?: number }) {
+/** inArch: shown as section 1 of Hardware architecture (KARNEX, 2026-12-09): no Freeze of its own (Approve freezes it with the
+ *  architecture); onView tells the architecture how many items are still open. */
+export function HwSpecPanel({ projectId, onOpenTab, refresh = 0, inArch = false, onView }: {
+  projectId: string; onOpenTab?: (tab: string) => void; refresh?: number; inArch?: boolean; onView?: (v: HwSpecView) => void;
+}) {
   const [v, setV] = useState<HwSpecView | null>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -32,12 +36,15 @@ export function HwSpecPanel({ projectId, onOpenTab, refresh = 0 }: { projectId: 
   const [ask, setAsk] = useState<{ id: string; text: string } | null>(null);
   const [cat, setCat] = useState("all");
 
-  const load = useCallback(() => hwSpecClient.view(projectId).then(setV).catch((e: Error) => setErr(e.message)), [projectId]);
+  const show = useCallback((x: HwSpecView) => { setV(x); onView?.(x); }, [onView]);
+  const load = useCallback(() => hwSpecClient.view(projectId).then(show).catch((e: Error) => setErr(e.message)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projectId]);
   useEffect(() => { void load(); }, [load, refresh]);
 
   const run = async (what: string, f: () => Promise<HwSpecView>) => {
     setBusy(what); setErr("");
-    try { setV(await f()); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+    try { show(await f()); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   };
 
   if (!v) return err ? <p className="hwd-error" role="alert">{err}</p> : null;
@@ -54,20 +61,26 @@ export function HwSpecPanel({ projectId, onOpenTab, refresh = 0 }: { projectId: 
       <div className="hwd-row">
         <h3>Hardware specification {v.version && <span className="hwd-sub">· v{v.version}</span>}</h3>
         <div className="hwd-actions">
-          <button type="button" className="hwd-btn" disabled={!!busy || !open.length} onClick={() => void run("all", () => hwSpecClient.decide(projectId, open.map((i) => i.id), "accepted"))}>
-            Accept all to review ({open.length})</button>
+          <button type="button" className={`hwd-btn${inArch ? " hwd-btn--primary" : ""}`} disabled={!!busy || !open.length} onClick={() => void run("all", () => hwSpecClient.decide(projectId, open.map((i) => i.id), "accepted"))}>
+            Accept all{inArch ? "" : " to review"} ({open.length})</button>
           <button type="button" className="hwd-btn" disabled={!!busy} onClick={() => setAdd({ topic: "", text: "" })}>Add item</button>
-          <button type="button" className="hwd-btn hwd-btn--primary" disabled={!!busy || !v.canFreeze} title={v.why} onClick={() => void run("freeze", () => hwSpecClient.freeze(projectId))}>
-            {busy === "freeze" ? "Freezing…" : v.version ? "Freeze new version" : "Freeze"}</button>
-          {!v.canFreeze && !v.frozen && v.why && <span className="hwd-warn hws__why" aria-label="Why Freeze is not possible">{v.why}</span>}
+          {!inArch && <button type="button" className="hwd-btn hwd-btn--primary" disabled={!!busy || !v.canFreeze} title={v.why} onClick={() => void run("freeze", () => hwSpecClient.freeze(projectId))}>
+            {busy === "freeze" ? "Freezing…" : v.version ? "Freeze new version" : "Freeze"}</button>}
+          {!inArch && !v.canFreeze && !v.frozen && v.why && <span className="hwd-warn hws__why" aria-label="Why Freeze is not possible">{v.why}</span>}
         </div>
       </div>
-      <p className={`hws__state ${v.frozen ? "hwd-ok" : "hwd-warn"}`} role="status" aria-label="Specification state">
+      {inArch ? (
+        <p className={`hws__state ${v.counts.undecided ? "hwd-warn" : "hwd-ok"}`} role="status" aria-label="Specification state">
+          {v.counts.undecided ? `${v.counts.undecided} of ${v.counts.total} items to decide.` : `All ${v.counts.total} items decided.`}
+          {v.counts.requirements === 0 ? " No hardware requirement yet: accept them in System specification analysis." : ""}
+          {v.version ? ` Last frozen v${v.version}${v.frozen ? "" : " (changed since: Approve freezes the next version)"}.` : ""}
+        </p>
+      ) : <p className={`hws__state ${v.frozen ? "hwd-ok" : "hwd-warn"}`} role="status" aria-label="Specification state">
         {v.frozen ? <>Frozen <b>v{v.version}</b> {when(v.frozenAt)}{v.frozenBy ? ` by ${v.frozenBy}` : ""}. Hardware architecture is made from it.{" "}
           <button type="button" className="hwd-link" onClick={() => onOpenTab?.("hwarch")}>Open Hardware architecture</button></>
           : v.version ? <>Changed since v{v.version}: review the changes and freeze a new version. Hardware architecture keeps v{v.version} until then.</>
             : <>Draft: {v.counts.undecided} of {v.counts.total} items to review. {v.why}</>}
-      </p>
+      </p>}
       <p className="hwd-note">Every hardware-related requirement of the baseline (its documents, else what it holds about the hardware: H/W signals, networks, board, safety) in one list{v.baselineLabel ? ` (${v.baselineLabel})` : ""}, and checked against the automotive hardware
         standards (functional safety ISO 26262-5 for ASIL {v.asil}, ISO 16750, ISO 7637, CISPR 25, ISO 11452, ISO 10605, AEC-Q, IEC 60529, the OEM's own specification).
         Accept, edit, add, or exclude an item with a reason; freeze when every item is decided.</p>

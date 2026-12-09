@@ -63,22 +63,27 @@ def test_hw_requirement_is_allocated_to_the_architecture(proj):
 def test_specification_lists_every_requirement_decides_and_freezes_versions(proj, monkeypatch):
     svc = hw_spec.HwSpecService(proj)
     v = svc.view("p1")
-    # every hardware-related requirement is in the list from the start, with the standards
+    # nothing accepted on the analysis page yet: only the standards
+    assert not [i for i in v["items"] if i["kind"] == "requirement"] and "No hardware requirement yet" in v["why"]
+    assert {i["standard"] for i in v["items"]} >= {"ISO 26262-5", "ISO 16750-2", "ISO 7637-2", "CISPR 25", "ISO 10605", "AEC-Q100 / Q101 / Q200"}
+    # accepted on the analysis page: their hardware requirements come in, accepted
+    sa.review("p1", "hwdesign", ["HWF:SAF-ASIL", "PWR:PWR-REQ-001", "PWR:PWR-REQ-002"], "accepted", "Asha", base=proj)
+    v = svc.view("p1")
     reqs = [i for i in v["items"] if i["kind"] == "requirement"]
     assert [i["id"] for i in reqs] == ["HW-REQ-HWF-001", "HW-REQ-PWR-001", "HW-REQ-PWR-002"] and reqs[1]["key"] == "PWR:PWR-REQ-001"
-    assert reqs[0]["category"] == "safety" and reqs[1]["category"] == "document" and not v["canFreeze"] and "Decide every item" in v["why"]
-    assert {i["standard"] for i in v["items"]} >= {"ISO 26262-5", "ISO 16750-2", "ISO 7637-2", "CISPR 25", "ISO 10605", "AEC-Q100 / Q101 / Q200"}
+    assert all(i["state"] == "accepted" for i in reqs) and reqs[0]["category"] == "safety" and reqs[1]["category"] == "document"
+    assert not v["canFreeze"] and "Decide every item" in v["why"] and v["openIds"][0].startswith("STD-")
     with pytest.raises(hw_spec.HwSpecError, match="why"):
         svc.decide("p1", ["STD-FS-01"], "excluded")
     svc.decide("p1", ["STD-FS-01", "STD-FS-02", "STD-FS-03"], "excluded", reason="QM project", by="Asha")
     svc.decide("p1", ["HW-REQ-PWR-002"], "edited", text="VCU_VehSts on PT-CAN every 20 ms, transceiver TJA1043.", by="Asha")
-    # deciding in the list reviews the system requirement and makes its hardware requirement
+    # deciding in the list makes the system requirement's hardware requirement
     r2 = _reqs(sa.view("p1", "hwdesign", base=proj))["PWR-REQ-002"]
     assert r2["status"] == "accepted" and r2["links"]["hwr"]["id"] == "HW-REQ-PWR-002"
     svc.add("p1", "Thermal", "Board temperature below 105 °C at 85 °C ambient.", by="Asha")
     open_ = [i["id"] for i in svc.view("p1")["items"] if not i["state"]]
     v = svc.decide("p1", open_, "accepted", by="Asha")
-    assert v["canFreeze"] and v["counts"]["excluded"] == 3
+    assert v["canFreeze"] and v["counts"]["excluded"] == 3 and v["openIds"] == []
     v = svc.freeze("p1", "Asha")
     assert v["frozen"] and v["version"] == "1.0" and v["frozenBy"] == "Asha"
     fr = svc.frozen("p1")
@@ -97,12 +102,11 @@ def test_specification_lists_every_requirement_decides_and_freezes_versions(proj
         svc.remove("p1", "STD-EL-01")
 
 
-def test_an_open_question_blocks_accepting_in_the_list(proj):
+def test_a_requirement_with_an_open_question_stays_out_of_the_architecture(proj):
     sa.ask("p1", "hwdesign", "PWR:PWR-REQ-001", "Which wake level?", "Asha", base=proj)
     svc = hw_spec.HwSpecService(proj)
-    it = next(i for i in svc.view("p1")["items"] if i["id"] == "HW-REQ-PWR-001")
-    assert it["analysis"] == "question" and it["question"] == "Q-001"
-    with pytest.raises(hw_spec.HwSpecError, match="open question"):
+    assert "HW-REQ-PWR-001" not in [i["id"] for i in svc.view("p1")["items"]]
+    with pytest.raises(hw_spec.HwSpecError, match="Unknown item"):
         svc.decide("p1", ["HW-REQ-PWR-001"], "accepted")
 
 
@@ -132,9 +136,10 @@ def test_architecture_points_need_a_decision(tmp_path):
     secs = {p["section"] for p in v["points"]}
     assert secs >= {"Elements", "Interfaces", "Power modes", "MCU trade study", "Design decisions", "Budgets", "Safety"}
     assert v["undecided"] == len(v["points"]) and not any(p["decision"] for p in v["points"])
+    assert v["sections"]["Elements"]["total"] == v["sections"]["Elements"]["decided"] + len(v["sections"]["Elements"]["open"])
     alt = next(p for p in v["points"] if p["kind"] == "option")
-    with pytest.raises(hw_arch.HwArchError, match="include it or exclude it"):
-        svc.decide("p1", d, [alt["id"]], "accept")
+    with pytest.raises(hw_arch.HwArchError, match="accept it or exclude it"):
+        svc.decide("p1", d, ["HWE-01"], "include")
     with pytest.raises(hw_arch.HwArchError, match="why"):
         svc.decide("p1", d, ["HWE-01"], "exclude")
     svc.decide("p1", d, [alt["id"]], "include", by="Asha")
@@ -142,7 +147,11 @@ def test_architecture_points_need_a_decision(tmp_path):
     v = svc.decide("p1", d, items, "accept", by="Asha")
     others = [p["id"] for p in v["points"] if not p["decision"]]
     v = svc.decide("p1", d, others, "exclude", reason="Not this board", by="Asha")
-    assert v["undecided"] == 0
+    assert v["undecided"] == 0 and v["open"] == []
+    # Accept all: every open point, alternatives too (accepted as evaluated, not chosen)
+    svc.decide("p1", d, [p["id"] for p in v["points"]], "", by="Asha")
+    v = svc.decide("p1", d, svc.view("p1", d)["open"], "accept", by="Asha")
+    assert v["undecided"] == 0 and next(p for p in v["points"] if p["id"] == alt["id"])["decision"]["decision"] == "accept"
     # a regenerated design keeps the decisions of points that did not change
     d2 = HwDesignService(tmp_path).generate("p1", _sel())
     assert svc.view("p1", d2)["undecided"] == 0
@@ -164,15 +173,19 @@ def test_api_locks_the_architecture_until_the_specification_is_frozen(tmp_path, 
     monkeypatch.setattr(api, "_system", lambda pid: (_sel(), None, "", ""))
     c = TestClient(app)
     st = c.get(f"/api/projects/{p.id}/hw-design").json()
-    assert st["archOpen"] is False and "Freeze the hardware specification" in st["archWhy"] and st["spec"] is None
+    assert st["archOpen"] is False and "Accept the hardware-related requirements" in st["archWhy"] and st["spec"] is None
     c.post(f"/api/projects/{p.id}/hw-design/generate", json={})
     r = c.post(f"/api/projects/{p.id}/hw-design/approve/arch", json={})
     assert r.status_code == 409 and "Decide every point" in r.json()["detail"]
     pts = c.get(f"/api/projects/{p.id}/hw-design").json()["archPoints"]["points"]
-    for kind, dec in (("item", "accept"), ("option", "include")):
-        ids = [x["id"] for x in pts if x["kind"] == kind]
-        assert c.post(f"/api/projects/{p.id}/hw-design/decide", json={"ids": ids, "decision": dec}).status_code == 200
+    assert c.post(f"/api/projects/{p.id}/hw-design/decide", json={"ids": [x["id"] for x in pts], "decision": "accept"}).status_code == 200
+    # the standards of section 1 are still open
+    sv = c.get(f"/api/projects/{p.id}/hw-design").json()["specOpen"]
+    assert sv["undecided"] == len(hw_spec.STANDARDS) and sv["requirements"] == 0
     assert c.post(f"/api/projects/{p.id}/hw-design/approve/arch", json={}).json()["stages"]["arch"]["status"] == "approved"
+    for fmt, magic in (("pdf", b"%PDF"), ("docx", b"PK")):
+        r = c.get(f"/api/projects/{p.id}/hw-design/export?format={fmt}")
+        assert r.status_code == 200 and r.content[:4].startswith(magic) and "Hardware_Architecture" in r.headers["content-disposition"]
     # an approved architecture stays open (projects from before the specification flow)
     assert c.get(f"/api/projects/{p.id}/hw-design").json()["archOpen"] is True
 
@@ -190,10 +203,14 @@ def test_a_baseline_without_documents_still_lists_its_hardware_and_freezes(tmp_p
         "baselineId": "", "baselineLabel": "SYS-BL v1.0", "apps": [], "hw": hw, "files": [], "sel": sel})
     svc = hw_spec.HwSpecService(tmp_path)
     v = svc.view("p1")
+    assert not [i for i in v["items"] if i["kind"] == "requirement"]
+    keys = [r["key"] for f in sa.view("p1", "hwdesign", base=tmp_path)["features"] for r in f["requirements"]]
+    sa.review("p1", "hwdesign", keys, "accepted", "Asha", base=tmp_path)
+    v = svc.view("p1")
     reqs = [i for i in v["items"] if i["kind"] == "requirement"]
     assert [i["category"] for i in reqs] == ["signal", "signal", "network", "board"]
     assert "Decide every item first: " in v["why"]
-    v = svc.decide("p1", [i["id"] for i in v["items"]], "accepted", by="Asha")
+    v = svc.decide("p1", v["openIds"], "accepted", by="Asha")
     assert v["canFreeze"] and v["why"] == ""
     assert svc.freeze("p1", "Asha")["version"] == "1.0"
     a = sa.view("p1", "hwdesign", base=tmp_path)
