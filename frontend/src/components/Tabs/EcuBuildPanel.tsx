@@ -28,9 +28,9 @@ export function EcuBuildPanel({
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    onConfirmedChange?.(!!exp?.confirmed);
+    if (exp) onConfirmedChange?.(!!exp.confirmed);   // only once the profile is read: no flicker of the steps after it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exp?.confirmed]);
+  }, [exp?.confirmed, !!exp]);
 
   useEffect(() => {
     let alive = true;
@@ -150,7 +150,7 @@ export function EcuBuildPanel({
       <p className="ecub__hint">
         Top-level items the AI recommends for this ECU. Select what applies or add
         your own in each section. After you confirm, the detailed technical
-        breakdown is generated on the Clarifications page.
+        breakdown is generated from it (step 2).
       </p>
 
       {exp.categories.map((cat) => (

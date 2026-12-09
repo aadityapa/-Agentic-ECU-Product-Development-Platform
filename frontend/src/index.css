@@ -376,6 +376,8 @@ button { font-family: inherit; cursor: pointer; }
 .clar__sub { margin: 0; color: var(--text-dim); font-size: 13px; max-width: 560px; }
 .clar__actions { display: flex; align-items: center; gap: 10px; }
 .clar__error { color: var(--err); }
+.clar__step { margin: 18px 0 8px; font-size: 14px; color: var(--accent-2); }
+.clar__gate { margin: 0 0 12px; }
 .clar__empty { color: var(--text-dim); }
 .clar__section { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 0 0 14px; }
 .clar__section legend { padding: 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent-2); }

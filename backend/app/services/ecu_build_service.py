@@ -65,7 +65,7 @@ class EcuBuildService:
         project = self.projects.get(project_id)
         ecu_type = project.ecuType
         if not ecu_type:
-            raise EcuNotConfirmed("Confirm or enter an ECU type before building internals.")
+            raise EcuNotConfirmed("The project has no ECU type yet: it comes from the ECU chosen when the project was set up (Project Configuration).")
 
         segment = project.setup.vehicleSegment if project.setup else None
         units = list(self.docs.all_units(project_id))
