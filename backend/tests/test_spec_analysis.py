@@ -424,3 +424,26 @@ def test_an_earlier_baseline_without_requirements_is_a_first_analysis_not_change
     v = sa.view("p1", "vv", base=proj)
     assert v["delta"]["first"] and v["delta"]["items"] == [] and v["delta"]["open"] == 0
     assert _reqs(v)["PWR-REQ-001"]["change"] is None
+
+
+def test_a_baseline_is_read_once_then_kept(proj, monkeypatch):
+    """KARNEX 2026-12-09: "Reading the requirements" on every visit. A baseline does not change: its requirements are
+    read from its documents once, then kept (in memory and in a file), and the view is the same."""
+    sa.view("p1", "swdesign", base=proj)
+    bs = BaselineService(proj)
+    bs.add_milestone("p1", "B-sample")
+    mid = next(m["id"] for m in bs.load("p1")["milestones"] if m["name"] == "B-sample")
+    b1 = bs.create("p1", mid, "first", reviewer="Lead", waiver="test project")
+    bs.approve("p1", b1["id"])
+    bs.select_stage("p1", "swdesign", b1["id"], "")
+    first = sa.view("p1", "swdesign", base=proj)
+    assert first["features"] and (proj / "p1" / "spec_analysis_cache").is_dir()
+    calls = []
+    real = sa._stage_inputs
+    monkeypatch.setattr(sa, "_stage_inputs", lambda *a, **k: calls.append(a) or real(*a, **k))
+    sa._MEM.clear()                                   # a restart: the file is read
+    again = sa.view("p1", "swdesign", base=proj)
+    assert calls == [] and again["features"] == first["features"] and again["baselineLabel"] == first["baselineLabel"]
+    # reviews still show at once: they are not part of what is kept
+    sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "accepted", base=proj)
+    assert _reqs(sa.view("p1", "swdesign", base=proj))["PWR-REQ-003"]["status"] == "accepted" and calls == []

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SpecAnalysisArea, SpecQuestionsPanel } from "../SpecAnalysis/SpecAnalysisArea";
+import { SpecAnalysisArea, SpecQuestionsPanel, forgetSeenAnalysis } from "../SpecAnalysis/SpecAnalysisArea";
 import type { SpecQuestion, SpecRequirement, SpecView } from "../../api/specAnalysisClient";
 import type { Project } from "../../types/project";
 
@@ -47,9 +47,21 @@ function serve(handler: (url: string, body: any) => unknown) {
   }));
 }
 
-beforeEach(() => vi.unstubAllGlobals());
+beforeEach(() => { vi.unstubAllGlobals(); forgetSeenAnalysis(); });
 
 describe("System specification analysis", () => {
+  it("opened again, shows the last analysis at once while it is read again", async () => {
+    serve(() => viewOf([R1(), R3()]));
+    const first = render(<SpecAnalysisArea project={project} stage="vv" />);
+    expect(await screen.findByText(/works on/)).toBeInTheDocument();
+    first.unmount();
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));          // the server has not answered yet
+    render(<SpecAnalysisArea project={project} stage="vv" />);
+    expect(screen.queryByText("Reading the requirements…")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Requirements of Power Mode Management" })).toHaveTextContent("PWR-REQ-003");
+    expect(fetch).toHaveBeenCalled();
+  });
+
   it("shows the features, the block diagram and the requirements; a signal filters them", async () => {
     serve(() => viewOf([R1(), R3()]));
     render(<SpecAnalysisArea project={project} stage="vv" />);

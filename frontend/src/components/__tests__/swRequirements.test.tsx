@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SwRequirementsArea } from "../SwRequirements/SwRequirementsArea";
+import { SwRequirementsArea, forgetSeenSwRequirements } from "../SwRequirements/SwRequirementsArea";
 import type { SwrRow, SwrValues, SwrView } from "../../api/swRequirementsClient";
 import type { Project } from "../../types/project";
 
@@ -42,7 +42,7 @@ function serve(handler: (url: string, method: string, body: any) => unknown) {
     return Promise.resolve(new Response(JSON.stringify(handler(url, method, body)), { status: 200 }));
   }));
 }
-beforeEach(() => vi.unstubAllGlobals());
+beforeEach(() => { vi.unstubAllGlobals(); forgetSeenSwRequirements(); });
 
 describe("Software requirements", () => {
   it("lists each software requirement under its feature with its parent, system requirement and allocation", async () => {

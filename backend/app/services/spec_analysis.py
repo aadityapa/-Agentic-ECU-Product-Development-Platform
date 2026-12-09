@@ -113,6 +113,109 @@ def _frozen_documents(bs, project_id: str, bid: str) -> list[tuple[str, bytes]]:
     return out
 
 
+# ----------------------------------------------------------------------------- a baseline's requirements, read once
+
+# Reading a baseline's requirements opens every requirement document it froze (Word, PDF, archives) and took several
+# seconds on each visit (KARNEX, 2026-12-09: "Reading the requirements" every time System specification analysis or
+# Software requirements is opened). A baseline does not change, so what was read is kept: in memory and in a file per
+# baseline and stage, keyed by what the baseline froze and by the code that reads it. The live draft is read each time.
+_CACHE_DIR = "spec_analysis_cache"
+_CACHE_V = 1
+_MEM: dict[str, str] = {}
+_MEM_MAX = 12
+
+
+def _code_sig() -> str:
+    from app.generate import test_spec
+    from app.services import app_blocks, feature_spec, requirement_scan
+    parts = [str(_CACHE_V)]
+    for m in (__file__, feature_spec.__file__, test_spec.__file__, requirement_scan.__file__, app_blocks.__file__):
+        try:
+            st = Path(m).stat()
+            parts.append(f"{Path(m).name}:{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            parts.append(str(m))
+    return "|".join(parts)
+
+
+def _baseline_key(project_id: str, bid: str, stage: str, base: Path | None) -> str:
+    """What the stage's requirements of the baseline depend on: its frozen features, hardware and documents (by their
+    sha256, the store is content-addressed) and the code that reads them."""
+    from app.services.baseline_service import BaselineService
+    bs = BaselineService(base) if base else BaselineService()
+    snap = bs.snapshot_dir(project_id, bid)
+    parts = [str(snap), project_id, bid, stage, _code_sig()]
+    for n in ("applications.json", "ecu_selection.json", "documents.json", "wizard_draft.json"):
+        try:
+            st = (snap / n).stat()
+            parts.append(f"{n}:{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            parts.append(f"{n}:-")
+    try:
+        parts += sorted(f"{r.get('name')}:{r.get('version')}:{r.get('sha256')}:{r.get('available')}"
+                        for r in bs.frozen_files(project_id, bid) if r.get("kind") == "document")
+    except Exception:  # noqa: BLE001
+        parts.append("frozen:-")
+    return _hash(*parts)
+
+
+def _cache_file(project_id: str, bid: str, stage: str, base: Path | None) -> Path:
+    return _dir(project_id, base) / _CACHE_DIR / f"{stage}-{re.sub(r'[^A-Za-z0-9_.-]', '_', bid)}.json"
+
+
+def _read_stage(project_id: str, stage: str, base: Path | None = None) -> tuple[dict, list[dict]]:
+    """(the stage's inputs, its features) for the view: a baseline's are read once and kept; the inputs then hold only
+    baselineId, baselineLabel and the documents' names."""
+    from app.services.baseline_service import BaselineService
+    bs = BaselineService(base) if base else BaselineService()
+    bid = bs.stage_baseline(project_id, stage)
+    if not bid:
+        inp = _stage_inputs(project_id, stage, base)
+        return inp, _stage_features(inp, stage)
+    try:
+        key = _baseline_key(project_id, bid, stage, base)
+    except Exception:  # noqa: BLE001
+        key = ""
+    path = _cache_file(project_id, bid, stage, base)
+    raw = _MEM.get(key) if key else None
+    if raw is None and key:
+        try:
+            raw = path.read_text(encoding="utf-8") if path.is_file() else None
+        except OSError:
+            raw = None
+    if raw is not None:
+        try:
+            got = json.loads(raw)
+        except ValueError:
+            got = None
+        if isinstance(got, dict) and got.get("key") == key:
+            _remember(key, raw)
+            return {"baselineId": bid, "baselineLabel": got["label"], "files": got["files"]}, got["features"]
+    inp = _stage_inputs(project_id, stage, base)
+    feats = _stage_features(inp, stage)
+    if key:
+        clean = [{k: v for k, v in f.items() if k != "_feature"} for f in feats]
+        raw = json.dumps({"key": key, "label": inp["baselineLabel"], "files": [[n, ""] for n, _ in inp["files"]],
+                          "features": clean}, default=str)
+        _remember(key, raw)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(raw, encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            pass
+        feats = json.loads(raw)["features"]          # the same as a later visit reads
+    return inp, feats
+
+
+def _remember(key: str, raw: str) -> None:
+    _MEM.pop(key, None)
+    _MEM[key] = raw
+    while len(_MEM) > _MEM_MAX:
+        _MEM.pop(next(iter(_MEM)))
+
+
 # ----------------------------------------------------------------------------- requirements of a feature
 
 _CAL = re.compile(r"\b[A-Z][A-Z0-9]{1,6}_[a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9_]*\b")       # PWR_tStartBtnMin
@@ -412,8 +515,7 @@ def _coverage(r: dict, tests: dict[str, str]) -> None:
 
 def view(project_id: str, stage: str, base: Path | None = None) -> dict:
     stage = _stage(stage)
-    inp = _stage_inputs(project_id, stage, base)
-    feats = _stage_features(inp, stage)
+    inp, feats = _read_stage(project_id, stage, base)
     st = _load(project_id, base)
     sst = st["stages"][stage]
     if inp["baselineId"] and not sst.get("basis"):

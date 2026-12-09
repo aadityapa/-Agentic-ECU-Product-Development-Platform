@@ -182,9 +182,15 @@ function BlockDiagram({ f, hl, onPick }: { f: SpecFeature; hl: Set<string>; onPi
 
 type Drawer = { key: string; test?: number } | null;
 
+// the last analysis shown per project and stage: opening the stage again shows it at once while it is read again
+// (KARNEX, 2026-12-09: "Reading the requirements" every time the stage is opened)
+const SEEN = new Map<string, SpecView>();
+export const forgetSeenAnalysis = () => SEEN.clear();
+
 export function SpecAnalysisArea({ project, stage, onChanged }: { project: Project; stage: SpecStage; onChanged?: () => void }) {
   const L = LABEL[stage];
-  const [view, setView] = useState<SpecView | null>(null);
+  const [view, setView] = useState<SpecView | null>(() => SEEN.get(`${project.id}:${stage}`) ?? null);
+  useEffect(() => { if (view) SEEN.set(`${project.id}:${stage}`, view); }, [view, project.id, stage]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [code, setCode] = useState("");

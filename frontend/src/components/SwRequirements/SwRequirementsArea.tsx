@@ -125,8 +125,13 @@ function AddDerived({ f, busy, projectId, run }: { f: SwrFeature; busy: boolean;
   );
 }
 
+const SEEN = new Map<string, SwrView>();
+export const forgetSeenSwRequirements = () => SEEN.clear();
+
 export function SwRequirementsArea({ project, onOpenTab }: { project: Project; onOpenTab?: (tab: string) => void }) {
-  const [view, setView] = useState<SwrView | null>(null);
+  // the last list shown per project: opening the stage again shows it at once while it is read again (KARNEX, 2026-12-09)
+  const [view, setView] = useState<SwrView | null>(() => SEEN.get(project.id) ?? null);
+  useEffect(() => { if (view) SEEN.set(project.id, view); }, [view, project.id]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [approving, setApproving] = useState<string[] | null | undefined>(undefined);
