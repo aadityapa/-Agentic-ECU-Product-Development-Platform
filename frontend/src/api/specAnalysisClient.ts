@@ -24,7 +24,13 @@ export interface SwRequirement {
 export interface HwAllocation { signal: string; element: string; elementName: string; interface: string; pin: string; circuit: string; what: string }
 export interface HwRequirement { id: string; text: string; type: string; asil: string; sysRef: string; allocation: HwAllocation[]; designDoc: string; note: string }
 
-export interface SpecLinks { tests?: SpecTest[]; swr?: SwRequirement; hwr?: HwRequirement; hash: string; by: string; at: string; baselineId: string }
+export interface SpecLinks {
+  tests?: SpecTest[]; swr?: SwRequirement; hwr?: HwRequirement; hash: string; by: string; at: string; baselineId: string;
+  // Software Design: a generated design is a draft until confirmed, then it is in Software requirements (missing: sent)
+  confirmed?: boolean; confirmedBy?: string; confirmedAt?: string;
+}
+/** A software design is in Software requirements once confirmed; one generated before confirming existed is. */
+export const designSent = (l: SpecLinks | null | undefined) => !!l?.swr && l.confirmed !== false;
 
 export interface SpecQuestion {
   id: string; stage: SpecStage; key: string; reqId: string; feature: string; featureCode: string; document: string;
@@ -121,6 +127,8 @@ export const specAnalysisClient = {
     post(`${base(id)}/${stage}/question`, { key, text }).then((r) => json<SpecView>(r)),
   generate: (id: string, stage: SpecStage, keys: string[]) =>
     post(`${base(id)}/${stage}/generate`, { keys }).then((r) => json<SpecView>(r)),
+  confirmDesign: (id: string, stage: SpecStage, keys: string[]) =>
+    post(`${base(id)}/${stage}/confirm-design`, { keys }).then((r) => json<SpecView>(r)),
   sync: (id: string, stage: SpecStage) => post(`${base(id)}/${stage}/sync`).then((r) => json<SpecView>(r)),
   acceptChanges: (id: string, stage: SpecStage, keys: string[] | null) =>
     post(`${base(id)}/${stage}/accept-changes`, { keys }).then((r) => json<SpecView>(r)),

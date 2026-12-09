@@ -51,9 +51,9 @@ function ApproveForm({ count, label, busy, onApprove, onCancel }: {
   );
 }
 
-function Row({ r, view, signals, busy, run, projectId, onApprove }: {
+function Row({ r, view, signals, busy, run, projectId, onApprove, onOpenParent }: {
   r: SwrRow; view: SwrView; signals: SwrFeature["signals"]; busy: boolean; projectId: string;
-  run: (fn: () => Promise<SwrView>) => Promise<boolean>; onApprove: (ids: string[]) => void;
+  run: (fn: () => Promise<SwrView>) => Promise<boolean>; onApprove: (ids: string[]) => void; onOpenParent?: () => void;
 }) {
   const [edit, setEdit] = useState(false);
   const [history, setHistory] = useState(false);
@@ -63,7 +63,11 @@ function Row({ r, view, signals, busy, run, projectId, onApprove }: {
       <div className="ssa-req__top">
         <b className="ssa-mono">{r.id}</b>
         {r.source === "derived" ? <span className="ssa-pill is-acc">Derived</span>
-          : <span className="ssa-src">↑ {r.parentId}{r.sysRef ? ` · ↑ ${r.sysRef}` : ""}</span>}
+          : onOpenParent
+            // the link back to the system requirement it was confirmed from (KARNEX, 2026-12-09)
+            ? <button type="button" className="ssa-tc" title="Open the system requirement in System specification analysis" onClick={onOpenParent}>
+                ↑ {r.parentId}{r.sysRef ? ` · ↑ ${r.sysRef}` : ""}</button>
+            : <span className="ssa-src">↑ {r.parentId}{r.sysRef ? ` · ↑ ${r.sysRef}` : ""}</span>}
         {r.edited && <span className="ssa-pill is-acc" title={`Edited: ${r.overridden.join(", ")}`}>Generated · edited</span>}
         {r.asil && <span className="ssa-pill">{r.asil}</span>}
         <span className="ssa-pill">{r.type}</span>
@@ -189,13 +193,14 @@ export function SwRequirementsArea({ project, onOpenTab }: { project: Project; o
             <div className="ssa-card__head">
               <h3>{f.short ? `${f.short} · ` : ""}{f.code} {f.name}</h3>
               <span className="ssa-src">{f.requirements.length} software requirements · {f.requirements.filter((r) => r.status === "approved").length} approved
-                {f.notGenerated ? ` · ${f.notGenerated} accepted requirement(s) not generated yet` : ""}</span>
+                {f.notGenerated ? ` · ${f.notGenerated} accepted requirement(s) without a confirmed software design yet (System specification analysis)` : ""}</span>
               <span className="ssa-grow" />
               <AddDerived f={f} busy={busy} projectId={project.id} run={run} />
             </div>
             {rows.length ? (
               <ul className="swr-list">
-                {rows.map((r) => <Row key={`${r.id}-${r.hash}`} r={r} view={view} signals={f.signals ?? []} busy={busy} projectId={project.id} run={run} onApprove={setApproving} />)}
+                {rows.map((r) => <Row key={`${r.id}-${r.hash}`} r={r} view={view} signals={f.signals ?? []} busy={busy} projectId={project.id} run={run} onApprove={setApproving}
+                  onOpenParent={onOpenTab ? () => onOpenTab("swspec") : undefined} />)}
               </ul>
             ) : <p className="ssa-src">{f.requirements.length ? "None with this status." : "None yet."}</p>}
           </section>

@@ -129,7 +129,7 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "release": return <ReleasePanel key={project.id} projectId={project.id} onOpen={open} />;
     case "swreq": return (<><AreaHead area={area} /><SwRequirementsArea key={project.id} project={project} onOpenTab={open} /></>);
     case "hwspec": return <HwSpecArea key={`${project.id}-hw`} project={project} area={area} open={open} />;
-    case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" /></>);
+    case "swspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-sw`} project={project} stage="swdesign" onOpenTab={open} /></>);
     case "vvspec": return (<><AreaHead area={area} /><SpecAnalysisArea key={`${project.id}-vv`} project={project} stage="vv" /></>);
     case "devenv": return <DevEnvArea key={project.id} project={project} onOpenTab={open} />;
     case "hwenv": return <HwEnvArea key={project.id} project={project} onOpenTab={open} />;

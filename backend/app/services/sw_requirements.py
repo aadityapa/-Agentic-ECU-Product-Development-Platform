@@ -129,7 +129,7 @@ def _rows(project_id: str, st: dict, base: Path | None) -> tuple[dict, list[dict
     for f in sv["features"]:
         for r in f["requirements"]:
             swr = (r.get("links") or {}).get("swr")
-            if not swr:
+            if not swr or not sa._sent(r.get("links")):     # noqa: SLF001 — a draft waits for its confirmation there
                 continue
             item = st["items"].get(swr["id"], {})
             gen = _gen_values(r, swr)
@@ -197,7 +197,7 @@ def view(project_id: str, base: Path | None = None) -> dict:
         feats.append({"code": f["code"], "short": f.get("short", ""), "name": f["name"], "asil": f.get("asil", ""),
                       "signals": [sa.sw_port(x) for x in f.get("signals", [])],
                       "accepted": accepted, "notGenerated": sum(1 for r in f["requirements"] if r.get("status") == "accepted"
-                                                                 and not (r.get("links") or {}).get("swr")),
+                                                                 and not sa._sent(r.get("links"))),  # noqa: SLF001
                       "requirements": mine})
     known = {f["code"] for f in sv["features"]}
     lost = [r for r in rows if r["featureCode"] not in known]

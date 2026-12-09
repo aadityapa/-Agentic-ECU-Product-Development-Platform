@@ -82,6 +82,10 @@
 .ssa-ask { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
 .ssa-ask textarea { flex: 1 1 280px; min-height: 40px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; padding: 6px 8px; }
 .ssa-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--text-dim); }
+.ssa-draft { margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--warn, #c9a227); border-radius: 8px; display: flex; flex-direction: column; gap: 4px; }
+.ssa-draft p { margin: 0; }
+.ssa-draft__h { font-size: 12px; color: var(--text-dim); }
+.ssa-draft__t { font-size: 13px; }
 .ssa-links.is-suspect .ssa-tc { opacity: .6; text-decoration: line-through; }
 .ssa-tc { font-family: var(--mono); font-size: 12px; background: rgba(59, 130, 246, .12); border: 1px solid rgba(59, 130, 246, .35); color: #bfdbfe; border-radius: 4px; padding: 2px 7px; cursor: pointer; }
 .ssa-tc.is-man { border-style: dashed; }

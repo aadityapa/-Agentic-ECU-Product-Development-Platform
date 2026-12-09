@@ -627,12 +627,15 @@ def _why_empty(project_id: str, inp: dict, feats: list[dict], base: Path | None)
 
 
 def _summary(feats: list[dict], qs: list[dict], stage: str) -> dict:
+    # Software Design counts a software design once it is confirmed (sent to Software requirements)
+    def linked(r: dict) -> bool:
+        return bool(r.get("links")) and not r["suspect"] and (stage != "swdesign" or _sent(r["links"]))
     reqs = [r for f in feats for r in f["requirements"]]
     reviewed = sum(1 for r in reqs if r["status"] in ("accepted", "na"))
     open_q = sum(1 for q in qs if q["stage"] == stage and q["status"] == "open")
     deferred = sum(1 for r in reqs if r["status"] == "deferred")
     out = {"total": len(reqs), "reviewed": reviewed + deferred, "questions": open_q, "deferred": deferred,
-           "linked": sum(1 for r in reqs if r.get("links") and not r["suspect"]),
+           "linked": sum(1 for r in reqs if linked(r)),
            # where every requirement of the baseline stands in its review (KARNEX, 2026-12-08: "show that pending for
            # Review, Accepted"): pending = not reviewed yet, or answered and waiting for its review again
            "review": {"pending": sum(1 for r in reqs if r["status"] in ("", "answered")),
@@ -646,7 +649,7 @@ def _summary(feats: list[dict], qs: list[dict], stage: str) -> dict:
         out.update(done=covered + deferred + sum(1 for r in reqs if r["status"] == "na"), testable=testable, covered=covered,
                    pending=testable - covered, coverage=round(100 * covered / testable) if testable else 0)
     else:
-        out["done"] = sum(1 for r in reqs if r["status"] in ("na", "deferred") or (r["status"] == "accepted" and r.get("links") and not r["suspect"]))
+        out["done"] = sum(1 for r in reqs if r["status"] in ("na", "deferred") or (r["status"] == "accepted" and linked(r)))
     return out
 
 
@@ -800,13 +803,6 @@ def review(project_id: str, stage: str, keys: list[str], status: str, by: str = 
             if i["key"] == k and i["kind"] != "removed" and i["status"] == "open" and status:
                 i.update(status="accepted", by=by[:80], at=_now())
     _save(project_id, st, base)
-    if stage == "swdesign" and status == "accepted":
-        # accepted for development: its software requirement is written straight away and shows in Software
-        # requirements (KARNEX, 2026-12-09); one already written for this text is kept as it is
-        todo = [k for k in keys if not (st["stages"][stage]["links"].get(k) or {}).get("swr")
-                or st["stages"][stage]["links"][k].get("hash") != current[k]["hash"]]
-        if todo:
-            return generate(project_id, stage, todo, by, base)
     return view(project_id, stage, base)
 
 
@@ -1057,8 +1053,15 @@ def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: P
                 sst["links"][r["key"]] = {"hwr": _hw_design(f, r, n, design), "hash": r["hash"], "by": by[:80], "at": _now(),
                                           "baselineId": inp["baselineId"]}
             else:
+                # a draft the engineer confirms before it goes to Software requirements (KARNEX, 2026-12-09: "it should
+                # show the software design requirement once user confirm then it should pushed to the Software
+                # Requirement section"); generated again, one already sent stays sent (its changes show there)
+                old = sst["links"].get(r["key"]) or {}
+                sent = _sent(old)
                 sst["links"][r["key"]] = {"swr": _sw_design(f, r, n), "hash": r["hash"], "by": by[:80], "at": _now(),
-                                          "baselineId": inp["baselineId"]}
+                                          "baselineId": inp["baselineId"], "confirmed": sent,
+                                          "confirmedBy": old.get("confirmedBy", "") if sent else "",
+                                          "confirmedAt": old.get("confirmedAt", "") if sent else ""}
     missing = [k for k in keys if k not in found]
     if missing:
         raise SpecError(f"Unknown requirement: {missing[0]}")
@@ -1066,4 +1069,35 @@ def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: P
     if written and inp["baselineId"]:
         from app.services import test_catalogue
         test_catalogue.add_written(project_id, inp["baselineId"], [test_catalogue.written_copy(f, r, t) for f, r, t in written], base)
+    return view(project_id, stage, base)
+
+
+def _sent(link: dict | None) -> bool:
+    """A software design is in Software requirements once confirmed; one generated before confirming existed is."""
+    return bool(link) and bool(link.get("swr")) and link.get("confirmed", True) is not False
+
+
+@_locked
+def confirm_design(project_id: str, stage: str, keys: list[str], by: str = "", base: Path | None = None) -> dict:
+    """Software Design: the engineer confirms the generated software design of accepted requirements, which sends it to
+    Software requirements, linked to the system requirement it comes from (KARNEX, 2026-12-09)."""
+    stage = _stage(stage)
+    if stage != "swdesign":
+        raise SpecError("Only Software Design sends its design to Software requirements.")
+    current = {r["key"]: r for f in view(project_id, stage, base)["features"] for r in f["requirements"]}
+    st = _load(project_id, base)
+    links = st["stages"][stage]["links"]
+    for k in keys:
+        r = current.get(k)
+        if not r:
+            raise SpecError(f"Unknown requirement: {k}")
+        link = links.get(k) or {}
+        if not link.get("swr"):
+            raise SpecError(f"Generate the software design of {r['id']} first.")
+        if r["status"] != "accepted":
+            raise SpecError(f"Accept {r['id']} first: only an accepted requirement goes to Software requirements.")
+        if r["suspect"]:
+            raise SpecError(f"{r['id']} changed since its software design was generated: generate it again first.")
+        link.update(confirmed=True, confirmedBy=by[:80], confirmedAt=_now())
+    _save(project_id, st, base)
     return view(project_id, stage, base)

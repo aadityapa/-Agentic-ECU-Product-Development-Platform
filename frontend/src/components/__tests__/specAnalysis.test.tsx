@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SpecAnalysisArea, SpecQuestionsPanel, forgetSeenAnalysis } from "../SpecAnalysis/SpecAnalysisArea";
 import type { SpecQuestion, SpecRequirement, SpecView } from "../../api/specAnalysisClient";
@@ -117,20 +117,50 @@ describe("System specification analysis", () => {
     await userEvent.click(within(row3()).getByRole("button", { name: "Accept for development" }));
     // at once: this requirement is accepted, its button is off and it is writing its software requirement …
     expect(within(row3()).getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
-    expect(within(row3()).getByText("Writing its software requirement…")).toBeInTheDocument();
+    expect(within(row3()).getByText("Saving…")).toBeInTheDocument();
     // … while the other requirement's buttons still work
     expect(within(row1()).getByRole("button", { name: "Accept for development" })).toBeEnabled();
     expect(within(row1()).getByRole("button", { name: "Not for software" })).toBeEnabled();
-    const swr = { id: "SWR_PWR_003", text: "x", swc: "SWC_Pwr", runnable: "Run_Pwr_10ms", periodMs: 10, asil: "", code: "", dem: [], ports: [] };
-    answer(viewOf([R1(), R3({ status: "accepted", links: { swr, hash: "PWR-REQ-003", by: "", at: "", baselineId: "BL-001" } })], "swdesign"));
-    expect(await within(row3()).findByRole("button", { name: "SWC_Pwr.Run_Pwr_10ms" })).toBeInTheDocument();
+    answer(viewOf([R1(), R3({ status: "accepted" })], "swdesign"));
+    await waitFor(() => expect(within(row3()).queryByText("Saving…")).not.toBeInTheDocument());
     expect(within(row3()).getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
+    expect(within(row3()).getByRole("button", { name: "Generate software design" })).toBeEnabled();   // accepting only accepts
     // a wrong decision is taken back with Withdraw
     await userEvent.click(within(row3()).getByRole("button", { name: "Withdraw" }));
     expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/review", body: { keys: ["PWR:PWR-REQ-003"], status: "" } });
     expect(within(row3()).getByRole("button", { name: "Accept for development" })).toBeDisabled();   // until the server answers
     answer(viewOf([R1(), R3()], "swdesign"));
     expect(await within(row3()).findByRole("button", { name: "Accept for development" })).toBeEnabled();
+  });
+
+  it("Software Design: Generate shows the software design as a draft; confirmed, it goes to Software requirements", async () => {
+    // KARNEX 2026-12-09: "software requirement should be design by clicking on the button Generate Software Design. Here it
+    // should show the software design requirement once user confirm then it should pushed to the Software Requirement section"
+    const swr = { id: "SWR_PWR_003", text: "When BMS_ContactorSts = Closed the VCU shall set VCU_MCU_EnaReq = Enable.", swc: "Power_Mode_SWC",
+      runnable: "Power_Mode_Main_10ms", periodMs: 10, asil: "ASIL B", code: "", dem: [],
+      ports: [{ port: "R_BMS_ContactorSts", direction: "require" as const, signal: "BMS_ContactorSts", route: "" }] };
+    const link = (confirmed: boolean) => ({ swr, hash: "PWR-REQ-003", by: "", at: "", baselineId: "BL-001", confirmed, confirmedBy: confirmed ? "Asha" : "" });
+    serve((url) => {
+      if (url.endsWith("/generate")) return viewOf([R3({ status: "accepted", sysRef: "SYS-PWR-12", links: link(false) })], "swdesign");
+      if (url.endsWith("/confirm-design")) return viewOf([R3({ status: "accepted", sysRef: "SYS-PWR-12", links: link(true) })], "swdesign");
+      return viewOf([R3({ status: "accepted", sysRef: "SYS-PWR-12" })], "swdesign");
+    });
+    const opened: string[] = [];
+    render(<SpecAnalysisArea project={project} stage="swdesign" onOpenTab={(t) => opened.push(t)} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Generate software design" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/generate", body: { keys: ["PWR:PWR-REQ-003"] } });
+    const draft = await screen.findByRole("group", { name: "Software design of PWR-REQ-003" });
+    expect(draft).toHaveTextContent("SWR_PWR_003 · traces to PWR-REQ-003 · ↑ SYS-PWR-12");
+    expect(draft).toHaveTextContent("SWC Power_Mode_SWC · runnable Power_Mode_Main_10ms (10 ms) · ASIL B");
+    expect(draft).toHaveTextContent("Ports: R_BMS_ContactorSts (in)");
+    expect(screen.getByText("Draft · not in Software requirements yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();          // still accepted
+    await userEvent.click(within(draft).getByRole("button", { name: "Confirm and send to Software requirements" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/confirm-design", body: { keys: ["PWR:PWR-REQ-003"] } });
+    expect(await screen.findByText("In Software requirements")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Software design of PWR-REQ-003" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open in Software requirements" }));
+    expect(opened).toEqual(["swreq"]);
   });
 
   it("sends a question with the review note as its first draft", async () => {

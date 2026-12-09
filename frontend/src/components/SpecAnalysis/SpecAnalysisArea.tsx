@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../types/project";
 import {
-  specAnalysisClient, type DeltaItem, type RetiredRequirement, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
+  designSent, specAnalysisClient, type DeltaItem, type RetiredRequirement, type SpecFeature, type SpecRequirement, type SpecSignal, type SpecStage, type SpecView,
 } from "../../api/specAnalysisClient";
 
 const COVERAGE_TEXT: Record<string, string> = {
@@ -187,7 +187,9 @@ type Drawer = { key: string; test?: number } | null;
 const SEEN = new Map<string, SpecView>();
 export const forgetSeenAnalysis = () => SEEN.clear();
 
-export function SpecAnalysisArea({ project, stage, onChanged }: { project: Project; stage: SpecStage; onChanged?: () => void }) {
+export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
+  project: Project; stage: SpecStage; onChanged?: () => void; onOpenTab?: (tab: string) => void;
+}) {
   const L = LABEL[stage];
   const [view, setView] = useState<SpecView | null>(() => SEEN.get(`${project.id}:${stage}`) ?? null);
   useEffect(() => { if (view) SEEN.set(`${project.id}:${stage}`, view); }, [view, project.id, stage]);
@@ -275,6 +277,7 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
   const reqs = (cur?.requirements ?? []).filter((r) => (!sig || r.signals.includes(sig)) && (!onlyOpen || !(r.status === "accepted" && r.links && !r.suspect) && r.status !== "na"));
   const acceptable = (cur?.requirements ?? []).filter((r) => !r.status && !r.question);
   const generatable = (cur?.requirements ?? []).filter((r) => r.status === "accepted" && (!r.links || r.suspect));
+  const confirmable = stage === "swdesign" ? (cur?.requirements ?? []).filter((r) => r.status === "accepted" && r.links?.swr && !r.suspect && !designSent(r.links)) : [];
   const stat = (f: SpecFeature) => {
     const t = f.requirements.length;
     return { t, rv: f.requirements.filter((r) => r.status === "accepted" || r.status === "na").length,
@@ -376,7 +379,7 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
                 onClick={() => void runRow(r.key, "na", { status: "na" }, () => specAnalysisClient.review(project.id, stage, [r.key], "na"))}>{L.na}</button>
             </>
           )}
-          {mine && rowBusy[r.key] !== "gen" && <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {rowBusy[r.key] === "accept" && stage === "swdesign" ? "Writing its software requirement…" : "Saving…"}</span>}
+          {mine && rowBusy[r.key] !== "gen" && <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {rowBusy[r.key] === "confirm" ? "Sending to Software requirements…" : "Saving…"}</span>}
           <span className="ssa-grow" />
           {rowBusy[r.key] === "gen" ? <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {L.busy}</span> : (
             <button type="button" className={`ssa-btn ssa-btn--sm${r.links && !r.suspect ? "" : " ssa-btn--primary"}`}
@@ -398,7 +401,30 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
               })}>Send to System Engineering</button>
           </div>
         )}
-        {r.links && <div className={`ssa-links${r.suspect ? " is-suspect" : ""}`}>{L.linked}: {linkChips(r)}{r.suspect && <span className="ssa-pill is-warn">Suspect</span>}</div>}
+        {r.links && <div className={`ssa-links${r.suspect ? " is-suspect" : ""}`}>{L.linked}: {linkChips(r)}{r.suspect && <span className="ssa-pill is-warn">Suspect</span>}
+          {stage === "swdesign" && r.links.swr && (designSent(r.links)
+            ? <span className="ssa-pill is-ok" title={r.links.confirmedBy ? `Confirmed by ${r.links.confirmedBy}` : undefined}>In Software requirements</span>
+            : <span className="ssa-pill is-warn">Draft · not in Software requirements yet</span>)}
+          {stage === "swdesign" && designSent(r.links) && onOpenTab && (
+            <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => onOpenTab("swreq")}>Open in Software requirements</button>)}
+        </div>}
+        {stage === "swdesign" && r.links?.swr && !designSent(r.links) && (
+          // the generated software design, shown in full to confirm before it goes to Software requirements (KARNEX, 2026-12-09)
+          <div className="ssa-draft" role="group" aria-label={`Software design of ${r.id}`}>
+            <p className="ssa-draft__h"><b className="ssa-mono">{r.links.swr.id}</b> · traces to {r.id}{r.sysRef ? ` · ↑ ${r.sysRef}` : ""}</p>
+            <p className="ssa-draft__t">{r.links.swr.text}</p>
+            <p className="ssa-src">SWC <b className="ssa-mono">{r.links.swr.swc}</b> · runnable <b className="ssa-mono">{r.links.swr.runnable}</b>
+              {r.links.swr.periodMs ? ` (${r.links.swr.periodMs} ms)` : ""}{r.links.swr.asil ? ` · ${r.links.swr.asil}` : ""}</p>
+            {r.links.swr.ports.length > 0 && <p className="ssa-src">Ports: {r.links.swr.ports.map((p) => `${p.port} (${p.direction === "provide" ? "out" : "in"})`).join(", ")}</p>}
+            {r.links.swr.dem.length > 0 && <p className="ssa-src">{r.links.swr.dem.join(", ")}</p>}
+            <div className="ssa-actions">
+              <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !!rowBusy[r.key] || r.suspect || r.status !== "accepted"}
+                onClick={() => void runRow(r.key, "confirm", { links: { ...r.links!, confirmed: true } }, () => specAnalysisClient.confirmDesign(project.id, stage, [r.key]))}>
+                Confirm and send to Software requirements</button>
+              <span className="ssa-src">Not right? Regenerate it, or send a question to System Engineering.</span>
+            </div>
+          </div>
+        )}
       </li>
     );
   };
@@ -580,6 +606,11 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
                   <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || anyRow || !generatable.length}
                     onClick={() => run("gen-all", () => specAnalysisClient.generate(project.id, stage, generatable.map((r) => r.key)))}>
                     {busy === "gen-all" ? L.busy : `${L.genAll} (${generatable.length})`}</button>
+                  {stage === "swdesign" && (
+                    <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || anyRow || !confirmable.length}
+                      onClick={() => run("confirm-all", () => specAnalysisClient.confirmDesign(project.id, stage, confirmable.map((r) => r.key)))}>
+                      {busy === "confirm-all" ? "Sending…" : `Confirm drafts to Software requirements (${confirmable.length})`}</button>
+                  )}
                 </div>
                 {cur.derived && <p className="ssa-banner">{cur.document || "The document"} has no numbered requirements: one requirement per state transition is shown, with the transition's ID.</p>}
                 {sig && (

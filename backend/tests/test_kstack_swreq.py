@@ -84,6 +84,7 @@ def test_only_approved_software_requirements_reach_k_stack_and_their_names_match
     sa.view("p1", "swdesign", base=proj)
     sa.review("p1", "swdesign", ["PWR:PWR-REQ-003", "PWR:PWR-REQ-001"], "accepted", base=proj)
     sa.generate("p1", "swdesign", ["PWR:PWR-REQ-003", "PWR:PWR-REQ-001"], base=proj)
+    sa.confirm_design("p1", "swdesign", ["PWR:PWR-REQ-003", "PWR:PWR-REQ-001"], base=proj)
     assert swr.for_kstack("p1", proj) == ([], 2)
     monkeypatch.setenv("ECU_AUTH", "0")
     swr.review("p1", ["SWR_PWR_003"], "Asha", base=proj)

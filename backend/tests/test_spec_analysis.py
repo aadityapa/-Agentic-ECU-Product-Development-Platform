@@ -449,17 +449,28 @@ def test_a_baseline_is_read_once_then_kept(proj, monkeypatch):
     assert _reqs(sa.view("p1", "swdesign", base=proj))["PWR-REQ-003"]["status"] == "accepted" and calls == []
 
 
-def test_accepted_for_development_writes_its_software_requirement(proj):
-    """KARNEX 2026-12-09: "Once User Accepted then status should be mainted and these accpeted requirement should write
-    the Software Requirement under the Software Requirement section"; withdrawing takes the acceptance back."""
+def test_software_design_is_generated_then_confirmed_into_software_requirements(proj):
+    """KARNEX 2026-12-09: "After Accepting, Accept status must me retained. but software requirement should be design by
+    clicking on the button Generate Software Design … once user confirm then it should pushed to the Software
+    Requirement section. Linking should there b/w the software requirement and System Specification Analysis"."""
     from app.services import sw_requirements as swr
+    rows = lambda: [x for f in swr.view("p1", base=proj)["features"] for x in f["requirements"]]  # noqa: E731
     v = sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "accepted", base=proj)
     r = _reqs(v)["PWR-REQ-003"]
-    assert r["status"] == "accepted" and r["links"]["swr"]["id"].startswith("SWR_PWR_")
-    rows = lambda: [x for f in swr.view("p1", base=proj)["features"] for x in f["requirements"]]  # noqa: E731
-    assert any(x["parentKey"] == "PWR:PWR-REQ-003" for x in rows())
-    assert _reqs(sa.view("p1", "swdesign", base=proj))["PWR-REQ-003"]["status"] == "accepted"
-    # withdrawn: not reviewed again; its software requirement waits for the acceptance (orphan)
-    v = sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "", base=proj)
-    assert _reqs(v)["PWR-REQ-003"]["status"] == ""
-    assert next(x for x in rows() if x["parentKey"] == "PWR:PWR-REQ-003")["orphan"]
+    assert r["status"] == "accepted" and r["links"] is None          # accepting only accepts
+    with pytest.raises(sa.SpecError, match="Generate the software design"):
+        sa.confirm_design("p1", "swdesign", ["PWR:PWR-REQ-003"], base=proj)
+    v = sa.generate("p1", "swdesign", ["PWR:PWR-REQ-003"], base=proj)
+    r = _reqs(v)["PWR-REQ-003"]
+    assert r["status"] == "accepted" and r["links"]["swr"]["id"] == "SWR_PWR_003" and r["links"]["confirmed"] is False
+    assert rows() == [] and v["summary"]["linked"] == 0              # a draft: not in Software requirements yet
+    v = sa.confirm_design("p1", "swdesign", ["PWR:PWR-REQ-003"], "Asha", base=proj)
+    r = _reqs(v)["PWR-REQ-003"]
+    assert r["links"]["confirmed"] is True and r["links"]["confirmedBy"] == "Asha" and v["summary"]["linked"] == 1
+    row = next(x for x in rows() if x["id"] == "SWR_PWR_003")
+    assert row["parentKey"] == "PWR:PWR-REQ-003" and row["parentId"] == "PWR-REQ-003"   # linked to the system requirement
+    # generated again: it stays in Software requirements
+    v = sa.generate("p1", "swdesign", ["PWR:PWR-REQ-003"], base=proj)
+    assert _reqs(v)["PWR-REQ-003"]["links"]["confirmed"] is True and any(x["id"] == "SWR_PWR_003" for x in rows())
+    # a design generated before confirming existed counts as sent
+    assert sa._sent({"swr": {"id": "x"}}) and not sa._sent({"swr": {"id": "x"}, "confirmed": False}) and not sa._sent(None)

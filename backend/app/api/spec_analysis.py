@@ -93,6 +93,12 @@ class AcceptChangesBody(BaseModel):
     keys: list[str] | None = Field(default=None, max_length=5000)     # None: every open change
 
 
+@router.post("/{project_id}/spec-analysis/{stage}/confirm-design")
+def confirm_design(project_id: str, stage: str, body: GenerateBody):
+    """Software Design: the confirmed software designs go to Software requirements."""
+    return _run(project_id, sa.confirm_design, stage, body.keys, _who())
+
+
 @router.post("/{project_id}/spec-analysis/{stage}/sync")
 def sync_stage(project_id: str, stage: str):
     """The stage moved to a newer baseline: the changes since the baseline its work was on (and, V&V, the unchanged

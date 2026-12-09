@@ -18,6 +18,7 @@ def _generated(base):
     sa.view("p1", "swdesign", base=base)
     sa.review("p1", "swdesign", ["PWR:PWR-REQ-003", "PWR:PWR-REQ-001"], "accepted", base=base)
     sa.generate("p1", "swdesign", ["PWR:PWR-REQ-003", "PWR:PWR-REQ-001"], base=base)
+    sa.confirm_design("p1", "swdesign", ["PWR:PWR-REQ-003", "PWR:PWR-REQ-001"], base=base)   # sent to Software requirements
 
 
 def test_empty_until_requirements_are_generated(proj):  # noqa: F811

@@ -59,6 +59,15 @@ describe("Software requirements", () => {
     expect(d1).toHaveTextContent("Approved · Ravi");
   });
 
+  it("links each software requirement back to its system requirement in System specification analysis", async () => {
+    serve(() => viewOf([row("SWR_PWR_003")]));
+    const opened: string[] = [];
+    render(<SwRequirementsArea project={project} onOpenTab={(t) => opened.push(t)} />);
+    const r3 = await screen.findByRole("listitem", { name: "SWR_PWR_003" });
+    await userEvent.click(within(r3).getByRole("button", { name: "↑ PWR-REQ-003 · ↑ SYS-REQ-012" }));
+    expect(opened).toEqual(["swspec"]);
+  });
+
   it("reviews, approves with the approver's name, edits and adds a derived requirement", async () => {
     let v = viewOf([row("SWR_PWR_003")]);
     serve((url, method) => {
