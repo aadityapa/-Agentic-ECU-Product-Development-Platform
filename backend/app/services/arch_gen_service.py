@@ -75,6 +75,7 @@ class ArchGenService:
         No AI. The engineer's ticks and notes on SWCs and modules of the same name are kept."""
         from app.generate import arch_from_stages
         from app.generate import kstack_autoconfig as ac
+        from app.generate import kstack_swreq
         from app.services import app_blocks, sw_requirements
         from app.services.dev_env import DevEnvService
         from app.services.ide_detect import ide_spec, toolchain_spec
@@ -100,13 +101,22 @@ class ArchGenService:
                 channels = ac.channel_plan(sel, plan_port(sel.variantId, sel.hardware, sel.requirement))
             except Exception:  # noqa: BLE001
                 channels = []
-        comps, _ifaces, findings = ac.components(apps, sel, channels)
-        comps, swreq = ws._sw_requirements(project_id, comps, findings)   # noqa: SLF001 - the same as K-Stack
+        comps, _ifaces, _plan_findings = ac.components(apps, sel, channels)
+        # the software requirements are the base (KARNEX, 2026-12-09): every one in Software requirements, except one
+        # whose system requirement is no longer accepted (orphan) or whose feature is gone
         try:
             sv = sw_requirements.view(project_id, data_dir)
-            swr_rows = [r for f in sv["features"] for r in f["requirements"]]
+            every = [r for f in sv["features"] for r in f["requirements"]]
         except Exception:  # noqa: BLE001
-            swr_rows = []
+            every = []
+        swr_rows = [r for r in every if not r.get("orphan") and not r.get("missingFeature")]
+        findings = [{"level": "warning", "swc": r.get("swc", ""), "port": "",
+                     "text": f"{r['id']} is left out: its system requirement {r.get('parentId', '')} is no longer accepted."
+                     if r.get("orphan") else f"{r['id']} is left out: its feature is not in the baseline."}
+                    for r in every if r not in swr_rows]
+        comps, swreq = kstack_swreq.apply(comps, swr_rows, len(every))
+        comps, only = arch_from_stages.from_requirements(comps, swreq, apps)
+        findings += only + ac.validate(comps)
         env = {}
         try:
             cur = DevEnvService(ws, data_dir).current(project_id)

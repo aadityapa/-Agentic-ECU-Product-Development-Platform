@@ -44,7 +44,7 @@ describe("Software architecture from the stages", () => {
     expect(urls).toContain("POST /api/projects/p1/ecu-arch/from-stages");
     expect(urls.some((u) => u.includes("/queries") || u.endsWith("/generate"))).toBe(false);
     expect(box).toHaveTextContent("Hardware (System Engineering, SYS-BL v2.0): VCU · KARNEX VCU · S32K344 · 46 finalized signals · CAN PT-CAN 500 kbit/s");
-    expect(box).toHaveTextContent("Software requirements (Software Design): 3 confirmed, 1 approved; the application layer uses the 1 approved");
+    expect(box).toHaveTextContent("Software requirements (Software Design), the base of the application layer: 1 in Software requirements (1 approved), 2 left out. Each SWC, runnable and port comes from them.");
     expect(box).toHaveTextContent("IDE and compiler (Development Environment Setup): AURIX Development Studio 1.10 · TASKING VX 6.3");
     expect(box).toHaveTextContent("1 thing(s) to look at");
     expect(screen.getByText("Power_Mode_Management_SWC")).toBeInTheDocument();

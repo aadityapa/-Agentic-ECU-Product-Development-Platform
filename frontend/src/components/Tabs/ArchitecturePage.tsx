@@ -110,12 +110,12 @@ export function ArchitecturePage({ project, onOpenTab }: { project: Project; onO
       <fieldset className="ecub__cat" aria-label="What the architecture is built from">
         <legend>Built from the earlier stages · no AI</legend>
         <ul className="arch__inputs">
+          <li><b>Software requirements</b> (Software Design), the base of the application layer: {swr.used} in Software requirements
+            ({swr.approved} approved){swr.total > swr.used ? `, ${swr.total - swr.used} left out` : ""}. Each SWC, runnable and port comes from them.
+            {onOpenTab && <> <button type="button" className="clarq__use" onClick={() => onOpenTab("swreq")}>Open</button></>}</li>
           <li><b>Hardware</b> (System Engineering, {i.baseline || "the live draft"}): {[i.ecu, i.board, i.mcu, i.crystal && `crystal ${i.crystal}`].filter(Boolean).join(" · ") || "no ECU chosen yet"}
             {" · "}{i.signals ?? 0} finalized signals{i.can?.length ? ` · CAN ${i.can.join(", ")}` : ""}{i.lin?.length ? ` · LIN ${i.lin.join(", ")}` : ""}</li>
           <li><b>Features</b> ({i.baseline || "the live draft"}): {i.features?.length ? `${i.features.length}: ${i.features.join(", ")}` : "none"}</li>
-          <li><b>Software requirements</b> (Software Design): {swr.total} confirmed, {swr.approved} approved; the application layer uses the {swr.used} approved
-            {swr.approved < swr.total ? " (the others shape it once approved)" : ""}
-            {onOpenTab && <> <button type="button" className="clarq__use" onClick={() => onOpenTab("swreq")}>Open</button></>}</li>
           <li><b>IDE and compiler</b> (Development Environment Setup): {[arch.ide, arch.toolchain.join(", ")].filter(Boolean).join(" · ") || "not set up yet"}
             {onOpenTab && <> <button type="button" className="clarq__use" onClick={() => onOpenTab("devenv")}>Change</button></>}</li>
         </ul>
@@ -144,9 +144,9 @@ export function ArchitecturePage({ project, onOpenTab }: { project: Project; onO
         </button>
       </div>
 
-      <ArchLayer title="Application layer — SWCs (features and software requirements)" note={notes.application ?? ""} onNote={(v) => setNote("application", v)}>
+      <ArchLayer title="Application layer — SWCs (from the software requirements)" note={notes.application ?? ""} onNote={(v) => setNote("application", v)}>
         {arch.swcs.map((s) => <SwcCard key={s.id} swc={s} onChange={(p) => patchSwc(s.id, p)} />)}
-        {arch.swcs.length === 0 && <p className="an__none">No SWC: the baseline holds no features.</p>}
+        {arch.swcs.length === 0 && <p className="an__none">No SWC yet: confirm software designs in System specification analysis; they go to Software requirements and build this layer.</p>}
       </ArchLayer>
 
       <ArchLayer title="RTE" note={notes.rte ?? ""} onNote={(v) => setNote("rte", v)}>

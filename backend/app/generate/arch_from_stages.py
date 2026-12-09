@@ -5,9 +5,12 @@ all the inputs from the stages").
 
 No AI and no questions: every element says where it comes from.
 
-* **Application layer**: the SWCs K-Stack makes (`kstack_autoconfig.components`, one per feature of the baseline, its
-  signals as ports) with the approved software requirements applied (`kstack_swreq.apply`: their SWC, runnables, period,
-  ports and Dem events), so the names are the ones K-Stack and the code use.
+* **Application layer**: the software requirements are its base (KARNEX, 2026-12-09: "Software Requirement will be the
+  base input for the Software Architecture"). Every software requirement in Software requirements (except one whose
+  system requirement is no longer accepted) gives its SWC, runnable with its period, ports and Dem events
+  (`kstack_swreq.apply` on K-Stack's feature plan, so a port keeps K-Stack's IoHwAb entry or Com signal and the names
+  are the ones K-Stack and the code use). Only what a software requirement names is in it: a feature without one has
+  no SWC yet, and a feature signal no requirement uses is not a port; both are listed as findings.
 * **RTE**: a required port is connected to the SWC that provides the same port, to IoHwAb (a wired signal) or to Com
   (a CAN / LIN signal).
 * **BSW**: the services the ECU needs for what it has: start-up and modes always; IoHwAb for wired signals; Com, PduR,
@@ -44,6 +47,33 @@ def _names(items: list[str], limit: int = 24) -> str:
     return ", ".join(items[:limit]) + (f" … (+{len(items) - limit})" if len(items) > limit else "")
 
 
+def from_requirements(comps: list[dict], report: dict, apps: list) -> tuple[list[dict], list[dict]]:
+    """(components, findings): only the SWCs, runnables and ports the software requirements name."""
+    from app.generate.kstack_autoconfig import c_ident
+    per = {s["swc"]: s for s in report.get("swcs", [])}
+    out, findings = [], []
+    for c in comps:
+        s = per.get(c["Name"])
+        if not s:
+            feat = next((a.name for a in apps if f"{c_ident(a.name)}_SWC" == c["Name"]), c["Name"])
+            findings.append({"level": "warning", "swc": c["Name"], "port": "",
+                             "text": f"{feat} has no software requirement yet: it has no SWC in the architecture."})
+            continue
+        traced = {(p["name"], p["direction"] == "provide") for p in s["ports"] if p["requirements"]}
+        keep = {}
+        for k in ("Provides", "Requires"):
+            keep[k] = [p for p in c[k] if (p["Name"], k == "Provides") in traced]
+            for p in c[k]:
+                if (p["Name"], k == "Provides") not in traced:
+                    findings.append({"level": "info", "swc": c["Name"], "port": p["Name"],
+                                     "text": f"{c['Name']}: the feature signal {p['Name']} is used by no software requirement, "
+                                             "so it is not a port."})
+        runs = [r for r in c["Runnables"] if r.get("EventText") == "InitEvent"
+                or any(x["name"] == r["Symbol"] for x in s["runnables"])]
+        out.append({**c, **keep, "Runnables": runs})
+    return out, findings
+
+
 def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: dict, swr_rows: list[dict],
           env: dict, baseline_label: str, ecu_type: str) -> dict:
     """{swcs, rte, bsw, mcal, controller, toolchain, ide, inputs, findings} for EcuArchitecture."""
@@ -64,6 +94,8 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
     for i, c in enumerate(comps):
         rep = per_swc.get(c["Name"]) or {}
         reqs = rep.get("requirements") or []
+        by_port = {(p["name"], p["direction"]): p["requirements"] for p in rep.get("ports", [])}
+        by_run = {r["name"]: r["requirements"] for r in rep.get("runnables", [])}
         ports = []
         for kind, direction in (("Provides", "provided"), ("Requires", "required")):
             for p in c.get(kind, []):
@@ -73,11 +105,14 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
                     src, el = f"{p['Via'].upper()} signal {p.get('Signal', p['Name'])} through Com", p.get("Signal", p["Name"])
                 else:
                     src, el = "between features", p["Name"]
-                ports.append(PortInterface(name=p["Name"], kind="sender-receiver", direction=direction,
-                                           elements=[el], description=f"{p.get('TypeName', '')} · {src}".strip(" ·")))
+                who = by_port.get((p["Name"], "provide" if direction == "provided" else "require")) or []
+                ports.append(PortInterface(name=p["Name"], kind="sender-receiver", direction=direction, elements=[el],
+                                           description=" · ".join(x for x in (p.get("TypeName", ""), src,
+                                                                              f"from {_names(who, 6)}" if who else "") if x)))
         runnables = [Runnable(name=r["Symbol"], event=r.get("EventText", "TimingEvent"), periodMs=_period(r),
                               description=("Initialisation" if r.get("EventText") == "InitEvent"
-                                           else "From " + _names(reqs, 8) if reqs else "Cyclic main function of the feature"))
+                                           else "From " + _names(by_run.get(r["Symbol"]) or reqs, 8) if reqs
+                                           else "Cyclic main function of the feature"))
                      for r in c.get("Runnables", [])]
         feat = feature_of.get(c["Name"])
         src = []
@@ -85,8 +120,6 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
             src.append(f"feature {feat}")
         if reqs:
             src.append(f"software requirements {_names(reqs, 10)}")
-        elif feat:
-            src.append("no approved software requirement yet: planned from the feature")
         if rep.get("dem"):
             src.append(f"Dem events: {_names(rep['dem'], 6)}")
         swcs.append(Swc(id=f"swc.{i}", name=c["Name"], feature=feat, kind="application", runnables=runnables, ports=ports,
@@ -200,13 +233,20 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
 
     # ---------------------------------------------------------------- what was read
     for f in (swreq or {}).get("findings", []):
-        findings.append(f)
-    if (swreq or {}).get("note"):
-        findings.append({"level": "info", "swc": "", "port": "", "text": swreq["note"]})
+        if "kept from the feature plan" not in f.get("text", ""):        # not kept here: only what the requirements name
+            findings.append(f)
+    if not swr_rows:
+        findings.append({"level": "warning", "swc": "", "port": "",
+                         "text": "No software requirement yet: confirm software designs in System specification analysis "
+                                 "(Software Design) and the application layer is built from them."})
     if not apps:
         findings.append({"level": "warning", "swc": "", "port": "",
                          "text": "The baseline holds no features: the application layer is empty."})
     approved = sum(1 for r in swr_rows if r.get("status") == "approved")
+    if 0 < approved < len(swr_rows):
+        findings.append({"level": "info", "swc": "", "port": "",
+                         "text": f"{len(swr_rows) - approved} of {len(swr_rows)} software requirements are not approved yet: they are in "
+                                 "the architecture; K-Stack takes them once approved."})
     inputs = {
         "baseline": baseline_label or "the live draft (Software Design has no baseline)",
         "ecu": getattr(sel, "ecuName", "") or ecu_type or "",
