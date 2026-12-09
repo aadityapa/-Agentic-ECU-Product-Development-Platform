@@ -7,6 +7,7 @@ import { workspaceClient } from "../../api/workspaceClient";
 import { baselinesClient, type BaselineState } from "../../api/baselinesClient";
 import { documentClient } from "../../api/documentClient";
 import { sysStagesClient } from "../../api/sysStagesClient";
+import { testSpecClient } from "../../api/testSpecClient";
 import { board, ecu, matchResult, req, workspaceOptions } from "./wizardFixtures";
 
 // KARNEX, 2026-12-08: "Is the hardware board already fixed?" is saved with the project (boardMode), and the
@@ -192,5 +193,33 @@ describe("a set-up kept before the board was the engineer's own pick (KARNEX, 20
       onKeep={vi.fn().mockResolvedValue("p1")} onFinish={vi.fn()} onCancel={vi.fn()} inline={{ step: "sync", onStep: vi.fn(), onReady }} />);
     await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(expect.objectContaining({ board: true })));
     expect(screen.queryByText(/to be filled in first/)).not.toBeInTheDocument();
+  });
+});
+
+describe("steps outside System Engineering wait for the ECU only (KARNEX, 2026-12-09)", () => {
+  // V&V → Test specification said "This needs Hardware board to be filled in first": in a project's areas the
+  // Test specification, K-Stack and IDE and Build steps no longer wait for the System Engineering steps
+  beforeEach(() => {
+    vi.spyOn(documentClient, "list").mockResolvedValue([]);
+    vi.spyOn(sysStagesClient, "get").mockRejectedValue(new Error("none"));
+    vi.spyOn(sysStagesClient, "save").mockResolvedValue(undefined as never);
+    vi.spyOn(baselinesClient, "get").mockResolvedValue({ baselines: [], milestones: [], draftChangedSinceLatest: null } as unknown as BaselineState);
+    vi.spyOn(testSpecClient, "load").mockReturnValue(new Promise(() => undefined));
+  });
+  // a project being set up whose features are not chosen yet (System architecture not done)
+  const draft = { step: 5, name: "BYD_VCU", domain: "Body", ecuNo: 21, req: req(), choice: "low", laterPick: false, boardAnswer: "fixed",
+    confirmed: false, doneSteps: ["name", "domain", "ecu", "board"], boardV: 2 };
+
+  it("opens Test specification while System Engineering is still open; Review still waits for it", async () => {
+    const { unmount } = render(<SetupWizard resume={{ projectId: "p1", name: "BYD_VCU", draft }} onKeep={vi.fn().mockResolvedValue("p1")}
+      onFinish={vi.fn()} onCancel={vi.fn()} inline={{ step: "tests", onStep: vi.fn() }} />);
+    expect(await screen.findByText("Test specification and test scripts")).toBeInTheDocument();
+    expect(screen.queryByText(/to be filled in first/)).not.toBeInTheDocument();
+    unmount();
+    // Review creates the project from the whole set-up: it keeps the order
+    render(<SetupWizard resume={{ projectId: "p1", name: "BYD_VCU", draft }} onKeep={vi.fn().mockResolvedValue("p1")}
+      onFinish={vi.fn()} onCancel={vi.fn()} inline={{ step: "review", onStep: vi.fn() }} />);
+    expect(await screen.findByText(/to be filled in first/)).toHaveTextContent("This needs Features to be filled in first.");
+    expect(screen.queryByText(/This needs Hardware board/)).not.toBeInTheDocument();
   });
 });

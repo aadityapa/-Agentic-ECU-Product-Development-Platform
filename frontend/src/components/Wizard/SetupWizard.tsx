@@ -152,6 +152,8 @@ interface Props {
 /** What the set-up steps know about the project, as Project setup shows it. */
 export interface SetupFacts { domain: string; ecu: string; ecuAbbr: string; mcu: string; networks: string[]; folder: string }
 
+/** In a project's areas: what a step outside System Engineering waits for (see needsOf). */
+const OWN_NEEDS: Partial<Record<StepId, StepId[]>> = { tools: ["ecu"], tests: ["ecu"], ide: ["ecu"] };
 export type StepId = "name" | "domain" | "ecu" | "fns" | "reqs" | "analyse" | "sync" | "board" | "io" | "net" | "pins" | "tools" | "tests" | "review" | "ide";
 // The hardware signals are finalized (inputs and outputs) before the board is chosen:
 // the board is matched against the finalized signals and counts, not the other way round.
@@ -1541,7 +1543,15 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const doneKey = doneNow.join();
   useEffect(() => { inline?.onConfirmed?.(doneNow); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [doneKey]);
   // the IDE step works on the created project: it opens once Review has created it
-  const canGo = (i: number) => steps.slice(0, i).every((s) => ready[s]) && (steps[i] !== "ide" || (made && !!createdId));
+  /** The steps a step waits for. The one-window set-up walks them in order; in a project's areas a step outside
+   *  System Engineering (K-Stack and IDE, Test specification, Build) waits for the ECU only, never for the System
+   *  Engineering steps (KARNEX, 2026-12-09: V&V → Test specification said "This needs Hardware board to be filled in
+   *  first"). Review, which creates the project from the whole set-up, keeps the order. */
+  const needsOf = (i: number): StepId[] => {
+    const own = inline ? OWN_NEEDS[steps[i]] : undefined;
+    return own ? own.filter((x) => steps.includes(x)) : steps.slice(0, i);
+  };
+  const canGo = (i: number) => needsOf(i).every((s) => ready[s]) && (steps[i] !== "ide" || (made && !!createdId));
   // leaving the wizard happens only on the engineer's click (Close / Go to Dashboard), never by itself
   const leave = (tab?: string) => (onDone ? onDone(tab) : onCancel());
   const next = () => {
@@ -2674,7 +2684,8 @@ req && (
               </div>
             ) : inline && !canGo(step) ? (
               (() => {
-                const first = steps.slice(0, step).find((x) => !ready[x])!;
+                // Build waits for the project itself (created on Review) once its ECU is known
+                const first = needsOf(step).find((x) => !ready[x]) ?? "review";
                 return (
                   <div className="wiz__prereq" role="status">
                     <h2 className="wiz__q">{STEP_LABEL[stepId]}</h2>
