@@ -155,3 +155,10 @@ class EcuArchitecture(BaseModel):
     workspace: Optional[Workspace] = None
     artifacts: list[GeneratedArtifact] = Field(default_factory=list)
     confirmed: bool = False
+
+    # how it was made: "stages" = from the baseline's hardware and features, the software requirements and the
+    # Development Environment Setup (app/generate/arch_from_stages.py); "ai" = the earlier AI flow
+    source: str = "ai"
+    inputs: dict[str, Any] = Field(default_factory=dict)      # what was read from each stage
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    builtAt: str = ""

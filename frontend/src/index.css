@@ -1173,6 +1173,9 @@ body {
 .arch__desc { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
 .arch__list { list-style: none; margin: 0; padding: 0; }
 .arch__rte { font-size: 12px; color: var(--text); padding: 4px 0; }
+.arch__inputs { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.arch__findings { margin: 6px 0; font-size: 12px; color: var(--warn); }
+.arch__findings ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-dim); }
 .arch__paths { font-size: 12px; color: var(--text); margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
 .arch__paths code { font-size: 11px; color: var(--accent-2, #7aa2ff); word-break: break-all; }
 .arch__files { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto;

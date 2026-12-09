@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.models.ecu_arch import EcuArchitecture
+from app.store.file_store import ProjectNotFound
 from app.services.arch_gen_service import (
     ArchGenService,
     IdeNotChosen,
@@ -56,6 +57,16 @@ def open_arch(project_id: str, svc: ArchGenService = Depends(get_service)):
         return svc.open_stage(project_id)
     except PlatformNotConfirmed as e:
         raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.post("/{project_id}/ecu-arch/from-stages", response_model=EcuArchitecture)
+def from_stages(project_id: str, svc: ArchGenService = Depends(get_service)):
+    """The architecture made from the earlier stages (baseline hardware and features, software requirements,
+    Development Environment Setup): no AI, no questions."""
+    try:
+        return svc.from_stages(project_id)
+    except (ProjectNotFound, ValueError) as e:
+        raise HTTPException(status_code=404, detail="Project not found") from e
 
 
 @router.post("/{project_id}/ecu-arch/queries", response_model=EcuArchitecture)

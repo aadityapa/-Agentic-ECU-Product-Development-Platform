@@ -16,7 +16,6 @@ import { measureArea, measuredStatus, percent, phaseMeasure, type Measure, type 
 import { Icon } from "../Icon";
 import { Dashboard } from "../Tabs/Dashboard";
 import { Requirements } from "../Tabs/Requirements";
-import { Clarifications } from "../Tabs/Clarifications";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import { WorkspacePanel } from "../Tabs/WorkspacePanel";
 import { SwReqLayerPanel } from "../SwRequirements/SwReqLayerPanel";
@@ -119,9 +118,8 @@ function AreaScreen({ area, project, open, settingUp }: { area: AreaDef; project
     case "swarch": return (
       <>
         <AreaHead area={area} />
-        <Clarifications project={project} />
-        {av?.architecture ? <ArchitecturePage project={project} />
-          : <p className="ph-note">The layered architecture opens once the platform above is confirmed.</p>}
+        {/* built from the earlier stages, no AI steps before it (KARNEX, 2026-12-09) */}
+        <ArchitecturePage key={project.id} project={project} onOpenTab={open} />
       </>
     );
     case "baseline": return <BaselinePanel key={project.id} projectId={project.id} onOpen={open} />;

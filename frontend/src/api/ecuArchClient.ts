@@ -61,6 +61,10 @@ export const ecuArchClient = {
       return (await r.json()) as { ok: boolean };
     });
   },
+  /** Built from the earlier stages: baseline hardware and features, software requirements, Development Environment Setup. */
+  fromStages(projectId: string): Promise<EcuArchitecture> {
+    return fetch(`${BASE}/${projectId}/ecu-arch/from-stages`, { method: "POST" }).then((r) => json<EcuArchitecture>(r));
+  },
   raiseQueries(projectId: string, signal?: AbortSignal): Promise<EcuArchitecture> {
     return postAI<EcuArchitecture>(`${BASE}/${projectId}/ecu-arch/queries`, undefined, signal);
   },

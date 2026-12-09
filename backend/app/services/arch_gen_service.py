@@ -68,6 +68,88 @@ class ArchGenService:
             pass
         return {"ok": True}
 
+    # ------------------------------ from the stages ------------------------------
+    def from_stages(self, project_id: str) -> EcuArchitecture:
+        """The architecture made from what the earlier stages decided: the hardware and features of Software Design's
+        baseline, the software requirements and the Development Environment Setup (app/generate/arch_from_stages.py).
+        No AI. The engineer's ticks and notes on SWCs and modules of the same name are kept."""
+        from app.generate import arch_from_stages
+        from app.generate import kstack_autoconfig as ac
+        from app.services import app_blocks, sw_requirements
+        from app.services.dev_env import DevEnvService
+        from app.services.ide_detect import ide_spec, toolchain_spec
+        from app.generate.kstack_port import plan_port
+        from app.services.workspace_service import WorkspaceService
+
+        data_dir = self.archs.data_dir
+        ws = WorkspaceService(self.projects, data_dir)
+        project = self.projects.get(project_id)
+        sel = ws.selections.get(project_id)                   # Software Design's baseline, else the live draft
+        bid = ws.selections.baseline(project_id)
+        label = ws.selections._baselines.label(project_id, bid) if bid else ""  # noqa: SLF001
+        apps: list = []
+        try:
+            frozen = ws.selections._baselines.applications_for(project_id, bid, sel.hardware if sel else None) if bid else None  # noqa: SLF001
+            apps = list((frozen or app_blocks.view(project_id, sel.hardware if sel else None, data_dir,
+                                                   getattr(sel, "ecuName", "") if sel else "")).applications)
+        except Exception:  # noqa: BLE001 - no features: an empty application layer, said in the findings
+            apps = []
+        channels: list[dict] = []
+        if sel:
+            try:
+                channels = ac.channel_plan(sel, plan_port(sel.variantId, sel.hardware, sel.requirement))
+            except Exception:  # noqa: BLE001
+                channels = []
+        comps, _ifaces, findings = ac.components(apps, sel, channels)
+        comps, swreq = ws._sw_requirements(project_id, comps, findings)   # noqa: SLF001 - the same as K-Stack
+        try:
+            sv = sw_requirements.view(project_id, data_dir)
+            swr_rows = [r for f in sv["features"] for r in f["requirements"]]
+        except Exception:  # noqa: BLE001
+            swr_rows = []
+        env = {}
+        try:
+            cur = DevEnvService(ws, data_dir).current(project_id)
+            ide = (ide_spec(cur["ide"], data_dir) or {}).get("label", cur["ide"])
+            tc = (toolchain_spec(cur["toolchain"], data_dir) or {}).get("label", cur["toolchain"])
+            env = {"ide": f"{ide} {cur['ideVersion']}".strip(), "compiler": f"{tc} {cur['compilerVersion']}".strip(),
+                   "kstack": cur.get("kstackVersion", "")}
+        except Exception:  # noqa: BLE001
+            env = {}
+        parts = arch_from_stages.build(sel=sel, apps=apps, comps=comps, channels=channels, swreq=swreq, swr_rows=swr_rows,
+                                       env=env, baseline_label=label, ecu_type=project.ecuType or "")
+        parts["findings"] = findings + [f for f in parts["findings"] if f not in findings]
+
+        old = self.archs.load(project_id)
+        arch = old or EcuArchitecture(projectId=project_id)
+        keep = {(k, x.name): x for k, xs in (("swc", old.swcs), ("bsw", old.bsw), ("mcal", old.mcal)) for x in xs} if old else {}
+        for k, xs in (("swc", parts["swcs"]), ("bsw", parts["bsw"]), ("mcal", parts["mcal"])):
+            for x in xs:
+                was = keep.get((k, x.name))
+                if was is not None:
+                    x.selected, x.note = was.selected, was.note
+        arch.ecuType = project.ecuType or arch.ecuType
+        arch.controller = parts["controller"] or arch.controller
+        if parts["ide"]:
+            arch.ide = parts["ide"]
+        if parts["toolchain"]:
+            arch.toolchain = parts["toolchain"]
+        arch.swcs, arch.rte, arch.bsw, arch.mcal = parts["swcs"], parts["rte"], parts["bsw"], parts["mcal"]
+        arch.queries, arch.queriesResolved = [], True
+        arch.source, arch.inputs, arch.findings = "stages", parts["inputs"], parts["findings"]
+        from app.models.project import utcnow_iso
+        arch.builtAt = utcnow_iso()
+        arch.provider, arch.model, arch.confirmed = "stages", None, False
+        self.archs.save(arch)
+        try:
+            self.projects.advance_stage(project_id, "clarifications")      # the Architecture stage is open
+        except Exception:  # noqa: BLE001
+            pass
+        self.audit.log(project_id, AuditEvent(
+            category=AuditCategory.DECISION, action="arch_from_stages",
+            detail=f"{len(arch.swcs)} SWC / {len(arch.bsw)} BSW / {len(arch.mcal)} MCAL from {label or 'the live draft'}"))
+        return arch
+
     # ------------------------------ context ------------------------------
     def _context(self, project_id: str) -> dict:
         plat = self.ecus.load_platform(project_id)

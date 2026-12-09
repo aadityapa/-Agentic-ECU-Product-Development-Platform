@@ -109,4 +109,16 @@ export interface EcuArchitecture {
   workspace?: Workspace | null;
   artifacts: GeneratedArtifact[];
   confirmed: boolean;
+  // "stages": built from the baseline, the software requirements and Development Environment Setup (no AI)
+  source?: string;
+  inputs?: ArchInputs;
+  findings?: { level: string; swc: string; port: string; text: string }[];
+  builtAt?: string;
+}
+
+export interface ArchInputs {
+  baseline?: string; ecu?: string; board?: string; mcu?: string; crystal?: string; signals?: number;
+  can?: string[]; lin?: string[]; features?: string[];
+  swRequirements?: { total: number; approved: number; used: number };
+  ide?: string; compiler?: string; kstack?: string;
 }
