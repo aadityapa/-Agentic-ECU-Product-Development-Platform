@@ -233,6 +233,14 @@ class DevEnvService:
                 add("ok", f"K-Stack {env['kstackVersion'] or '(version not stated)'}: {env['kstackExe']}.")
             else:
                 add("warn", f"The K-Stack program was not found at {env['kstackExe']}.")
+        elif hosted():
+            # the hosted site reaches K-Stack through the KStack Local Agent on the engineer's PC: no program path needed
+            if env["kstackVersion"]:
+                add("ok", f"K-Stack {env['kstackVersion']} runs through the KStack Local Agent on your PC: "
+                          "no program path is needed on this site.")
+            else:
+                add("warn", "K-Stack runs through the KStack Local Agent on your PC: start the agent so its version is recorded "
+                            "(no program path is needed on this site).")
         else:
             add("warn", "No K-Stack program chosen: K-Stack cannot be opened or run from the studio.")
         mcu = getattr(sel, "mcu", "") if sel else ""

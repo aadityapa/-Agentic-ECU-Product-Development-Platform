@@ -46,7 +46,7 @@ def _installed(tmp_path, monkeypatch, version="3.5", tc_version="10.2.0"):
     monkeypatch.setattr(ide_detect, "installations", lambda data_dir: inst)
 
 
-def test_view_shows_the_folders_the_tools_and_what_is_missing(env):
+def test_view_shows_the_folders_the_tools_and_what_is_missing(env, monkeypatch):
     p, ws, _projects, svc = env
     v = svc.view(p.id)
     assert v["created"] and v["projectName"] == "Truck ABS"
@@ -63,6 +63,14 @@ def test_view_shows_the_folders_the_tools_and_what_is_missing(env):
     assert any("No K-Stack program chosen" in t for t in texts)
     assert any("Apply to project" in t for t in texts)              # the IDE project was not made from here yet
     assert v["record"]["id"] == "" and v["record"]["history"] == []
+    # the hosted site runs K-Stack through the agent on the engineer's PC: no program path needed (KARNEX, 2026-12-09)
+    monkeypatch.setenv("ECU_HOSTED", "1")
+    texts = [c["text"] for c in svc.view(p.id)["checks"]]
+    assert not any("No K-Stack program chosen" in t for t in texts)
+    assert any("start the agent so its version is recorded" in t for t in texts)
+    svc.save(p.id, {"kstackVersion": "2.0.50.0"})
+    checks = {c["text"]: c["level"] for c in svc.view(p.id)["checks"]}
+    assert checks["K-Stack 2.0.50.0 runs through the KStack Local Agent on your PC: no program path is needed on this site."] == "ok"
 
 
 def test_save_keeps_the_values_where_the_studio_reads_them_and_records_each_change(env, tmp_path, monkeypatch):

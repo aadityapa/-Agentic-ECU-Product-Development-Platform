@@ -178,6 +178,18 @@ describe("Development Environment Setup", () => {
     expect(screen.getAllByText(/KARNEX-PC/).length).toBeGreaterThan(0);
   });
 
+  it("records the version of the K-Stack the agent connects to when none is stated", async () => {
+    let saved = "";
+    const calls = serve({ ...base,
+      "GET /api/projects/p1/dev-env": () => view({ hosted: true, kstack: { ...view().kstack, version: saved } }),
+      "PUT /api/projects/p1/dev-env": (init) => { saved = JSON.parse(String(init?.body)).kstackVersion; return view({ hosted: true, kstack: { ...view().kstack, version: saved } }); },
+      "GET http://127.0.0.1:5085/api/hello": () => ({ product: "KStack Local Agent", version: "2.0.50.0", api: 1, paired: false, licensed: true }) });
+    render(<DevEnvArea project={project} />);
+    await waitFor(() => expect(calls.find((c) => c.key === "PUT /api/projects/p1/dev-env")?.body).toEqual({ kstackVersion: "2.0.50.0" }));
+    expect(await screen.findByDisplayValue("2.0.50.0")).toBeInTheDocument();
+    expect(screen.getByText(/optional on this site/)).toBeInTheDocument();
+  });
+
   it("is set up once: a project not configured confirms it, then it is read-only", async () => {
     const todo = view({ configured: { configured: false, at: "", by: "", how: "" }, record: { ...view().record, id: "", history: [] } });
     const calls = serve({ ...base, "GET /api/projects/p1/dev-env": () => todo, "POST /api/projects/p1/dev-env/confirm": () => view() });

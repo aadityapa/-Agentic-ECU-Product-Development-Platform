@@ -88,6 +88,13 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
       }).catch(() => undefined);
       const k = await checkKStack(id, undefined, v?.mcu ?? "").catch(() => null);
       if (k) setKstack(k.status);
+      // the K-Stack the agent connects to is the one in use: its version is recorded when none is stated yet
+      if (k?.status.connected && k.status.version && v && v.created && !v.kstack.version) {
+        try {
+          await devEnvClient.save(id, { kstackVersion: k.status.version });
+          await load();
+        } catch { /* stays empty; the engineer can type it */ }
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -358,7 +365,7 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                   <datalist id="denv-kv">{kstackVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
                 <label className="ideb__lbl">Target device in K-Stack
                   <input className="ideb__input ideb__mono" value={cur.targetDevice} placeholder="For example S32K144" onChange={(e) => set({ targetDevice: e.target.value })} /></label>
-                <label className="ideb__lbl denv__wide">K-Stack program
+                <label className="ideb__lbl denv__wide">K-Stack program{view.hosted ? " (optional on this site: K-Stack runs through the KStack Local Agent)" : ""}
                   <input className="ideb__input ideb__mono" list="denv-kexe" value={cur.kstackExe} placeholder="C:\Program Files\KSTACK Configurator\KstackConfigurator.exe"
                     onChange={(e) => set({ kstackExe: e.target.value })} />
                   <datalist id="denv-kexe">{kstackFound.map((p) => <option key={p} value={p} />)}</datalist></label>
