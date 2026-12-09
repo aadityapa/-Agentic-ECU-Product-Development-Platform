@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SetupWizard } from "../Wizard/SetupWizard";
+import { SetupWizard, type StepId } from "../Wizard/SetupWizard";
 import { ecuSelectClient, type EcuSelection, type RequirementSignal } from "../../api/ecuSelectClient";
 import { workspaceClient } from "../../api/workspaceClient";
 import { baselinesClient, type BaselineState } from "../../api/baselinesClient";
@@ -221,5 +221,40 @@ describe("steps outside System Engineering wait for the ECU only (KARNEX, 2026-1
       onFinish={vi.fn()} onCancel={vi.fn()} inline={{ step: "review", onStep: vi.fn() }} />);
     expect(await screen.findByText(/to be filled in first/)).toHaveTextContent("This needs Features to be filled in first.");
     expect(screen.queryByText(/This needs Hardware board/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Project setup and Collect system specifications show no viewer (KARNEX, 2026-12-09)", () => {
+  // "in Project configuration, Why it showing Right side window with TAB functions, Flow Diagram and Flow charts";
+  // "Why do we need it here under the Collect System Specification. We wanted here only the specification … list and
+  // network details"
+  beforeEach(() => {
+    vi.spyOn(documentClient, "list").mockResolvedValue([]);
+    vi.spyOn(sysStagesClient, "get").mockRejectedValue(new Error("none"));
+    vi.spyOn(sysStagesClient, "save").mockResolvedValue(undefined as never);
+    vi.spyOn(baselinesClient, "get").mockResolvedValue({ baselines: [], milestones: [], draftChangedSinceLatest: null } as unknown as BaselineState);
+  });
+  const draft = { step: 3, name: "BYD_VCU", domain: "Body", ecuNo: 21, req: req(), choice: "low", laterPick: false, boardAnswer: "fixed",
+    confirmed: false, doneSteps: ["name", "domain", "ecu", "board"], boardV: 2, fns: [{ text: "Central locking", on: true, src: "own" }] };
+  const show = (step: StepId, area: string) => render(<SetupWizard resume={{ projectId: "p1", name: "BYD_VCU", draft }} onKeep={vi.fn().mockResolvedValue("p1")}
+    onFinish={vi.fn()} onCancel={vi.fn()} inline={{ step, onStep: vi.fn(), area }} />);
+
+  it("keeps the functions, flow diagram and flow chart to the later System Engineering stages", async () => {
+    const first = show("fns", "sysarch");
+    // System architecture: the function views beside the features
+    expect(await screen.findByRole("button", { name: "Hide viewer" })).toBeInTheDocument();
+    first.unmount();
+    // Project setup and Collect system specifications (its Hardware board and Specifications): full width, no viewer
+    for (const area of ["setup", "specs"]) {
+      const one = show("board", area);
+      await screen.findByRole("region", { name: "Saved hardware board" });
+      expect(screen.queryByRole("button", { name: /Hide viewer|Show viewer/ })).not.toBeInTheDocument();
+      expect(screen.queryByText("Flow diagram")).not.toBeInTheDocument();
+      one.unmount();
+    }
+    show("reqs", "specs");
+    expect(await screen.findByText("System specifications")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hide viewer|Show viewer/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Flow diagram")).not.toBeInTheDocument();
   });
 });

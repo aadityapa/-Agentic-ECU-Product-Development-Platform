@@ -171,10 +171,12 @@ describe("set-up steps inside their areas", () => {
     kept = { name: "Truck BCM", step: 3, domain: "Body", ecuNo: 21, createdId: "p1", setup: { location: "D:\\ECU Projects" } };
     const openArea = { ...project, tabAvailability: { ...project.tabAvailability, requirements: true } } as Project;
     render(<ProjectProvider initialProject={openArea}><Opener tab="specs" /><TabHost /></ProjectProvider>);
-    // the area is open: its set-up steps show (Hardware board, Requirements), the old screen under them does not
+    // the area is open: its set-up steps show (Hardware board, Specifications), the old screen under them does not;
+    // no viewer beside them (KARNEX, 2026-12-09: "only the specification … list and network details")
     const steps = await screen.findByRole("tablist", { name: "Set-up steps" });
     expect(within(steps).getByRole("tab", { name: /Hardware board/ })).toBeInTheDocument();
     expect(within(steps).getByRole("tab", { name: /Specifications/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hide viewer|Show viewer/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/This opens when/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Requirements input" })).not.toBeInTheDocument();
     expect(screen.queryByText("Extraction preview")).not.toBeInTheDocument();

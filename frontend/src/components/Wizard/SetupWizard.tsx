@@ -31,7 +31,7 @@ import {
 import { ErrorBoundary } from "../ErrorBoundary";
 import { CreatedSummary } from "./CreatedSummary";
 import { scanFor, withScan } from "../../api/pcTools";
-import { clearDraft, loadDraft, loadFiles, saveDraft, saveFiles, setWizardOpen, type WizardDraft } from "./wizardDraft";
+import { clearDraft, filesFromDocuments, keepServerFiles, loadDraft, loadFiles, saveDraft, saveFiles, serverFiles, setWizardOpen, type WizardDraft } from "./wizardDraft";
 import { BusFile, DbcPicker, type DbcChoice } from "./DbcPicker";
 import { FunctionEditor } from "./FunctionEditor";
 import { applyEdit, sourcesOf, type Draft, type EditReview, type FunctionEdit } from "./functionEdits";
@@ -388,18 +388,33 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   useEffect(() => {
     if (filesBack) return;
     let alive = true;
-    void loadFiles<{ reqDocs?: File[]; reqOld?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] }>(createdId).then((f) => {
+    type Kept = { reqDocs?: File[]; reqOld?: File[]; dbc?: DbcChoice[]; ldf?: DbcChoice[]; cdd?: DbcChoice[]; otherFiles?: DbcChoice[] };
+    void (async () => {
+      // the project's own copy first (any PC or browser), then this browser's, then the documents the project
+      // imported for the files the analysis read (KARNEX, 2026-12-09: BYD_VCU opened elsewhere had no files)
+      let f = (createdId ? await serverFiles(createdId) : null) as Kept | null;
+      if (!f || !Object.values(f).some((l) => l?.length)) f = (await loadFiles<Kept>(createdId)) ?? f;
+      if ((!f || !f.reqDocs?.length) && createdId) {
+        const known = [...(stageKeys.analysed ?? "").split("\n"), ...runs.map((r) => r.key ?? "")].filter(Boolean);
+        const docs = known.length ? await filesFromDocuments(createdId, known) : null;
+        if (docs) f = { ...(f ?? {}), reqDocs: docs };
+      }
       if (!alive) return;
       if (f) {
         setReqDocs(f.reqDocs ?? []); setReqOld(f.reqOld ?? []); setDbc(f.dbc ?? []); setLdf(f.ldf ?? []); setCdd(f.cdd ?? []); setOtherFiles(f.otherFiles ?? []);
       }
       setFilesBack(true);
-    });
+    })();
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filesBack]);
   useEffect(() => {
     if (editing || !filesBack || outcome) return;
     void saveFiles({ reqDocs, reqOld, dbc, ldf, cdd, otherFiles }, createdId);
+    if (!createdId) return;
+    // and with the project on the server, so another PC or browser has them too
+    const t = setTimeout(() => void keepServerFiles(createdId, { reqDocs, reqOld, dbc, ldf, cdd, otherFiles }), 800);
+    return () => clearTimeout(t);
   }, [editing, filesBack, outcome, reqDocs, reqOld, dbc, ldf, cdd, otherFiles, createdId]);
   const draftNow = (): WizardDraft => ({
     step, name, domain, ecuNo, fns, fnIo, netFrom, netOk, fnEdits, ecuNotes, scan, reqPhase, analysis, runs, aiRun, took, issues,
@@ -1514,7 +1529,13 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const hwNow = editing || steps.indexOf(stepId) >= steps.indexOf("io");
   const boardSteps: StepId[] = ["board", "io", "net", "pins", "tools", "review"];
   const fnSteps: StepId[] = ["ecu", "fns", "reqs", "io", "board", "net", "pins", "tools", "review"];
-  const stageHas = (hwNow && boardSteps.includes(stepId) && (!!variant || !!req)) || (fnSteps.includes(stepId) && fnApps.length > 0);
+  // Project configuration → Project setup (the ECU and the board question) and Collect system specifications (the
+  // board question, the specification files and the networks) show their own content only: no viewer beside them
+  // (KARNEX, 2026-12-09: "Why it showing Right side window with TAB functions, Flow Diagram and Flow charts", "We
+  // wanted here only the specification … list and network details", "Keep Hardware Board under the Collection
+  // System Specification")
+  const noViewer = inline?.area === "setup" || inline?.area === "specs";
+  const stageHas = !noViewer && ((hwNow && boardSteps.includes(stepId) && (!!variant || !!req)) || (fnSteps.includes(stepId) && fnApps.length > 0));
   const showStage = !wide && stageHas && !viewerOff;
   // the domain comes from the pop-up; a different one starts the ECU and its functions again, as on the Domain step
   useEffect(() => {

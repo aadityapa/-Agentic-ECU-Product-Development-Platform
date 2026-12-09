@@ -5,7 +5,7 @@ Project model has no secret fields.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.models.project import (
     CreateProjectRequest,
@@ -177,6 +177,106 @@ def put_wizard_draft(project_id: str, body: dict, svc: ProjectService = Depends(
 
 @router.delete("/{project_id}/wizard-draft", status_code=204)
 def delete_wizard_draft(project_id: str, svc: ProjectService = Depends(get_service)):
+    import shutil
+
     f = _draft_file(svc, project_id)
     if f.is_file():
         f.unlink()
+    shutil.rmtree(f.parent / _FILES, ignore_errors=True)
+
+
+# ---- the set-up's own files (specification documents, DBC / LDF / CDD and other network files) ----
+# A project being set up kept these only in the browser that added them (IndexedDB), so another PC or browser saw
+# the file names and the analysis but no files: Analysis said "Every file is obsolete" and Sync had nothing
+# (KARNEX, 2026-12-09, BYD_VCU). They are kept here as well: each file once (by the browser's id for it), with a
+# manifest saying which list it belongs to (with its name, size, date and bus), so any browser builds them again.
+_FILES = "wizard_files"
+_FILE_MAX = 200_000_000
+_LISTS = ("reqDocs", "reqOld", "dbc", "ldf", "cdd", "otherFiles")
+
+
+def _files_dir(svc: ProjectService, project_id: str):
+    return _draft_file(svc, project_id).parent / _FILES
+
+
+def _blob_id(blob_id: str) -> str:
+    import re
+
+    if not re.fullmatch(r"[0-9a-z]{6,40}", blob_id):
+        raise HTTPException(status_code=400, detail="Not a file id.")
+    return blob_id
+
+
+@router.get("/{project_id}/wizard-files")
+def get_wizard_files(project_id: str, svc: ProjectService = Depends(get_service)):
+    import json
+
+    d = _files_dir(svc, project_id)
+    have = sorted(p.stem for p in d.glob("*.bin")) if d.is_dir() else []
+    m = d / "manifest.json"
+    try:
+        manifest = json.loads(m.read_text(encoding="utf-8")) if m.is_file() else None
+    except ValueError:
+        manifest = None
+    return {"manifest": manifest, "have": have}
+
+
+@router.put("/{project_id}/wizard-files/blob/{blob_id}")
+async def put_wizard_file(project_id: str, blob_id: str, request: Request, svc: ProjectService = Depends(get_service)):
+    d = _files_dir(svc, project_id)
+    bid = _blob_id(blob_id)
+    data = await request.body()
+    if len(data) > _FILE_MAX:
+        raise HTTPException(status_code=413, detail="The file is too large to keep.")
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f"{bid}.part"
+    tmp.write_bytes(data)
+    tmp.replace(d / f"{bid}.bin")
+    return {"kept": True, "size": len(data)}
+
+
+@router.get("/{project_id}/wizard-files/blob/{blob_id}")
+def get_wizard_file(project_id: str, blob_id: str, svc: ProjectService = Depends(get_service)):
+    from fastapi.responses import FileResponse
+
+    f = _files_dir(svc, project_id) / f"{_blob_id(blob_id)}.bin"
+    if not f.is_file():
+        raise HTTPException(status_code=404, detail="File not kept.")
+    return FileResponse(f, media_type="application/octet-stream")
+
+
+@router.put("/{project_id}/wizard-files")
+def put_wizard_files(project_id: str, body: dict, svc: ProjectService = Depends(get_service)):
+    """The lists as the set-up has them now; every file must be kept first. Files no list names are dropped."""
+    import json
+
+    d = _files_dir(svc, project_id)
+    manifest = body.get("manifest")
+    if not isinstance(manifest, dict):
+        raise HTTPException(status_code=400, detail="No file list.")
+    clean: dict[str, list[dict]] = {}
+    used: set[str] = set()
+    for key in _LISTS:
+        rows = manifest.get(key) or []
+        if not isinstance(rows, list):
+            raise HTTPException(status_code=400, detail=f"{key} is not a list.")
+        out = []
+        for r in rows:
+            if not isinstance(r, dict):
+                raise HTTPException(status_code=400, detail="Not a file entry.")
+            bid = _blob_id(str(r.get("id", "")))
+            if not (d / f"{bid}.bin").is_file():
+                raise HTTPException(status_code=409, detail=f"{r.get('name') or bid} is not kept yet.")
+            row = {"id": bid, "name": str(r.get("name", ""))[:500], "size": int(r.get("size") or 0),
+                   "lastModified": int(r.get("lastModified") or 0), "type": str(r.get("type", ""))[:200]}
+            if "channel" in r:
+                row["channel"] = str(r.get("channel") or "")[:40]
+            out.append(row)
+            used.add(bid)
+        clean[key] = out
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "manifest.json").write_text(json.dumps(clean), encoding="utf-8")
+    for p in d.glob("*.bin"):
+        if p.stem not in used:
+            p.unlink(missing_ok=True)
+    return {"kept": True, "files": len(used)}

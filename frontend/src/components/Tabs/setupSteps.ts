@@ -13,7 +13,7 @@ export const AREA_STEPS: Record<string, StepId[]> = {
   // name, folder and model come from New project, the vehicle domain from its pop-up (DomainDialog); once the
   // ECU is set the area shows the project information instead (ProjectInfoPanel)
   // "Is the hardware board already fixed?" (the board step) is asked in Project setup and in Collect system
-  // specifications (KARNEX, 2026-12-08); not fixed: Hardware Design picks or designs the board
+  // specifications (KARNEX, 2026-12-08; kept there, 2026-12-09); not fixed: Hardware Design picks or designs the board
   setup: ["ecu", "board"],
   // System Engineering as one chain of stages (KARNEX, 2026-12-08): Collect (the files and, in a project being set
   // up, the networks under them; a created project asks the networks as their own step) -> Analysis -> Sync ->
