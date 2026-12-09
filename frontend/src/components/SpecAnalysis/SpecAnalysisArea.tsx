@@ -116,6 +116,55 @@ const LABEL: Record<SpecStage, { accept: string; na: string; gen: string; genAll
 };
 const ACCEPTED: Record<SpecStage, string> = { vv: "accepted for test", swdesign: "accepted for development", hwdesign: "accepted for hardware" };
 
+/**
+ * The whole stage at once, shown in every view (KARNEX, 2026-12-09: "We have should have one button "Accept All" for
+ * Accept for Development for all requirement under the system specification analysis in software design .same button
+ * proposed under Hardware and Validation too"; "Then it can show generate software design for all and then move into
+ * software requirements"): 1 accept every open requirement of every feature, 2 generate the software design (test
+ * cases in V&V) of every accepted one that has none, 3 (Software Design) confirm every draft into Software requirements.
+ * Hardware Design accepts only: its hardware requirements are made in Hardware architecture.
+ */
+function StageFlow({ stage, feats, busy, onAccept, onGenerate, onConfirm, onOpenTab }: {
+  stage: SpecStage; feats: SpecFeature[]; busy: string; onAccept: (keys: string[]) => void; onGenerate: (keys: string[]) => void;
+  onConfirm: (keys: string[]) => void; onOpenTab?: (tab: string) => void;
+}) {
+  const L = LABEL[stage];
+  const every = feats.flatMap((f) => f.requirements);
+  const open = every.filter(toAccept);
+  const accepted = every.filter((r) => r.status === "accepted");
+  const gen = stage === "hwdesign" ? [] : accepted.filter((r) => !r.links || r.suspect);
+  const drafts = stage === "swdesign" ? accepted.filter((r) => r.links?.swr && !r.suspect && !designSent(r.links)) : [];
+  const sent = stage === "swdesign" ? accepted.filter((r) => r.links?.swr && !r.suspect && designSent(r.links)).length : 0;
+  const left = every.filter((r) => r.status === "question" || r.status === "deferred").length;
+  const off = !!busy;
+  const step = (n: number) => <span className="ssa-flow__n" aria-hidden>{n}</span>;
+  return (
+    <div className="ssa-flow" role="group" aria-label="All features at once">
+      <button type="button" className={`ssa-btn ssa-btn--sm${open.length ? " ssa-btn--primary" : ""}`} disabled={off || !open.length}
+        onClick={() => onAccept(open.map((r) => r.key))}>
+        {step(1)}{busy === "accept-all" ? "Accepting…" : `${L.accept.replace(/^Accept /, "Accept all ")} (${open.length})`}</button>
+      {stage !== "hwdesign" && <>
+        <span className="ssa-flow__arrow" aria-hidden>→</span>
+        <button type="button" className={`ssa-btn ssa-btn--sm${!open.length && gen.length ? " ssa-btn--primary" : ""}`} disabled={off || !gen.length}
+          onClick={() => onGenerate(gen.map((r) => r.key))}>
+          {step(2)}{busy === "gen-stage" ? L.busy : `${stage === "vv" ? "Generate test cases" : "Generate software design"} for all accepted (${gen.length})`}</button>
+      </>}
+      {stage === "swdesign" && <>
+        <span className="ssa-flow__arrow" aria-hidden>→</span>
+        <button type="button" className={`ssa-btn ssa-btn--sm${!gen.length && drafts.length ? " ssa-btn--primary" : ""}`} disabled={off || !drafts.length}
+          onClick={() => onConfirm(drafts.map((r) => r.key))}>
+          {step(3)}{busy === "confirm-stage" ? "Sending to Software requirements…" : `Confirm all drafts into Software requirements (${drafts.length})`}</button>
+        {sent > 0 && onOpenTab && <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => onOpenTab("swreq")}>Open Software requirements ({sent})</button>}
+      </>}
+      {stage === "hwdesign" && !open.length && accepted.length > 0 && (
+        <span className="ssa-src" role="status" aria-label="Hardware requirements decided">Every hardware requirement is decided ({accepted.length} accepted).{" "}
+          {onOpenTab && <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => onOpenTab("hwarch")}>Open Hardware architecture</button>}</span>
+      )}
+      {left > 0 && <span className="ssa-src">{left} with an open question or deferred are left as they are.</span>}
+    </div>
+  );
+}
+
 const VIA_COLOR: Record<string, string> = { can: "#3b82f6", lin: "#a78bfa", hw: "#f59e0b", internal: "#64748b", net: "#22d3ee" };
 const VIA_NAME: Record<string, string> = { can: "CAN", lin: "LIN", hw: "Hardwired", internal: "Internal", net: "Other network" };
 
@@ -124,6 +173,11 @@ function where(s: SpecSignal): string {
   if (s.via === "internal") return s.out ? "to other features" : "from another feature";
   return [s.bus, [s.msgId, s.msg].filter(Boolean).join(" "), s.cycle ? `${s.cycle} ms` : ""].filter(Boolean).join(" · ");
 }
+
+/** What an "Accept all" takes: a requirement not reviewed yet (or changed since its review), or one whose question System
+ *  Engineering answered with no change ("review again"). An open question, a deferred requirement and one already
+ *  decided (accepted, not for software / hardware, not testable) stay as they are. */
+const toAccept = (r: SpecRequirement) => (!r.status && r.question?.status !== "open") || r.status === "answered";
 
 function statusPill(r: SpecRequirement, stage: SpecStage) {
   if (r.status === "accepted") return <span className="ssa-pill is-ok">Accepted</span>;
@@ -275,7 +329,7 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
   const selReq = cur?.requirements.find((r) => r.key === sel);
   const hl = new Set<string>(sig ? [sig] : selReq?.signals ?? []);
   const reqs = (cur?.requirements ?? []).filter((r) => (!sig || r.signals.includes(sig)) && (!onlyOpen || !(r.status === "accepted" && r.links && !r.suspect) && r.status !== "na"));
-  const acceptable = (cur?.requirements ?? []).filter((r) => !r.status && !r.question);
+  const acceptable = (cur?.requirements ?? []).filter(toAccept);
   const generatable = (cur?.requirements ?? []).filter((r) => r.status === "accepted" && (!r.links || r.suspect));
   const confirmable = stage === "swdesign" ? (cur?.requirements ?? []).filter((r) => r.status === "accepted" && r.links?.swr && !r.suspect && !designSent(r.links)) : [];
   const stat = (f: SpecFeature) => {
@@ -496,6 +550,11 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
           {" "}· <b>{s.review.deferred}</b> deferred · of <b>{s.total}</b> requirements{view.baselineLabel ? ` in ${view.baselineLabel}` : ""}
         </p>
       )}
+      <StageFlow stage={stage} feats={feats} busy={busy || (anyRow ? "row" : "")}
+        onAccept={(keys) => void run("accept-all", () => specAnalysisClient.review(project.id, stage, keys, "accepted"))}
+        onGenerate={(keys) => void run("gen-stage", () => specAnalysisClient.generate(project.id, stage, keys))}
+        onConfirm={(keys) => void run("confirm-stage", () => specAnalysisClient.confirmDesign(project.id, stage, keys))}
+        onOpenTab={onOpenTab} />
       {stage === "vv" && (
         <p className="ssa-coverage" aria-label="Test coverage">
           Test coverage <b>{s.covered ?? 0} / {s.testable ?? 0}</b> accepted requirements ({s.coverage ?? 0} %) have an approved test case
@@ -547,22 +606,6 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
                 (and ↑ the system requirement it traces to). It is kept from baseline to baseline: a change is marked on its requirement, and a requirement a
                 newer baseline removes stays listed as removed. {L.accept}, mark it {L.na.toLowerCase()}, or send a question to System Engineering.
                 A requirement System Engineering must change is deferred: not supported in this baseline, decided in a future release.</p>
-              {(() => {
-                const open = feats.flatMap((f) => f.requirements).filter((r) => !r.status && !r.question);
-                const all = feats.flatMap((f) => f.requirements);
-                const accepted = all.filter((r) => r.status === "accepted").length;
-                return (
-                  <div className="ssa-allbar" role="group" aria-label="Accept all">
-                    <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !open.length}
-                      onClick={() => void run("accept-all", () => specAnalysisClient.review(project.id, stage, open.map((r) => r.key), "accepted"))}>
-                      {busy === "accept-all" ? "Accepting…" : `Accept all not reviewed (${open.length})`}</button>
-                    {stage === "hwdesign" && !open.length && accepted > 0 && (
-                      <span className="ssa-src" role="status" aria-label="Hardware requirements decided">Every hardware requirement is decided ({accepted} accepted).{" "}
-                        {onOpenTab && <button type="button" className="ssa-btn ssa-btn--sm" onClick={() => onOpenTab("hwarch")}>Open Hardware architecture</button>}</span>
-                    )}
-                  </div>
-                );
-              })()}
               {shown.map((f) => {
                 const st = stat(f);
                 const d = f.requirements.filter((r) => r.status === "deferred").length;
@@ -575,7 +618,7 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
                       <h4><span className="ssa-mono ssa-cyan">{f.short} · {f.code}</span> {f.name}</h4><span className="ssa-grow" />
                       <span className="ssa-src">{f.requirements.length} requirements · {st.rv} reviewed{d ? ` · ${d} deferred` : ""}{gone.length ? ` · ${gone.length} removed` : ""}</span>
                       {(() => {
-                        const open = f.requirements.filter((r) => !r.status && !r.question);
+                        const open = f.requirements.filter(toAccept);
                         return open.length > 0 && (
                           <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy} aria-label={`Accept all of ${f.name}`}
                             onClick={() => void run("accept-all", () => specAnalysisClient.review(project.id, stage, open.map((r) => r.key), "accepted"))}>
@@ -627,7 +670,7 @@ export function SpecAnalysisArea({ project, stage, onChanged, onOpenTab }: {
                   <label className="ssa-src"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Only open ones</label>
                   <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || anyRow || !acceptable.length}
                     onClick={() => run("accept-all", () => specAnalysisClient.review(project.id, stage, acceptable.map((r) => r.key), "accepted"))}>
-                    Accept all not reviewed ({acceptable.length})</button>
+                    Accept all of this feature ({acceptable.length})</button>
                   <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || anyRow || !generatable.length}
                     onClick={() => run("gen-all", () => specAnalysisClient.generate(project.id, stage, generatable.map((r) => r.key)))}>
                     {busy === "gen-all" ? L.busy : `${L.genAll} (${generatable.length})`}</button>

@@ -320,6 +320,70 @@ describe("baseline sync and changes (V&V)", () => {
   });
 });
 
+describe("the whole stage at once", () => {
+  const question = (status: SpecQuestion["status"], outcome: SpecQuestion["outcome"]): SpecQuestion => ({
+    id: "Q-001", stage: "swdesign", key: "", reqId: "", feature: "", featureCode: "", document: "", where: "", requirement: "",
+    baselineId: "BL-001", baselineLabel: "SYS-BL v1.2", text: "Which delay?", by: "Asha", at: "", status, answer: status === "answered" ? "As written." : "",
+    outcome, answeredBy: "", answeredAt: "" });
+  const lgt = (id: string, extra: Partial<SpecRequirement> = {}) => req(id, `The VCU shall switch the low beam (${id}).`, [], { key: `LGT:${id}`, ...extra });
+  const swr = (id: string) => ({ id: `SWR_${id}`, text: "", swc: "Lighting_SWC", runnable: "Lighting_Main_10ms", periodMs: 10, asil: "", code: "", dem: [], ports: [] });
+  const link = (id: string, confirmed: boolean) => ({ swr: swr(id), hash: id, by: "", at: "", baselineId: "BL-001", confirmed, confirmedBy: "" });
+  // two features: one not reviewed, one with an open question, one answered with no change (review again), one deferred,
+  // one not for software and one already in Software requirements
+  const stageView = (stage: "vv" | "swdesign" | "hwdesign", step: "" | "accepted" | "drafts" | "sent" = ""): SpecView => {
+    const acc = (id: string, key: string): Partial<SpecRequirement> =>
+      !step ? {} : { status: "accepted", question: null, links: step === "accepted" ? null : link(id, step === "sent"), key };
+    const v = viewOf([{ ...R1(), ...acc("PWR-REQ-001", "PWR:PWR-REQ-001") }, R3({ status: "question", question: question("open", "") })], stage as "vv");
+    return { ...v, stage, features: [...v.features, { ...v.features[0], code: "LGT", short: "FS_13", name: "Lighting", signals: [], requirements: [
+      lgt("LGT-REQ-001", { status: "answered", question: question("answered", "no_change"), ...acc("LGT-REQ-001", "LGT:LGT-REQ-001") }),
+      lgt("LGT-REQ-002", { status: "deferred" }), lgt("LGT-REQ-003", { status: "na" }),
+      lgt("LGT-REQ-004", { status: "accepted", links: link("LGT-REQ-004", true) })] }] };
+  };
+
+  it("Software Design: Accept all, Generate software design for all accepted, Confirm all into Software requirements", async () => {
+    // KARNEX 2026-12-09: "one button "Accept All" for Accept for Development for all requirement under the system specification
+    // analysis in software design"; "Then it can show generate software design for all and then move into software requirements"
+    serve((url) => stageView("swdesign", url.endsWith("/review") ? "accepted" : url.endsWith("/generate") ? "drafts"
+      : url.endsWith("/confirm-design") ? "sent" : ""));
+    const opened: string[] = [];
+    render(<SpecAnalysisArea project={project} stage="swdesign" onOpenTab={(t) => opened.push(t)} />);
+    const bar = await screen.findByRole("group", { name: "All features at once" });
+    expect(bar).toHaveTextContent("2 with an open question or deferred are left as they are.");
+    expect(within(bar).getByRole("button", { name: "Generate software design for all accepted (0)" })).toBeDisabled();
+    await userEvent.click(within(bar).getByRole("button", { name: "Accept all for development (2)" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/review",
+      body: { keys: ["PWR:PWR-REQ-001", "LGT:LGT-REQ-001"], status: "accepted" } });
+    await userEvent.click(await within(bar).findByRole("button", { name: "Generate software design for all accepted (2)" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/generate", body: { keys: ["PWR:PWR-REQ-001", "LGT:LGT-REQ-001"] } });
+    await userEvent.click(await within(bar).findByRole("button", { name: "Confirm all drafts into Software requirements (2)" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/confirm-design", body: { keys: ["PWR:PWR-REQ-001", "LGT:LGT-REQ-001"] } });
+    expect(await within(bar).findByRole("button", { name: "Accept all for development (0)" })).toBeDisabled();
+    await userEvent.click(within(bar).getByRole("button", { name: "Open Software requirements (3)" }));
+    expect(opened).toEqual(["swreq"]);
+    // the bar is there in every view
+    await userEvent.click(screen.getByRole("button", { name: "Traceability" }));
+    expect(screen.getByRole("group", { name: "All features at once" })).toBeInTheDocument();
+  });
+
+  it("V&V accepts all for test and generates test cases for all; Hardware Design accepts all only", async () => {
+    serve(() => stageView("vv"));
+    const vv = render(<SpecAnalysisArea project={project} stage="vv" />);
+    const bar = await screen.findByRole("group", { name: "All features at once" });
+    expect(within(bar).getByRole("button", { name: "Accept all for test (2)" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Generate test cases for all accepted (0)" })).toBeDisabled();
+    expect(within(bar).queryByRole("button", { name: /Software requirements/ })).not.toBeInTheDocument();
+    vv.unmount();
+    forgetSeenAnalysis();
+    serve((url) => stageView("hwdesign", url.endsWith("/review") ? "accepted" : ""));
+    render(<SpecAnalysisArea project={project} stage="hwdesign" onOpenTab={() => undefined} />);
+    const hw = await screen.findByRole("group", { name: "All features at once" });
+    expect(within(hw).queryByRole("button", { name: /^Generate/ })).not.toBeInTheDocument();
+    await userEvent.click(within(hw).getByRole("button", { name: "Accept all for hardware (2)" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/hwdesign/review", body: { status: "accepted" } });
+    expect(await within(hw).findByRole("status", { name: "Hardware requirements decided" })).toHaveTextContent("Every hardware requirement is decided (3 accepted).");
+  });
+});
+
 describe("all requirements of the baseline, by feature", () => {
   it("lists every requirement under its feature with its system reference, and shows a deferred one", async () => {
     const q: SpecQuestion = { id: "Q-002", stage: "swdesign", key: "PWR:PWR-REQ-003", reqId: "PWR-REQ-003", feature: "Power Mode Management", featureCode: "PWR",
