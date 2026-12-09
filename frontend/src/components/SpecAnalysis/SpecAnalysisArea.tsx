@@ -227,6 +227,31 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
     try { setView(await fn()); onChanged?.(); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
   };
 
+  // each requirement's buttons work on their own (KARNEX, 2026-12-09: "All the requirement related buttons must be
+  // handled independently"): a click marks only its requirement busy and shows its new state at once; the server's
+  // answer is taken when no other requirement is waiting (after overlapping clicks the analysis is read again)
+  const [rowBusy, setRowBusy] = useState<Record<string, string>>({});
+  const inflight = useRef(0);
+  const overlapped = useRef(false);
+  const runRow = async (key: string, what: string, patch: Partial<SpecRequirement> | null, fn: () => Promise<SpecView>) => {
+    setRowBusy((b) => ({ ...b, [key]: what })); setError("");
+    if (patch) setView((v) => v && { ...v, features: v.features.map((f) => ({ ...f, requirements: f.requirements.map((x) => (x.key === key ? { ...x, ...patch } : x)) })) });
+    if (inflight.current > 0) overlapped.current = true;
+    inflight.current += 1;
+    let got: SpecView | null = null;
+    try { got = await fn(); onChanged?.(); } catch (e) { setError((e as Error).message); overlapped.current = true; }
+    inflight.current -= 1;
+    if (inflight.current === 0) {
+      if (overlapped.current) {
+        overlapped.current = false;
+        try { got = await specAnalysisClient.get(project.id, stage); } catch { /* keep what is shown */ }
+      }
+      if (got) setView(got);
+    }
+    setRowBusy((b) => { const n = { ...b }; delete n[key]; return n; });
+  };
+  const anyRow = Object.keys(rowBusy).length > 0;
+
   const feats = view?.features ?? [];
   const cur = feats.find((f) => f.code === code) ?? feats[0];
   const shown = useMemo(() => {
@@ -295,6 +320,8 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
   const reqRow = (f: SpecFeature, r: SpecRequirement) => {
     const qOpen = r.question?.status === "open";
     const askOpen = asking[r.key] && !qOpen;
+    const decided = r.status === "accepted" || r.status === "na";
+    const mine = !!rowBusy[r.key];
     return (
       <li key={r.key} id={`ssa-${r.key}`} className={`ssa-req${sel === r.key ? " is-sel" : ""}`}>
         <div className="ssa-req__top">
@@ -323,24 +350,38 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
                 <small> · {r.question.outcome === "changed" ? "the requirement must change: deferred, decided in a future release" : "no change to the requirement"}</small>
               </div>
             ) : (
-              <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy}
-                onClick={() => run("withdraw", () => specAnalysisClient.withdraw(project.id, r.question!.id))}>Withdraw</button>
+              <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || !!rowBusy[r.key]}
+                onClick={() => void runRow(r.key, "withdraw", null, () => specAnalysisClient.withdraw(project.id, r.question!.id))}>Withdraw question</button>
             )}
           </div>
         )}
         {r.changed && <p className="ssa-banner">The requirement's text changed in {view.baselineLabel || "the draft"} since it was reviewed: review it again{r.suspect ? `; its ${L.linked.toLowerCase()} are suspect until they are generated again` : ""}.</p>}
         <div className="ssa-actions">
-          <button type="button" className={`ssa-btn ssa-btn--sm${r.status === "accepted" ? " is-ok" : ""}`} disabled={!!busy || qOpen || r.status === "deferred" || (r.status === "question" && r.question?.outcome === "changed")}
-            onClick={() => run(r.key, () => specAnalysisClient.review(project.id, stage, [r.key], r.status === "accepted" ? "" : "accepted"))}>{L.accept}</button>
-          <button type="button" className={`ssa-btn ssa-btn--sm${qOpen || askOpen ? " is-warn" : ""}`} disabled={!!busy || qOpen || r.status === "deferred"}
-            onClick={() => setAsking({ ...asking, [r.key]: !asking[r.key] })}>Question</button>
-          <button type="button" className={`ssa-btn ssa-btn--sm${r.status === "na" ? " is-err" : ""}`} disabled={!!busy || qOpen || r.status === "deferred"}
-            onClick={() => run(r.key, () => specAnalysisClient.review(project.id, stage, [r.key], r.status === "na" ? "" : "na"))}>{L.na}</button>
+          {decided ? (
+            <>
+              {/* decided: the decision stays, its button is off; Withdraw takes it back (KARNEX, 2026-12-09) */}
+              <button type="button" className={`ssa-btn ssa-btn--sm ${r.status === "accepted" ? "is-ok" : "is-err"}`} disabled
+                aria-label={`${r.id}: ${r.status === "accepted" ? "Accepted" : L.na}`}>{r.status === "accepted" ? "✓ Accepted" : `✓ ${L.na}`}</button>
+              <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || mine}
+                title={r.status === "accepted" ? "Take the acceptance back: the requirement is not reviewed again" : undefined}
+                onClick={() => void runRow(r.key, "undo", { status: "" }, () => specAnalysisClient.review(project.id, stage, [r.key], ""))}>Withdraw</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || mine || qOpen || r.status === "deferred" || (r.status === "question" && r.question?.outcome === "changed")}
+                onClick={() => void runRow(r.key, "accept", { status: "accepted" }, () => specAnalysisClient.review(project.id, stage, [r.key], "accepted"))}>{L.accept}</button>
+              <button type="button" className={`ssa-btn ssa-btn--sm${qOpen || askOpen ? " is-warn" : ""}`} disabled={!!busy || mine || qOpen || r.status === "deferred"}
+                onClick={() => setAsking({ ...asking, [r.key]: !asking[r.key] })}>Question</button>
+              <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || mine || qOpen || r.status === "deferred"}
+                onClick={() => void runRow(r.key, "na", { status: "na" }, () => specAnalysisClient.review(project.id, stage, [r.key], "na"))}>{L.na}</button>
+            </>
+          )}
+          {mine && rowBusy[r.key] !== "gen" && <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {rowBusy[r.key] === "accept" && stage === "swdesign" ? "Writing its software requirement…" : "Saving…"}</span>}
           <span className="ssa-grow" />
-          {busy === `gen:${r.key}` ? <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {L.busy}</span> : (
+          {rowBusy[r.key] === "gen" ? <span className="ssa-src"><span className="ssa-spin" aria-hidden /> {L.busy}</span> : (
             <button type="button" className={`ssa-btn ssa-btn--sm${r.links && !r.suspect ? "" : " ssa-btn--primary"}`}
-              disabled={!!busy || r.status !== "accepted"} title={r.status !== "accepted" ? "Accept the requirement first" : undefined}
-              onClick={() => run(`gen:${r.key}`, () => specAnalysisClient.generate(project.id, stage, [r.key]))}>
+              disabled={!!busy || mine || r.status !== "accepted"} title={r.status !== "accepted" ? "Accept the requirement first" : undefined}
+              onClick={() => void runRow(r.key, "gen", null, () => specAnalysisClient.generate(project.id, stage, [r.key]))}>
               {r.links ? (r.suspect ? `${L.gen} again` : "Regenerate") : L.gen}
             </button>
           )}
@@ -349,8 +390,8 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
           <div className="ssa-ask">
             <textarea aria-label={`Question on ${r.id}`} placeholder="Question for System Engineering"
               value={drafts[r.key] ?? (r.notes[0] ?? "")} onChange={(e) => setDrafts({ ...drafts, [r.key]: e.target.value })} />
-            <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !(drafts[r.key] ?? r.notes[0] ?? "").trim()}
-              onClick={() => run(r.key, async () => {
+            <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || mine || !(drafts[r.key] ?? r.notes[0] ?? "").trim()}
+              onClick={() => void runRow(r.key, "ask", null, async () => {
                 const v = await specAnalysisClient.ask(project.id, stage, r.key, drafts[r.key] ?? r.notes[0] ?? "");
                 setAsking({ ...asking, [r.key]: false });
                 return v;
@@ -434,7 +475,7 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
           {" "}· <b>{s.pending ?? 0}</b> pending test specification · {s.questions} questions open
         </p>
       )}
-      <SyncPanel view={view} busy={busy} onlyChanges={onlyChanges} onOnlyChanges={(on) => { setOnlyChanges(on); if (on) setMode("all"); }}
+      <SyncPanel view={view} busy={busy || (anyRow ? "row" : "")} onlyChanges={onlyChanges} onOnlyChanges={(on) => { setOnlyChanges(on); if (on) setMode("all"); }}
         onSync={() => void run("sync", () => specAnalysisClient.sync(project.id, stage))}
         onAccept={(keys) => void run("accept-changes", () => specAnalysisClient.acceptChanges(project.id, stage, keys))} />
       <div className="ssa-main">
@@ -533,10 +574,10 @@ export function SpecAnalysisArea({ project, stage, onChanged }: { project: Proje
                 <div className="ssa-card__head">
                   <h4>Requirements</h4><span className="ssa-grow" />
                   <label className="ssa-src"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Only open ones</label>
-                  <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || !acceptable.length}
+                  <button type="button" className="ssa-btn ssa-btn--sm" disabled={!!busy || anyRow || !acceptable.length}
                     onClick={() => run("accept-all", () => specAnalysisClient.review(project.id, stage, acceptable.map((r) => r.key), "accepted"))}>
                     Accept all not reviewed ({acceptable.length})</button>
-                  <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || !generatable.length}
+                  <button type="button" className="ssa-btn ssa-btn--sm ssa-btn--primary" disabled={!!busy || anyRow || !generatable.length}
                     onClick={() => run("gen-all", () => specAnalysisClient.generate(project.id, stage, generatable.map((r) => r.key)))}>
                     {busy === "gen-all" ? L.busy : `${L.genAll} (${generatable.length})`}</button>
                 </div>

@@ -101,6 +101,38 @@ describe("System specification analysis", () => {
     expect(drawer).toHaveTextContent("VCU_MCU_EnaReq == 1 (Enable) within 100 ms");
   });
 
+  it("each requirement's buttons work on their own: accepted stays accepted, Withdraw takes it back", async () => {
+    // KARNEX 2026-12-09: a click froze every requirement's buttons, and Accept clicked again made it Not reviewed
+    let answer: (v: SpecView) => void = () => {};
+    calls = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.endsWith("/review")) return new Promise((res) => { answer = (v) => res(new Response(JSON.stringify(v), { status: 200 })); });
+      return ok(viewOf([R1(), R3()], "swdesign"));
+    }));
+    render(<SpecAnalysisArea project={project} stage="swdesign" />);
+    const row3 = () => screen.getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
+    const row1 = () => screen.getByText(/On HW_KL15_In/).closest("li") as HTMLElement;
+    await screen.findByText(/When BMS_ContactorSts/);
+    await userEvent.click(within(row3()).getByRole("button", { name: "Accept for development" }));
+    // at once: this requirement is accepted, its button is off and it is writing its software requirement …
+    expect(within(row3()).getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
+    expect(within(row3()).getByText("Writing its software requirement…")).toBeInTheDocument();
+    // … while the other requirement's buttons still work
+    expect(within(row1()).getByRole("button", { name: "Accept for development" })).toBeEnabled();
+    expect(within(row1()).getByRole("button", { name: "Not for software" })).toBeEnabled();
+    const swr = { id: "SWR_PWR_003", text: "x", swc: "SWC_Pwr", runnable: "Run_Pwr_10ms", periodMs: 10, asil: "", code: "", dem: [], ports: [] };
+    answer(viewOf([R1(), R3({ status: "accepted", links: { swr, hash: "PWR-REQ-003", by: "", at: "", baselineId: "BL-001" } })], "swdesign"));
+    expect(await within(row3()).findByRole("button", { name: "SWC_Pwr.Run_Pwr_10ms" })).toBeInTheDocument();
+    expect(within(row3()).getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
+    // a wrong decision is taken back with Withdraw
+    await userEvent.click(within(row3()).getByRole("button", { name: "Withdraw" }));
+    expect(last()).toMatchObject({ url: "/api/projects/p1/spec-analysis/swdesign/review", body: { keys: ["PWR:PWR-REQ-003"], status: "" } });
+    expect(within(row3()).getByRole("button", { name: "Accept for development" })).toBeDisabled();   // until the server answers
+    answer(viewOf([R1(), R3()], "swdesign"));
+    expect(await within(row3()).findByRole("button", { name: "Accept for development" })).toBeEnabled();
+  });
+
   it("sends a question with the review note as its first draft", async () => {
     const q: SpecQuestion = { id: "Q-001", stage: "vv", key: "PWR:PWR-REQ-003", reqId: "PWR-REQ-003", feature: "Power Mode Management", featureCode: "PWR",
       document: "", where: "", requirement: "", baselineId: "BL-001", baselineLabel: "SYS-BL v1.2", text: "PWR_tX?", by: "Asha", at: "",
@@ -118,7 +150,7 @@ describe("System specification analysis", () => {
     const row2 = screen.getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
     expect(within(row2).getByText("Question open")).toBeInTheDocument();
     expect(within(row2).getByRole("button", { name: "Accept for test" })).toBeDisabled();
-    expect(within(row2).getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
+    expect(within(row2).getByRole("button", { name: "Withdraw question" })).toBeInTheDocument();
   });
 
   it("Software Design shows the software requirement with its SWC, runnable and ports", async () => {
@@ -126,7 +158,8 @@ describe("System specification analysis", () => {
       ports: [{ port: "R_BMS_ContactorSts", direction: "require" as const, signal: "BMS_ContactorSts", route: "Com Rx · 0x2A0 BMS_Sts1 (PT-CAN)" }] };
     serve(() => viewOf([R3({ status: "accepted", links: { swr, hash: "h", by: "", at: "", baselineId: "BL-001" } })], "swdesign"));
     render(<SpecAnalysisArea project={project} stage="swdesign" />);
-    expect(await screen.findByRole("button", { name: "Not for software" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Withdraw" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "SWC_Pwr.Run_Pwr_10ms" }));
     const drawer = screen.getByRole("complementary", { name: "Software requirement" });
     expect(drawer).toHaveTextContent("SWR_PWR_003");

@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,21 @@ MAX_QUESTION = 2000
 
 class SpecError(ValueError):
     pass
+
+
+# each review reads spec_analysis.json, changes it and writes it back: two clicks on two requirements at the same time
+# must not lose one (KARNEX, 2026-12-09: each requirement's buttons work on their own)
+_LOCK = threading.RLock()
+
+
+def _locked(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def run(*a, **k):
+        with _LOCK:
+            return fn(*a, **k)
+    return run
 
 
 def _now() -> str:
@@ -513,6 +529,7 @@ def _coverage(r: dict, tests: dict[str, str]) -> None:
         r["coverage"] = "draft"
 
 
+@_locked
 def view(project_id: str, stage: str, base: Path | None = None) -> dict:
     stage = _stage(stage)
     inp, feats = _read_stage(project_id, stage, base)
@@ -655,6 +672,7 @@ def _flat(feats: list[dict]) -> dict[str, dict]:
     return {r["key"]: {**r, "feature": f["name"], "featureCode": f["code"]} for f in feats for r in f["requirements"]}
 
 
+@_locked
 def sync(project_id: str, stage: str, by: str = "", base: Path | None = None) -> dict:
     """The stage moved to a newer baseline: compare its requirements with the baseline the work was on, keep the
     changes to accept, and (V&V) carry the unchanged reviewed / approved test cases over."""
@@ -717,6 +735,7 @@ def sync(project_id: str, stage: str, by: str = "", base: Path | None = None) ->
     return view(project_id, stage, base)
 
 
+@_locked
 def accept_changes(project_id: str, stage: str, keys: list[str] | None, by: str = "", base: Path | None = None) -> dict:
     """The tester accepts changes of the last sync (None: every open one). An added or changed requirement is accepted
     as it is now (pending test specification until a test case of it is approved); a removed one retires its tests."""
@@ -757,6 +776,7 @@ def accept_changes(project_id: str, stage: str, keys: list[str] | None, by: str 
 
 # ----------------------------------------------------------------------------- review and questions
 
+@_locked
 def review(project_id: str, stage: str, keys: list[str], status: str, by: str = "", base: Path | None = None) -> dict:
     stage = _stage(stage)
     if status not in ("accepted", "na", ""):
@@ -780,9 +800,17 @@ def review(project_id: str, stage: str, keys: list[str], status: str, by: str = 
             if i["key"] == k and i["kind"] != "removed" and i["status"] == "open" and status:
                 i.update(status="accepted", by=by[:80], at=_now())
     _save(project_id, st, base)
+    if stage == "swdesign" and status == "accepted":
+        # accepted for development: its software requirement is written straight away and shows in Software
+        # requirements (KARNEX, 2026-12-09); one already written for this text is kept as it is
+        todo = [k for k in keys if not (st["stages"][stage]["links"].get(k) or {}).get("swr")
+                or st["stages"][stage]["links"][k].get("hash") != current[k]["hash"]]
+        if todo:
+            return generate(project_id, stage, todo, by, base)
     return view(project_id, stage, base)
 
 
+@_locked
 def ask(project_id: str, stage: str, key: str, text: str, by: str = "", base: Path | None = None) -> dict:
     stage = _stage(stage)
     text = (text or "").strip()
@@ -808,6 +836,7 @@ def ask(project_id: str, stage: str, key: str, text: str, by: str = "", base: Pa
     return view(project_id, stage, base)
 
 
+@_locked
 def withdraw(project_id: str, qid: str, by: str = "", base: Path | None = None) -> dict:
     st = _load(project_id, base)
     q = next((x for x in st["questions"] if x["id"] == qid), None)
@@ -823,6 +852,7 @@ def withdraw(project_id: str, qid: str, by: str = "", base: Path | None = None) 
     return view(project_id, q["stage"], base)
 
 
+@_locked
 def answer(project_id: str, qid: str, text: str, outcome: str, by: str = "", base: Path | None = None) -> dict:
     """System Engineering answers. no_change: the question closes in this baseline and the requirement waits for its
     review again ("answered"). changed: the requirement changes in the live draft and comes with the next baseline,
@@ -982,12 +1012,16 @@ def _hw_design(f: dict, r: dict, n: int, design) -> dict:
             "note": "" if design else "No hardware architecture yet: the elements are filled in once it is designed."}
 
 
+@_locked
 def generate(project_id: str, stage: str, keys: list[str], by: str = "", base: Path | None = None) -> dict:
     from app.generate import test_spec
 
     stage = _stage(stage)
-    inp = _stage_inputs(project_id, stage, base)
-    feats = _stage_features(inp, stage)
+    if stage == "vv":
+        inp = _stage_inputs(project_id, stage, base)        # the test specification needs the features themselves
+        feats = _stage_features(inp, stage)
+    else:
+        inp, feats = _read_stage(project_id, stage, base)   # what was read of the baseline is enough
     st = _load(project_id, base)
     sst = st["stages"][stage]
     spec = None

@@ -447,3 +447,19 @@ def test_a_baseline_is_read_once_then_kept(proj, monkeypatch):
     # reviews still show at once: they are not part of what is kept
     sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "accepted", base=proj)
     assert _reqs(sa.view("p1", "swdesign", base=proj))["PWR-REQ-003"]["status"] == "accepted" and calls == []
+
+
+def test_accepted_for_development_writes_its_software_requirement(proj):
+    """KARNEX 2026-12-09: "Once User Accepted then status should be mainted and these accpeted requirement should write
+    the Software Requirement under the Software Requirement section"; withdrawing takes the acceptance back."""
+    from app.services import sw_requirements as swr
+    v = sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "accepted", base=proj)
+    r = _reqs(v)["PWR-REQ-003"]
+    assert r["status"] == "accepted" and r["links"]["swr"]["id"].startswith("SWR_PWR_")
+    rows = lambda: [x for f in swr.view("p1", base=proj)["features"] for x in f["requirements"]]  # noqa: E731
+    assert any(x["parentKey"] == "PWR:PWR-REQ-003" for x in rows())
+    assert _reqs(sa.view("p1", "swdesign", base=proj))["PWR-REQ-003"]["status"] == "accepted"
+    # withdrawn: not reviewed again; its software requirement waits for the acceptance (orphan)
+    v = sa.review("p1", "swdesign", ["PWR:PWR-REQ-003"], "", base=proj)
+    assert _reqs(v)["PWR-REQ-003"]["status"] == ""
+    assert next(x for x in rows() if x["parentKey"] == "PWR:PWR-REQ-003")["orphan"]
