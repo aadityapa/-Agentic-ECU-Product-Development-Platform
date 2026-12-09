@@ -245,8 +245,24 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
   const issues = view.checks.filter((c) => c.level !== "ok").length;
   const errors = view.checks.filter((c) => c.level === "error").length;
   const tile = (ok: boolean | null) => (ok === null ? "ideb__warn" : ok ? "ideb__ok" : "ideb__err");
-  const ideOk = view.installed.ide ? ["ok", "unknown"].includes(view.installed.ide.status) : false;
-  const tcOk = view.installed.compiler ? ["ok", "unknown"].includes(view.installed.compiler.status) : false;
+  // the hosted site's server is not the engineer's PC: there the tiles follow Check this PC, not the server
+  // (KARNEX, 2026-12-09: the tiles said not installed while sections 3 and 4 showed versions)
+  const ideOk: boolean | null = view.hosted ? (ideHit ? true : checkedAt ? false : null)
+    : view.installed.ide ? ["ok", "unknown"].includes(view.installed.ide.status) : false;
+  const tcOk: boolean | null = view.hosted ? (tcHit ? true : checkedAt ? false : null)
+    : view.installed.compiler ? ["ok", "unknown"].includes(view.installed.compiler.status) : false;
+  const ideTile = view.hosted ? (ideHit ? `installed on this PC${ideHit.version ? ` ${ideHit.version}` : ""}` : checkedAt ? "not installed on this PC" : "not checked on this PC yet")
+    : view.installed.ide?.found ? `installed ${view.installed.ide.version}` : "not installed here";
+  const tcTile = view.hosted ? (tcHit ? `installed on this PC${tcHit.version ? ` ${tcHit.version}` : ""}` : checkedAt ? "not installed on this PC" : "not checked on this PC yet")
+    : view.installed.compiler?.found ? `installed ${view.installed.compiler.version}` : "not installed here";
+  // the version boxes hold the version the project asks for; this says what this PC has next to it
+  const pcNote = (hit: { version: string } | null, want: string) =>
+    !checkedAt ? { cls: "ideb__warn", text: "Not checked on this PC yet" }
+      : !hit ? { cls: "ideb__err", text: "Not installed on this PC" }
+        : hit.version && want && hit.version !== want ? { cls: "ideb__warn", text: `This PC has version ${hit.version}` }
+          : { cls: "ideb__ok", text: `Installed on this PC${hit.version ? ` (${hit.version})` : ""}` };
+  const ideNote = pcNote(ideHit, cur.ideVersion);
+  const tcNote = pcNote(tcHit, cur.compilerVersion);
 
   return (
     <div className="ideb denv" data-testid="dev-env">
@@ -319,10 +335,10 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
             <div className="ideb__tilen">{kstack ? kstack.text : "Checking the K-Stack agent…"}</div></div>
           <div className="ideb__tile"><div className="ideb__k">IDE</div>
             <div className={`ideb__tilev ${tile(ideOk)}`}>{ideDef?.label ?? cur.ide}</div>
-            <div className="ideb__tilen">{view.installed.ide?.found ? `installed ${view.installed.ide.version}` : "not installed here"}</div></div>
+            <div className="ideb__tilen">{ideTile}</div></div>
           <div className="ideb__tile"><div className="ideb__k">Compiler</div>
             <div className={`ideb__tilev ${tile(tcOk)}`}>{tcDef?.label ?? cur.toolchain}</div>
-            <div className="ideb__tilen">{view.installed.compiler?.found ? `installed ${view.installed.compiler.version}` : "not installed here"}</div></div>
+            <div className="ideb__tilen">{tcTile}</div></div>
           <div className="ideb__tile"><div className="ideb__k">Environment</div>
             <div className={`ideb__tilev ${errors ? "ideb__err" : issues ? "ideb__warn" : "ideb__ok"}`}>{issues ? `${issues} to look at` : "Ready to build"}</div>
             <div className="ideb__tilen">MCU {view.mcu || "not chosen"}</div></div>
@@ -400,9 +416,10 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                 ))}
               </div>
               <div className="denv__grid">
-                <label className="ideb__lbl">IDE version
+                <label className="ideb__lbl">IDE version for the project
                   <input className="ideb__input" list="denv-iv" value={cur.ideVersion} placeholder={ideVersions[0] || "Version"} onChange={(e) => set({ ideVersion: e.target.value })} />
-                  <datalist id="denv-iv">{ideVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
+                  <datalist id="denv-iv">{ideVersions.map((v) => <option key={v} value={v} />)}</datalist>
+                  <span className={`ideb__small ${ideNote.cls}`} data-testid="ide-pc-note">{ideNote.text}</span></label>
                 <label className="ideb__lbl">Configuration
                   <select className="ideb__input" value={cur.configuration} onChange={(e) => set({ configuration: e.target.value })}>
                     <option>Debug</option><option>Release</option></select></label>
@@ -439,9 +456,10 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                       return <option key={t.id} value={t.id}>{t.label}{f?.found ? ` (found ${f.version || ""})`.replace(" )", ")") : ""}</option>;
                     })}
                   </select></label>
-                <label className="ideb__lbl">Compiler version
+                <label className="ideb__lbl">Compiler version for the project
                   <input className="ideb__input" list="denv-cv" value={cur.compilerVersion} placeholder={compilerVersions[0] || "Version"} onChange={(e) => set({ compilerVersion: e.target.value })} />
-                  <datalist id="denv-cv">{compilerVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
+                  <datalist id="denv-cv">{compilerVersions.map((v) => <option key={v} value={v} />)}</datalist>
+                  <span className={`ideb__small ${tcNote.cls}`} data-testid="tc-pc-note">{tcNote.text}</span></label>
                 <label className="ideb__lbl denv__wide">Compiler path
                   <input className="ideb__input ideb__mono" readOnly value={tcHit ? tcHit.path : checkedAt ? "Not found on this PC" : "Not checked yet: Check if installed"} /></label>
               </div>

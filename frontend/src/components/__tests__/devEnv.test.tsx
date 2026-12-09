@@ -166,6 +166,10 @@ describe("Development Environment Setup", () => {
     serve({ ...base, "GET /api/projects/p1/dev-env": () => view({ hosted: true, configured: { configured: false, at: "", by: "", how: "" } }) });
     const user = userEvent.setup();
     render(<DevEnvArea project={project} />);
+    // the server is not this PC: before a check, the tiles and the version boxes say so instead of "not installed here"
+    expect(await screen.findByTestId("ide-pc-note")).toHaveTextContent("Not checked on this PC yet");
+    expect(screen.getAllByText("not checked on this PC yet")).toHaveLength(2);
+    expect(screen.queryByText("not installed here")).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Check this PC" }));
     const box = await screen.findByRole("group", { name: "Check this PC without the agent" });
     expect(box).toHaveTextContent("The K-Stack agent on this PC (2.0.50.0) cannot check the PC yet.");
@@ -179,8 +183,14 @@ describe("Development Environment Setup", () => {
     // each section says whether its tool is installed, with the version found
     expect(screen.getByRole("status", { name: "IDE on this PC" })).toHaveTextContent("S32 Design Studio is installed · version 3.6");
     expect(screen.getByRole("status", { name: "Compiler on this PC" })).toHaveTextContent("ARM GCC was not found on this PC.");
+    // next to the project's versions: what this PC has (KARNEX, 2026-12-09)
+    expect(screen.getByTestId("tc-pc-note")).toHaveTextContent("Not installed on this PC");
+    expect(screen.getByText("not installed on this PC")).toBeInTheDocument();
+    expect(screen.getByText("installed on this PC 3.6")).toBeInTheDocument();
+    expect(screen.getByTestId("ide-pc-note")).toHaveTextContent("This PC has version 3.6");
     await user.click(within(screen.getByRole("status", { name: "IDE on this PC" })).getByRole("button", { name: "Use version 3.6" }));
     expect(screen.getByDisplayValue("3.6")).toBeInTheDocument();
+    expect(screen.getByTestId("ide-pc-note")).toHaveTextContent("Installed on this PC (3.6)");
     expect(screen.getAllByText(/KARNEX-PC/).length).toBeGreaterThan(0);
   });
 
