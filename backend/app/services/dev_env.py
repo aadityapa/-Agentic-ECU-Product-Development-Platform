@@ -202,7 +202,7 @@ class DevEnvService:
             "mcu": getattr(sel, "mcu", "") if sel else "",
             "settings": {"ide": env["ide"], "toolchain": env["toolchain"], "configuration": env["configuration"],
                          "ideVersion": env["ideVersion"], "compilerVersion": env["compilerVersion"], "sipPath": env["sipPath"],
-                         "workspaceFolder": getattr(ws, "workspace", "") if ws else ""},
+                         "workspaceFolder": self._workspace_shown(ws)},
             "installed": {"ide": ide_row, "compiler": tc_row},
             "ides": ides,
             "installations": inst,
@@ -211,6 +211,17 @@ class DevEnvService:
             "record": {"id": mark["id"], "fingerprint": mark["fingerprint"], "short": mark["short"], "text": mark["text"],
                        "history": list(reversed(rec["history"]))[:20]},
         }
+
+    @staticmethod
+    def _workspace_shown(ws) -> str:
+        """The IDE workspace folder as the engineer sees it: on the hosted site under the project folder on their PC."""
+        path = getattr(ws, "workspace", "") if ws else ""
+        root, client = (getattr(ws, "root", "") or ""), (getattr(ws, "clientRoot", "") or "")
+        if hosted() and client and path and root and Path(path).is_relative_to(Path(root)):
+            sep = "\\" if "\\" in client or ":" in client else "/"
+            rel = Path(path).relative_to(Path(root)).parts
+            return client.rstrip("\\/") + "".join(sep + p for p in rel)
+        return path
 
     def _checks(self, env, ws, sel, ide_row, tc_row, folders, created, state) -> list[dict]:
         out: list[dict] = []

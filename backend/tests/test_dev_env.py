@@ -235,3 +235,16 @@ def test_status_api(env, tmp_path):
         assert c.get("/api/projects/missing/dev-env/status").status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_hosted_site_shows_the_workspace_folder_under_the_project_folder_on_the_pc(monkeypatch, tmp_path):
+    """KARNEX 2026-12-09 screenshot: the IDE workspace folder read /data/projects/<id>/files/BYD_VCU/03_Workspace."""
+    from types import SimpleNamespace
+
+    from app.services.dev_env import DevEnvService
+    root = tmp_path / "files" / "BYD_VCU"
+    ws = SimpleNamespace(root=str(root), workspace=str(root / "03_Workspace"), clientRoot="D:\\KARNEX AI\\VCU\\BYD_VCU")
+    monkeypatch.setenv("ECU_HOSTED", "1")
+    assert DevEnvService._workspace_shown(ws) == "D:\\KARNEX AI\\VCU\\BYD_VCU\\03_Workspace"
+    monkeypatch.delenv("ECU_HOSTED")
+    assert DevEnvService._workspace_shown(ws) == str(root / "03_Workspace")

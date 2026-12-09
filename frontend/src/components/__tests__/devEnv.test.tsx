@@ -171,11 +171,28 @@ describe("Development Environment Setup", () => {
     expect(box).toHaveTextContent("The K-Stack agent on this PC (2.0.50.0) cannot check the PC yet.");
     expect(within(box).getByRole("link", { name: "Download Check-this-PC.bat" })).toHaveAttribute("href", "/api/workspace/check-this-pc.bat");
     const json = JSON.stringify({ computer: "KARNEX-PC", at: "2026-12-08T20:40:00", complete: true,
-      tools: [{ kind: "kstack", id: "kstack", label: "K-Stack", path: "C:\\KSTACK 2.0.50\\KstackConfigurator.exe", version: "2.0.50.0" }] });
+      tools: [{ kind: "kstack", id: "kstack", label: "K-Stack", path: "C:\\KSTACK 2.0.50\\KstackConfigurator.exe", version: "2.0.50.0" },
+        { kind: "platform", id: "s32ds", label: "S32 Design Studio", path: "C:\\NXP\\S32DS.3.6\\eclipse\\s32ds.exe", version: "" }] });
     await user.upload(within(box).getByLabelText("Result file"), new File([json], "ECU-Tools.json", { type: "application/json" }));
     expect(await screen.findByDisplayValue("C:\\KSTACK 2.0.50\\KstackConfigurator.exe")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Check this PC without the agent" })).not.toBeInTheDocument();
+    // each section says whether its tool is installed, with the version found
+    expect(screen.getByRole("status", { name: "IDE on this PC" })).toHaveTextContent("S32 Design Studio is installed · version 3.6");
+    expect(screen.getByRole("status", { name: "Compiler on this PC" })).toHaveTextContent("ARM GCC was not found on this PC.");
+    await user.click(within(screen.getByRole("status", { name: "IDE on this PC" })).getByRole("button", { name: "Use version 3.6" }));
+    expect(screen.getByDisplayValue("3.6")).toBeInTheDocument();
     expect(screen.getAllByText(/KARNEX-PC/).length).toBeGreaterThan(0);
+  });
+
+  it("says per section whether the chosen IDE and compiler are installed on this PC (PC app)", async () => {
+    const calls = serve({ ...base, "POST /api/ide/installations/scan": () => view().installations,
+      "POST /api/workspace/scan-tools": () => ({ defaultLocation: "", folders: [], platforms: [], canBrowse: false, hosted: false, kstack: [] }) });
+    const user = userEvent.setup();
+    render(<DevEnvArea project={project} />);
+    expect(await screen.findByRole("status", { name: "IDE on this PC" })).toHaveTextContent("S32 Design Studio is installed · version 3.5 · C:/NXP/S32DS.3.5/eclipse/s32ds.exe");
+    expect(screen.getByRole("status", { name: "Compiler on this PC" })).toHaveTextContent("ARM GCC is installed · version 10.2.0");
+    await user.click(within(screen.getByRole("status", { name: "Compiler on this PC" })).getByRole("button", { name: "Check if installed" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /api/ide/installations/scan")).toBe(true));
   });
 
   it("records the version of the K-Stack the agent connects to when none is stated", async () => {

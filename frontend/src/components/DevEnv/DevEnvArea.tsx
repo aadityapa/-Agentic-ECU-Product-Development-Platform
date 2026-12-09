@@ -154,6 +154,18 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
   const compilerVersions = uniq([instTc?.found ? instTc.version : "",
     ...foundOf("compiler", (l) => !!tcDef && l.toLowerCase().includes(tcDef.label.toLowerCase().split(" ")[0])),
     ...(COMPILER_VERSIONS[COMPILER_NAME[cur.toolchain] ?? ""] ?? [])]);
+  // what Check this PC found for the chosen IDE and compiler: the PC app scans itself (installations), the hosted site
+  // reads the agent's or Check-this-PC.bat's list (KARNEX, 2026-12-09: a check button per section, with the version found)
+  const compilerWord = (tcDef?.label ?? "").toLowerCase().split(" ")[0];
+  const ideHit: { path: string; version: string } | null = view.hosted
+    ? (() => { const t = (scan?.tools ?? []).find((x) => x.kind === "platform" && x.id === cur.ide); return t ? { path: t.path, version: versionOf(t) } : null; })()
+    : instIde?.found ? { path: instIde.path, version: instIde.version } : null;
+  const tcHit: { path: string; version: string } | null = view.hosted
+    ? (() => { const t = (scan?.tools ?? []).find((x) => x.kind === "compiler" && !!compilerWord && x.label.toLowerCase().includes(compilerWord)); return t ? { path: t.path, version: versionOf(t) } : null; })()
+    : instTc?.found ? { path: instTc.path, version: instTc.version } : null;
+  const checkedAt = view.hosted ? (scan ? `${scan.computer ? `${scan.computer}, ` : ""}${(scan.at ?? "").replace("T", " ").slice(0, 16)}`.replace(/, $/, "") || "this PC" : "")
+    : view.installations.at ? `${view.installations.computer ? `${view.installations.computer}, ` : ""}${view.installations.at.replace("T", " ").slice(0, 16)}`
+      : view.installations.ides.some((i) => i.found) ? "this PC" : "";
   const kstackFound = uniq([...kstackPaths, ...(scan?.tools ?? []).filter((t) => t.kind === "kstack").map((t) => t.path)]);
   const kstackVersions = uniq([kstack?.version ?? "", ...(scan?.tools ?? []).filter((t) => t.kind === "kstack").map(versionOf)]);
 
@@ -400,6 +412,18 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                   <input className="ideb__input ideb__mono" readOnly value={view.settings.workspaceFolder || "Made with the project folder (03_Workspace)"} /></label>
               </div>
               </fieldset>
+              <div className="denv__found" role="status" aria-label="IDE on this PC">
+                {!checkedAt ? <span>Not checked on this PC yet.</span>
+                  : ideHit ? <span className="ideb__ok">{ideDef?.label ?? "The IDE"} is installed{ideHit.version ? ` · version ${ideHit.version}` : ""} · {ideHit.path}</span>
+                  : <span className="ideb__err">{ideDef?.label ?? "The IDE"} was not found on this PC.</span>}
+                {checkedAt && <span className="ideb__small"> (checked {checkedAt})</span>}
+                <span className="denv__grow" />
+                {ideHit && ideHit.version && ideHit.version !== cur.ideVersion && !locked && (
+                  <button type="button" className="ideb__btn" onClick={() => set({ ideVersion: ideHit!.version })}>Use version {ideHit.version}</button>
+                )}
+                <button type="button" className="ideb__btn" disabled={!!busy} aria-busy={busy === "scan"} onClick={() => void checkPc()}>
+                  {busy === "scan" ? "Checking…" : "Check if installed"}</button>
+              </div>
               <p className="ideb__small" style={{ margin: 0 }}>Supported: {ideDef?.rangeText || "any version"}. Apply to project makes the IDE project for this IDE.</p>
             </section>
 
@@ -419,9 +443,21 @@ export function DevEnvArea({ project, onOpenTab }: { project: Project; onOpenTab
                   <input className="ideb__input" list="denv-cv" value={cur.compilerVersion} placeholder={compilerVersions[0] || "Version"} onChange={(e) => set({ compilerVersion: e.target.value })} />
                   <datalist id="denv-cv">{compilerVersions.map((v) => <option key={v} value={v} />)}</datalist></label>
                 <label className="ideb__lbl denv__wide">Compiler path
-                  <input className="ideb__input ideb__mono" readOnly value={instTc?.found ? instTc.path : "Not found on this PC"} /></label>
+                  <input className="ideb__input ideb__mono" readOnly value={tcHit ? tcHit.path : checkedAt ? "Not found on this PC" : "Not checked yet: Check if installed"} /></label>
               </div>
               </fieldset>
+              <div className="denv__found" role="status" aria-label="Compiler on this PC">
+                {!checkedAt ? <span>Not checked on this PC yet.</span>
+                  : tcHit ? <span className="ideb__ok">{tcDef?.label ?? "The compiler"} is installed{tcHit.version ? ` · version ${tcHit.version}` : ""} · {tcHit.path}</span>
+                  : <span className="ideb__err">{tcDef?.label ?? "The compiler"} was not found on this PC.</span>}
+                {checkedAt && <span className="ideb__small"> (checked {checkedAt})</span>}
+                <span className="denv__grow" />
+                {tcHit && tcHit.version && tcHit.version !== cur.compilerVersion && !locked && (
+                  <button type="button" className="ideb__btn" onClick={() => set({ compilerVersion: tcHit!.version })}>Use version {tcHit.version}</button>
+                )}
+                <button type="button" className="ideb__btn" disabled={!!busy} aria-busy={busy === "scan"} onClick={() => void checkPc()}>
+                  {busy === "scan" ? "Checking…" : "Check if installed"}</button>
+              </div>
               <p className={`ideb__small ${instTc && !instTc.found && !view.hosted ? "ideb__err" : ""}`} style={{ margin: 0 }}>
                 Supported: {tcDef?.rangeText || "any version"}.{instTc && !instTc.found && !view.hosted ? " Not found on this PC: install it, choose another, or set its path. Build stays blocked until then." : ""}</p>
             </section>
