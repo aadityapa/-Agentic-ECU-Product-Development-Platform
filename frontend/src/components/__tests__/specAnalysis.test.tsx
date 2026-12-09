@@ -133,6 +133,44 @@ describe("System specification analysis", () => {
     expect(await within(row3()).findByRole("button", { name: "Accept for development" })).toBeEnabled();
   });
 
+  it.each([
+    ["vv", "Accept for test", "Not testable"],
+    ["hwdesign", "Accept for hardware", "Not for hardware"],
+  ] as const)("%s works the same: each requirement on its own, Accepted stays, Withdraw, Question", async (stage, accept, na) => {
+    // KARNEX 2026-12-09: "Same issue with System Specification Analysis Stage under the Hardware Design and Validation &
+    // Verification Tab too … for this Accept Button, Question"
+    const v = (reqs: SpecRequirement[]) => ({ ...viewOf(reqs), stage, stageLabel: stage === "vv" ? "Validation & Verification" : "Hardware Design" });
+    let answer: (x: SpecView) => void = () => {};
+    calls = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.endsWith("/review") || url.endsWith("/question")) return new Promise((res) => { answer = (x) => res(new Response(JSON.stringify(x), { status: 200 })); });
+      return ok(v([R1(), R3()]));
+    }));
+    render(<SpecAnalysisArea project={project} stage={stage} />);
+    const row3 = () => screen.getByText(/When BMS_ContactorSts/).closest("li") as HTMLElement;
+    const row1 = () => screen.getByText(/On HW_KL15_In/).closest("li") as HTMLElement;
+    await screen.findByText(/When BMS_ContactorSts/);
+    await userEvent.click(within(row3()).getByRole("button", { name: accept }));
+    expect(within(row3()).getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
+    expect(within(row1()).getByRole("button", { name: accept })).toBeEnabled();         // the other requirement is not held
+    expect(within(row1()).getByRole("button", { name: "Question" })).toBeEnabled();
+    expect(within(row1()).getByRole("button", { name: na })).toBeEnabled();
+    answer(v([R1(), R3({ status: "accepted" })]));
+    await waitFor(() => expect(within(row3()).queryByText("Saving…")).not.toBeInTheDocument());
+    expect(within(row3()).getByRole("button", { name: "PWR-REQ-003: Accepted" })).toBeDisabled();
+    await userEvent.click(within(row3()).getByRole("button", { name: "Withdraw" }));
+    expect(last()).toMatchObject({ url: `/api/projects/p1/spec-analysis/${stage}/review`, body: { keys: ["PWR:PWR-REQ-003"], status: "" } });
+    answer(v([R1(), R3()]));
+    expect(await within(row3()).findByRole("button", { name: accept })).toBeEnabled();
+    // a question on one requirement leaves the other free
+    await userEvent.click(within(row1()).getByRole("button", { name: "Question" }));
+    await userEvent.type(within(row1()).getByRole("textbox", { name: "Question on PWR-REQ-001" }), "Which wake sources?");
+    await userEvent.click(within(row1()).getByRole("button", { name: "Send to System Engineering" }));
+    expect(last()?.url).toBe(`/api/projects/p1/spec-analysis/${stage}/question`);
+    expect(within(row3()).getByRole("button", { name: accept })).toBeEnabled();
+  });
+
   it("Software Design: Generate shows the software design as a draft; confirmed, it goes to Software requirements", async () => {
     // KARNEX 2026-12-09: "software requirement should be design by clicking on the button Generate Software Design. Here it
     // should show the software design requirement once user confirm then it should pushed to the Software Requirement section"
