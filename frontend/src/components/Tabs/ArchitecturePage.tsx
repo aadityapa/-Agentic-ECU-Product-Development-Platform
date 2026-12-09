@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Project } from "../../types/project";
-import type { EcuArchitecture, Swc, BswModule, McalModule } from "../../types/ecuArch";
+import type { EcuArchitecture, Swc, BswModule, McalModule, PortChoice, PortMapRow, PortSignals } from "../../types/ecuArch";
 import { ecuArchClient } from "../../api/ecuArchClient";
 import { AiProgress } from "../AiProgress";
 
@@ -133,6 +133,8 @@ export function ArchitecturePage({ project, onOpenTab }: { project: Project; onO
         </div>
       </fieldset>
 
+      <PortMapping arch={arch} projectId={project.id} onArch={setArch} onOpenTab={onOpenTab} />
+
       <div className="ecub__actions" style={{ margin: "6px 0 12px" }}>
         {saved && <span className="chip chip--ok">Saved</span>}
         {arch.confirmed && <span className="chip chip--ok">confirmed</span>}
@@ -182,6 +184,134 @@ export function ArchitecturePage({ project, onOpenTab }: { project: Project; onO
         </fieldset>
       )}
     </div>
+  );
+}
+
+const STATUS: Record<PortMapRow["status"], string> = {
+  ok: "mapped", chosen: "chosen by you", check: "confirm", ambiguous: "ambiguous", direction: "wrong direction", missing: "not found", info: "not Com",
+};
+const KIND: Record<PortMapRow["kind"], string> = { network: "network", hardware: "H/W", feature: "SWC", diagnostic: "Dcm", nm: "CanNm" };
+
+// Every SWC port and the signal it carries (KARNEX, 2026-12-09: "While creating the Software Archiecture then it should show
+// the mapping of the actual Network signals or H/W Signals to the SWC modules"): the DBC / LDF signal of a network port,
+// the finalized hardware signal (IoHwAb) of a wired one, with an error or warning where it is ambiguous or not found and
+// a way to correct it. K-Stack's SWC stage maps and connects the ports from this mapping.
+function PortMapping({ arch, projectId, onArch, onOpenTab }: { arch: EcuArchitecture; projectId: string;
+  onArch: (a: EcuArchitecture) => void; onOpenTab?: (tab: string) => void }) {
+  const rows = arch.portMap ?? [];
+  const sum = arch.portSummary;
+  const problems = rows.filter((r) => r.level === "warning" || r.level === "error");
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [other, setOther] = useState<string | null>(null);           // the row whose "Other signal…" picker is open
+  const [signals, setSignals] = useState<PortSignals | null>(null);
+  if (!rows.length && !sum) return null;
+  const shown = (all || !problems.length ? rows : problems).slice(0, 400);
+  const keyOf = (r: PortMapRow) => `${r.swc}.${r.port}`;
+
+  const choose = async (r: PortMapRow, choice: PortChoice) => {
+    setBusy(keyOf(r));
+    setError(null);
+    try {
+      onArch(await ecuArchClient.choosePort(projectId, r.swc, r.port, choice));
+      setOther(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const openOther = async (r: PortMapRow) => {
+    setOther(keyOf(r));
+    if (!signals) {
+      try { setSignals(await ecuArchClient.portSignals(projectId)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    }
+  };
+  const pickCandidate = (r: PortMapRow, key: string) =>
+    void choose(r, r.kind === "hardware" ? { kind: "hardware", signal: key } : { kind: "network", key });
+
+  return (
+    <fieldset className="ecub__cat" aria-label="Port mapping">
+      <legend>Port mapping · SWC ports to network and hardware signals</legend>
+      <p className="ecub__hint">
+        {sum?.sources.length
+          ? <>Network database: {sum.sources.map((x) => `${x.document} (${[x.channel, x.node ? `node ${x.node}` : "node not set", `${x.signals} signals`].filter(Boolean).join(", ")})`
+            + (x.importable ? "" : " · not importable by K-Stack")).join(" · ")}. </>
+          : <>No network database (DBC / LDF) in the project. </>}
+        {onOpenTab && <button type="button" className="clarq__use" onClick={() => onOpenTab("kstack")}>Input files in K-Stack</button>}
+      </p>
+      {sum && (
+        <p className="arch__pm-sum">
+          {sum.ports} ports: <b>{sum.ok}</b> mapped{sum.info ? `, ${sum.info} served by Dcm / CanNm` : ""}
+          {sum.warnings ? <>, <span className="arch__pm-warn">{sum.warnings} to check</span></> : null}
+          {sum.errors ? <>, <span className="arch__pm-err">{sum.errors} error(s)</span></> : null}.
+          {" "}K-Stack maps and connects the ports from this mapping (Com signal, IoHwAb entry).
+        </p>
+      )}
+      {error && <p className="an__error" role="alert">{error}</p>}
+      {problems.length > 0 && (
+        <div className="ecub__actions" style={{ justifyContent: "flex-start" }}>
+          <button type="button" className={`btn${all ? "" : " btn--primary"}`} onClick={() => setAll(false)}>To correct ({problems.length})</button>
+          <button type="button" className={`btn${all ? " btn--primary" : ""}`} onClick={() => setAll(true)}>All ports ({rows.length})</button>
+        </div>
+      )}
+      <table className="arch__pm">
+        <thead><tr><th>SWC</th><th>Port</th><th>Signal it carries</th><th>Status</th><th>Correct</th></tr></thead>
+        <tbody>
+          {shown.map((r) => {
+            const k = keyOf(r);
+            const net = (signals?.network ?? []).filter((x) => !x.dir || x.dir === (r.direction === "out" ? "tx" : "rx"));
+            return (
+              <tr key={k} className={`arch__pm-row arch__pm-row--${r.level}`}>
+                <td>{r.swc}</td>
+                <td><code>{r.port}</code> <span className="ecub__opt">{r.direction === "out" ? "out" : "in"} · {KIND[r.kind]}</span></td>
+                <td>{r.target || "—"}{r.note && <div className="arch__pm-note">{r.note}</div>}</td>
+                <td><span className={`chip arch__pm-chip--${r.level}`}>{STATUS[r.status]}</span></td>
+                <td>
+                  {busy === k ? <span className="ecub__hint">Saving…</span> : (
+                    <div className="arch__pm-fix">
+                      {r.candidates.length > 0 && (
+                        <select aria-label={`Map ${k}`} value="" onChange={(e) => e.target.value && pickCandidate(r, e.target.value)}>
+                          <option value="">Choose…</option>
+                          {r.candidates.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                        </select>
+                      )}
+                      {(r.kind === "network" || r.kind === "hardware") && r.level !== "ok" && r.status !== "chosen" && (
+                        <button type="button" className="clarq__use" onClick={() => void openOther(r)}>Other signal…</button>
+                      )}
+                      {r.kind === "network" && (r.level === "error" || r.level === "warning") && (
+                        <button type="button" className="clarq__use" onClick={() => void choose(r, { kind: "feature" })}>Not on the network</button>
+                      )}
+                      {r.status === "chosen" && <button type="button" className="clarq__use" onClick={() => void choose(r, null)}>Undo</button>}
+                      {other === k && (
+                        <select aria-label={`Other signal for ${k}`} value="" onChange={(e) => {
+                          const v = e.target.value;
+                          if (!v) return;
+                          void choose(r, v.startsWith("hw:") ? { kind: "hardware", signal: v.slice(3) } : { kind: "network", key: v });
+                        }}>
+                          <option value="">{signals ? "Choose a signal…" : "Loading…"}</option>
+                          {net.length > 0 && <optgroup label="Network database">{net.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>}
+                          {(signals?.hardware.length ?? 0) > 0 && (
+                            <optgroup label="Finalized hardware signals">
+                              {signals!.hardware.map((x) => <option key={x.name} value={`hw:${x.name}`}>{x.name} ({x.kind}{x.iohwab ? ", IoHwAb" : ", no IoHwAb entry"})</option>)}
+                            </optgroup>
+                          )}
+                        </select>
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {shown.length === 0 && <tr><td colSpan={5} className="an__none">No ports yet.</td></tr>}
+        </tbody>
+      </table>
+      {(all || !problems.length ? rows : problems).length > shown.length && (
+        <p className="ecub__hint">The first {shown.length} are shown.</p>
+      )}
+    </fieldset>
   );
 }
 

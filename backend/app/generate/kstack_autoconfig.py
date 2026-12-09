@@ -309,6 +309,8 @@ def components(apps: list, sel, rows: list[dict]) -> tuple[list[dict], list[dict
             if sig.via in ("can", "lin", "net"):
                 # a network signal: mapped to its Com signal in K-Stack (signal.map, K-Stack 0209)
                 entry.update(Via=sig.via, Signal=sig.name)
+            elif sig.via == "hw":
+                entry.update(Wired=True, Signal=sig.name)       # a wired signal without its IoHwAb entry (port_map)
             (provides if out else requires).append(entry)
             if sig.via == "hw":
                 why = ("is not one of the finalized H/W signals" if hw is None
@@ -399,6 +401,10 @@ def merge_composition(old: dict, comps: list[dict], interfaces: list[dict], owne
             new_owned[name] = _sha(c)
     comp["Components"] = result
     names = {i.get("Name") for i in old.get("Interfaces", []) if isinstance(i, dict)}
+    # the IoHwAb service interfaces the ports use, also those the port mapping gave a port (app/generate/port_map.py)
+    used = {p.get("InterfaceName") for c in comps for k in ("Provides", "Requires") for p in c[k]}
+    interfaces = list(interfaces) + [i for i in SERVICE_INTERFACES.values()
+                                     if i["Name"] in used and all(x["Name"] != i["Name"] for x in interfaces)]
     comp["Interfaces"] = list(old.get("Interfaces", [])) + [i for i in interfaces if i["Name"] not in names]
     for k in ("DataTypes", "Connectors", "NetworkSignals"):
         comp.setdefault(k, [])

@@ -117,6 +117,10 @@ class ArchGenService:
         comps, swreq = kstack_swreq.apply(comps, swr_rows, len(every))
         comps, only = arch_from_stages.from_requirements(comps, swreq, apps)
         findings += only + ac.validate(comps)
+        # every port to its network database signal, hardware signal (IoHwAb), Dcm / CanNm or writer SWC; the
+        # engineer's corrections win (KARNEX, 2026-12-09)
+        pm_rows, pm_summary, pm_findings = self._port_map(project_id, ws, sel, comps, channels)
+        findings += [f for f in pm_findings if not f.get("port")]
         env = {}
         try:
             cur = DevEnvService(ws, data_dir).current(project_id)
@@ -147,6 +151,7 @@ class ArchGenService:
         arch.swcs, arch.rte, arch.bsw, arch.mcal = parts["swcs"], parts["rte"], parts["bsw"], parts["mcal"]
         arch.queries, arch.queriesResolved = [], True
         arch.source, arch.inputs, arch.findings = "stages", parts["inputs"], parts["findings"]
+        arch.portMap, arch.portSummary = pm_rows, pm_summary
         from app.models.project import utcnow_iso
         arch.builtAt = utcnow_iso()
         arch.provider, arch.model, arch.confirmed = "stages", None, False
@@ -159,6 +164,59 @@ class ArchGenService:
             category=AuditCategory.DECISION, action="arch_from_stages",
             detail=f"{len(arch.swcs)} SWC / {len(arch.bsw)} BSW / {len(arch.mcal)} MCAL from {label or 'the live draft'}"))
         return arch
+
+    def _port_map(self, project_id: str, ws, sel, comps: list[dict], channels: list[dict]) -> tuple[list[dict], dict, list[dict]]:
+        """(rows, summary, findings) of the port mapping; the ports of `comps` carry it afterwards."""
+        from app.generate import port_map
+
+        try:
+            wsp = ws.get(project_id)
+        except Exception:  # noqa: BLE001 - no project folder yet: no DBC / LDF to read
+            wsp = None
+        files = list(wsp.dbcFiles) if wsp else []
+        db = port_map.database(files, list(sel.hardware.networkNodes) if sel else [], getattr(sel, "ecuName", "") if sel else "")
+        rows, findings = port_map.apply(comps, db, list(sel.hardware.signals) if sel else [], channels,
+                                        port_map.load_choices(self.archs.data_dir, project_id),
+                                        has_cdd=any(d.kind == "cdd" for d in files))
+        return rows, port_map.summary(rows, db), findings
+
+    def port_signals(self, project_id: str) -> dict:
+        """What a port can be mapped to: the network database signals and the finalized hardware signals."""
+        from app.generate import kstack_autoconfig as ac
+        from app.generate import port_map
+        from app.generate.kstack_port import plan_port
+        from app.services.workspace_service import WorkspaceService
+
+        ws = WorkspaceService(self.projects, self.archs.data_dir)
+        sel = ws.selections.get(project_id)
+        try:
+            wsp = ws.get(project_id)
+        except Exception:  # noqa: BLE001
+            wsp = None
+        db = port_map.database(list(wsp.dbcFiles) if wsp else [], list(sel.hardware.networkNodes) if sel else [],
+                               getattr(sel, "ecuName", "") if sel else "")
+        served: set[str] = set()
+        if sel:
+            try:
+                served = {r["signal"] for r in ac.iohwab_rows(ac.channel_plan(sel, plan_port(sel.variantId, sel.hardware, sel.requirement)))}
+            except Exception:  # noqa: BLE001
+                served = set()
+        return {"network": [{"key": s["key"], "label": port_map.label(s), "dir": s["dir"]} for s in db["signals"]],
+                "hardware": [{"name": s.name, "kind": s.kind, "iohwab": s.name in served} for s in (sel.hardware.signals if sel else [])],
+                "sources": db["sources"]}
+
+    def choose_port(self, project_id: str, swc: str, port: str, choice: dict | None, by: str = "") -> EcuArchitecture:
+        """The engineer's mapping of one port (None: matched again), then the architecture built again with it."""
+        from app.generate import port_map
+        from app.models.project import utcnow_iso
+
+        if choice is not None and choice.get("kind") not in ("network", "hardware", "feature"):
+            raise ValueError("A port maps to a network signal, a hardware signal or another SWC.")
+        port_map.save_choice(self.archs.data_dir, project_id, f"{swc}.{port}", choice, by=by, at=utcnow_iso())
+        self.audit.log(project_id, AuditEvent(
+            category=AuditCategory.DECISION, action="port_map",
+            detail=f"{swc}.{port} → {(choice or {}).get('key') or (choice or {}).get('signal') or (choice or {}).get('kind') or 'matched again'}"))
+        return self.from_stages(project_id)
 
     # ------------------------------ context ------------------------------
     def _context(self, project_id: str) -> dict:

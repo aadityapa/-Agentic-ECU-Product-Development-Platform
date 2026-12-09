@@ -162,3 +162,7 @@ class EcuArchitecture(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)      # what was read from each stage
     findings: list[dict[str, Any]] = Field(default_factory=list)
     builtAt: str = ""
+    # every SWC port and the signal it carries: the network database signal (DBC / LDF), the finalized hardware signal
+    # and its IoHwAb entry, Dcm / CanNm, or the SWC that writes it, with what to correct (app/generate/port_map.py)
+    portMap: list[dict[str, Any]] = Field(default_factory=list)
+    portSummary: dict[str, Any] = Field(default_factory=dict)

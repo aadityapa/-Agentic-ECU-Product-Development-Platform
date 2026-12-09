@@ -951,7 +951,33 @@ class WorkspaceService:
         if approved:                     # the port checks again, on the SWCs as the requirements make them
             findings[:] = [f for f in findings if f not in before] + ac.validate(comps)
         findings += report["findings"]
+        report["portMap"] = self._port_map(project_id, comps, findings)
         return comps, report
+
+    def _port_map(self, project_id: str, comps: list[dict], findings: list[dict]) -> dict:
+        """Every port of K-Stack's plan to the signal the Software Architecture's port mapping gives it (the network
+        database signal, the IoHwAb entry of its hardware signal, Dcm / CanNm), with the engineer's corrections
+        (app/generate/port_map.py). The K-Stack agent maps and connects the ports from it."""
+        from app.generate import kstack_autoconfig as ac
+        from app.generate import port_map
+
+        sel = self.selections.get(project_id)
+        if not sel:
+            return {}
+        try:
+            wsp = self.get(project_id)
+        except Exception:  # noqa: BLE001
+            wsp = None
+        files = list(wsp.dbcFiles) if wsp else []
+        try:
+            rows = ac.channel_plan(sel, plan_port(sel.variantId, sel.hardware, sel.requirement))
+        except Exception:  # noqa: BLE001
+            rows = []
+        db = port_map.database(files, list(sel.hardware.networkNodes), getattr(sel, "ecuName", ""))
+        out, more = port_map.apply(comps, db, list(sel.hardware.signals), rows, port_map.load_choices(self.data_dir, project_id),
+                                   has_cdd=any(d.kind == "cdd" for d in files))
+        findings += more
+        return port_map.summary(out, db)
 
     def refresh(self, project_id: str) -> ProjectWorkspace | None:
         ws = self.get(project_id)

@@ -650,6 +650,28 @@ describe("K-Stack on this PC", () => {
     expect(fan.shared).toEqual([]);
   });
 
+  it("maps a port the Software Architecture mapped to K-Stack's network signal of exactly that message and name", () => {
+    // KARNEX 2026-12-09: "During the KSTACK SWC interface , use that understanding and map the ports"
+    const port = (Name: string, ComMessage: string, ComSignal: string) =>
+      ({ Name, Direction: 1, InterfaceName: "", Via: "can", Signal: Name, ComSignal, ComMessage, Channel: "CAN0", Database: "Vehicle.dbc" });
+    const plan = { interfaces: [], findings: [], components: [
+      { Name: "Pwr_SWC", Runnables: [], Provides: [], Requires: [port("CLU_Speed", "CLU_Sts2", "Speed"), port("BMS_HVReady", "BMS_Sts1", "BMS_HVReady"),
+        port("Odo", "IC_Sts", "Odo"), { Name: "Diag_ReadVin", Direction: 1, InterfaceName: "", Via: "can", OffBus: "Dcm" }] },
+    ] };
+    const sigs = [
+      { name: "Sig_CAN0_CLU_Sts_Speed", direction: "Rx", mappedPort: "" },
+      { name: "Sig_CAN0_CLU_Sts2_Speed", direction: "Rx", mappedPort: "" },
+      { name: "Sig_CAN0_BMS_Sts1_BMS_HVReady", direction: "Rx", mappedPort: "" },
+      { name: "Sig_CAN0_BMS_Sts2_BMS_HVReady2", direction: "Rx", mappedPort: "" },
+    ];
+    const r = networkSignalOps(plan as never, sigs);
+    expect(r.ops).toEqual([{ op: "signal.map", name: "Sig_CAN0_CLU_Sts2_Speed", port: "Pwr_SWC.CLU_Speed" },
+      { op: "signal.map", name: "Sig_CAN0_BMS_Sts1_BMS_HVReady", port: "Pwr_SWC.BMS_HVReady" }]);
+    expect(r.ambiguous).toEqual([]);
+    expect(r.missing).toEqual(["Pwr_SWC.Odo: K-Stack has no received network signal for IC_Sts.Odo (Vehicle.dbc): import Vehicle.dbc for this ECU's node in K-Stack"]);
+    expect(r.offBus).toEqual(["1 port(s) of diagnostic frames (CanTp / Dcm)"]);
+  });
+
   it("keeps SWC edits to K-Stack's rules: unknown operations and fields, and missing or disallowed required values", () => {
     const schema = { operations: [{ op: "port.add", fields: [{ name: "swc", required: true }, { name: "name", required: true }, { name: "direction", required: true, values: ["Provide", "Require"] }, { name: "interface", required: true }] }] };
     const r = keepToSwcSchema([

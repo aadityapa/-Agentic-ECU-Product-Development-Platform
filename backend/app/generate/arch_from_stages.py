@@ -12,7 +12,8 @@ No AI and no questions: every element says where it comes from.
   are the ones K-Stack and the code use). Only what a software requirement names is in it: a feature without one has
   no SWC yet, and a feature signal no requirement uses is not a port; both are listed as findings.
 * **RTE**: a required port is connected to the SWC that provides the same port, to IoHwAb (a wired signal) or to Com
-  (a CAN / LIN signal).
+  (a CAN / LIN signal), as the port mapping (app/generate/port_map.py) decided: the database signal, its message and
+  channel; Diag_* ports to Dcm and NM ports to CanNm.
 * **BSW**: the services the ECU needs for what it has: start-up and modes always; IoHwAb for wired signals; Com, PduR,
   CanIf, CanSM, CanTp, Dcm and Dem for CAN; LinIf and LinSM for LIN; Dem for the Dem events of the software
   requirements; NvM, MemIf and Fee when a requirement keeps data; WdgM and WdgIf for an ASIL feature.
@@ -45,6 +46,22 @@ def _cfg(*pairs) -> list[ConfigParam]:
 def _names(items: list[str], limit: int = 24) -> str:
     items = [i for i in items if i]
     return ", ".join(items[:limit]) + (f" … (+{len(items) - limit})" if len(items) > limit else "")
+
+
+def _com(p: dict) -> str:
+    """CAN CAN0 signal BMS_Sts1.BMS_HVReady (Vehicle.dbc)"""
+    where = f"{p.get('ComMessage')}.{p['ComSignal']}" if p.get("ComMessage") else p["ComSignal"]
+    return " ".join(x for x in (p["Via"].upper(), p.get("Channel", ""), "signal", where, f"({p['Database']})" if p.get("Database") else "") if x)
+
+
+def _com_ref(p: dict) -> str:
+    if p.get("ComSignal"):
+        return "Com." + ".".join(x for x in (p.get("Channel", ""), p.get("ComMessage", ""), p["ComSignal"]) if x)
+    return f"Com.{p.get('Signal', p['Name'])}"
+
+
+def _net_kind(p: dict) -> str:
+    return f"network ({' '.join(x for x in (p['Via'].upper(), p.get('Channel', '')) if x)})" + ("" if p.get("ComSignal") else " · not in the database")
 
 
 def from_requirements(comps: list[dict], report: dict, apps: list) -> tuple[list[dict], list[dict]]:
@@ -100,9 +117,15 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
         for kind, direction in (("Provides", "provided"), ("Requires", "required")):
             for p in c.get(kind, []):
                 if p.get("IoHwAb"):
-                    src, el = f"IoHwAb entry {p['IoHwAb']} (wired signal)", p["IoHwAb"]
+                    src, el = f"IoHwAb entry {p['IoHwAb']} (wired signal {p.get('HwSignal') or p['IoHwAb']})", p["IoHwAb"]
+                elif p.get("Wired"):
+                    src, el = f"wired signal {p.get('HwSignal') or p['Name']}, no IoHwAb entry yet", p["Name"]
+                elif p.get("OffBus"):
+                    src, el = f"served by {p['OffBus']}", p["Name"]
+                elif p.get("ComSignal"):
+                    src, el = f"{_com(p)} through Com", p["ComSignal"]
                 elif p.get("Via"):
-                    src, el = f"{p['Via'].upper()} signal {p.get('Signal', p['Name'])} through Com", p.get("Signal", p["Name"])
+                    src, el = f"{p['Via'].upper()} signal {p.get('Signal', p['Name'])}, not in the network database", p.get("Signal", p["Name"])
                 else:
                     src, el = "between features", p["Name"]
                 who = by_port.get((p["Name"], "provide" if direction == "provided" else "require")) or []
@@ -134,8 +157,12 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
             to = f"{c['Name']}.{p['Name']}"
             if p.get("IoHwAb"):
                 rte.append(RteConnection(fromRef=f"IoHwAb.{p['IoHwAb']}", toRef=to, kind="service (IoHwAb)"))
+            elif p.get("Wired"):
+                continue                     # in the port mapping: a wired signal without its IoHwAb entry
+            elif p.get("OffBus"):
+                rte.append(RteConnection(fromRef=p["OffBus"], toRef=to, kind=f"service ({p['OffBus']})"))
             elif p.get("Via"):
-                rte.append(RteConnection(fromRef=f"Com.{p.get('Signal', p['Name'])}", toRef=to, kind=f"network ({p['Via'].upper()})"))
+                rte.append(RteConnection(fromRef=_com_ref(p), toRef=to, kind=_net_kind(p)))
             elif provided.get(p["Name"]) and provided[p["Name"]] != c["Name"]:
                 rte.append(RteConnection(fromRef=f"{provided[p['Name']]}.{p['Name']}", toRef=to, kind="sender-receiver"))
             else:
@@ -143,14 +170,15 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
                                  "text": f"{c['Name']}.{p['Name']} has no writer: no feature provides it and it is not a "
                                          "wired or network signal."})
         for p in c.get("Provides", []):
-            if p.get("Via"):
-                rte.append(RteConnection(fromRef=f"{c['Name']}.{p['Name']}", toRef=f"Com.{p.get('Signal', p['Name'])}",
-                                         kind=f"network ({p['Via'].upper()})"))
+            if p.get("OffBus"):
+                rte.append(RteConnection(fromRef=f"{c['Name']}.{p['Name']}", toRef=p["OffBus"], kind=f"service ({p['OffBus']})"))
+            elif p.get("Via"):
+                rte.append(RteConnection(fromRef=f"{c['Name']}.{p['Name']}", toRef=_com_ref(p), kind=_net_kind(p)))
 
     # ---------------------------------------------------------------- what the ECU has
     can = list(hw.canChannels) if hw else []
     lin = list(hw.linChannels) if hw else []
-    net_ports = [p for c in comps for k in ("Provides", "Requires") for p in c.get(k, []) if p.get("Via")]
+    net_ports = [p for c in comps for k in ("Provides", "Requires") for p in c.get(k, []) if p.get("Via") and not p.get("OffBus")]
     can_used = bool(can) or any(p.get("Via") == "can" for p in net_ports)
     lin_used = bool(lin) or any(p.get("Via") == "lin" for p in net_ports)
     iohwab = sorted({r["iohwabName"] for r in channels if r.get("iohwab")})
@@ -174,7 +202,8 @@ def build(*, sel, apps: list, comps: list[dict], channels: list[dict], swreq: di
         bsw_mods.append(bsw("IoHwAb", "ecu_abstraction", "Serves the finalized wired signals to the SWCs.",
                             ("Entries", len(iohwab)), ("Names", _names(iohwab))))
     if can_used or lin_used:
-        bsw_mods += [bsw("Com", "services", "Network signals of the features.", ("Signals", len({p.get('Signal') for p in net_ports}))),
+        bsw_mods += [bsw("Com", "services", "Network signals of the features.", ("Signals", len({(p.get('ComMessage', ''), p.get('ComSignal') or p.get('Signal')) for p in net_ports})),
+                         ("Mapped to the database", sum(1 for p in net_ports if p.get("ComSignal")))),
                      bsw("PduR", "services", "Routes the PDUs between Com, Dcm and the bus interfaces.")]
     if can_used:
         bsw_mods += [bsw("CanIf", "ecu_abstraction", "CAN interface of the CAN channels.", ("Controllers", len(can) or 1),

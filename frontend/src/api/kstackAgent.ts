@@ -667,7 +667,10 @@ async function complete(k: KStackAgent, id: string, v: AgentValidation, linNad: 
 
 /** An application SWC as AI Studio plans it: one per feature, in the shape of the .kpa's Composition. */
 /** A planned port. `IoHwAb`: the IoHwAb entry that serves it (a client port); `TypeName`: its data type. */
-export interface PlannedPort { Name: string; Direction?: number; InterfaceName?: string; InitValue?: string; IoHwAb?: string; TypeName?: string; Via?: string; Signal?: string }
+export interface PlannedPort { Name: string; Direction?: number; InterfaceName?: string; InitValue?: string; IoHwAb?: string; TypeName?: string; Via?: string; Signal?: string;
+  /** The Software Architecture's port mapping (backend app/generate/port_map.py): the network database signal the port
+   *  carries, its message (frame / PDU), channel and database file; a wired port's hardware signal; Dcm / CanNm. */
+  ComSignal?: string; ComMessage?: string; Channel?: string; Database?: string; Wired?: boolean; HwSignal?: string; OffBus?: string }
 export interface PlannedSwc {
   Name: string; Provides: PlannedPort[]; Requires: PlannedPort[];
   Runnables: { Symbol: string; EventText?: string; MinimumStartInterval?: string }[];
@@ -779,6 +782,10 @@ function offBusKind(name: string): string | null {
  * contains it. A sent signal maps to its one writer's provide port. A received signal maps to its reader's require
  * port; K-Stack maps a received signal to one port only, so a signal several SWCs read is mapped to all of them when
  * K-Stack's signal.map takes `ports` (a list), and is listed otherwise. Nothing mapped elsewhere is moved.
+ * A port the Software Architecture mapped (KARNEX, 2026-12-09: "During the KSTACK SWC interface, use that understanding
+ * and map the ports") names its database signal and message (`ComSignal`, `ComMessage`, `Channel`): it goes to K-Stack's
+ * network signal of exactly that message and name, and is listed when K-Stack has none (database not imported).
+ * Diag_* and NM ports (`OffBus`) are served by Dcm and CanNm.
  */
 export function networkSignalOps(plan: SwcPlan, signals: NetSignal[], schema: SwcSchema | null = null):
   { ops: Record<string, unknown>[]; shared: string[]; ambiguous: string[]; missing: string[]; offBus: string[] } {
@@ -789,12 +796,29 @@ export function networkSignalOps(plan: SwcPlan, signals: NetSignal[], schema: Sw
   const off = new Map<string, number>();
   for (const { c, p, rx } of netPorts(plan)) {
     const at = `${c.Name}.${p.Name}`;
-    const want = plain(p.Signal ?? p.Name);
+    if (p.OffBus) { const kind = p.OffBus === "Dcm" ? "diagnostic frames (CanTp / Dcm)" : "network management (CanNm / ComM)"; off.set(kind, (off.get(kind) ?? 0) + 1); continue; }
     const side = signals.filter((x) => /^rx/i.test(x.direction) === rx);
-    const exact = side.filter((x) => plain(x.name).endsWith(want) || bare(x).endsWith(want));
-    const fit = exact.length ? exact : side.filter((x) => plain(x.name).includes(want));
+    let fit: NetSignal[];
+    if (p.ComSignal) {
+      // the Software Architecture mapped it to one database signal: K-Stack's network signal of that message and name
+      // (Sig_<channel>_<message>_<signal>), else the one of that name in that message, else the one of that name
+      const sig = plain(p.ComSignal), msg = plain(p.ComMessage ?? ""), ch = plain(p.Channel ?? "");
+      const full = side.filter((x) => plain(x.name) === plain(`Sig_${p.Channel ?? ""}_${p.ComMessage ?? ""}_${p.ComSignal}`));
+      const named = side.filter((x) => bare(x) === sig || plain(x.name).endsWith(sig));
+      const inMsg = named.filter((x) => (!msg || plain(x.name).includes(msg)) && (!ch || plain(x.name).includes(ch)));
+      fit = full.length ? full : inMsg.length ? inMsg : named;
+      if (!fit.length) {
+        missing.push(`${at}: K-Stack has no ${rx ? "received" : "sent"} network signal for ${p.ComMessage ? `${p.ComMessage}.` : ""}${p.ComSignal}`
+          + (p.Database ? ` (${p.Database}): import ${p.Database} for this ECU's node in K-Stack` : ""));
+        continue;
+      }
+    } else {
+      const want = plain(p.Signal ?? p.Name);
+      const exact = side.filter((x) => plain(x.name).endsWith(want) || bare(x).endsWith(want));
+      fit = exact.length ? exact : side.filter((x) => plain(x.name).includes(want));
+    }
     if (fit.length !== 1) {
-      const kind = fit.length ? null : offBusKind(p.Signal ?? p.Name);
+      const kind = fit.length || p.ComSignal ? null : offBusKind(p.Signal ?? p.Name);
       if (kind) off.set(kind, (off.get(kind) ?? 0) + 1);
       else if (fit.length) ambiguous.push(`${at}: ${fit.length} ${rx ? "received" : "sent"} signals fit (${fit.slice(0, 3).map((x) => x.name).join(", ")}), map one in K-Stack`);
       else missing.push(`${at}: no ${rx ? "received" : "sent"} network signal named like ${p.Signal ?? p.Name}`);

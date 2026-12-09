@@ -69,6 +69,38 @@ def from_stages(project_id: str, svc: ArchGenService = Depends(get_service)):
         raise HTTPException(status_code=404, detail="Project not found") from e
 
 
+class PortChoice(BaseModel):
+    swc: str
+    port: str
+    # {"kind": "network", "key": "<database>|<message>|<signal>"} | {"kind": "hardware", "signal": "<name>"} |
+    # {"kind": "feature"}; null: matched again
+    choice: dict[str, Any] | None = None
+
+
+@router.get("/{project_id}/ecu-arch/port-signals")
+def port_signals(project_id: str, svc: ArchGenService = Depends(get_service)):
+    """What a port can be mapped to: the network database signals and the finalized hardware signals."""
+    try:
+        return svc.port_signals(project_id)
+    except (ProjectNotFound, ValueError) as e:
+        raise HTTPException(status_code=404, detail="Project not found") from e
+
+
+@router.post("/{project_id}/ecu-arch/port-map", response_model=EcuArchitecture)
+def choose_port(project_id: str, body: PortChoice, svc: ArchGenService = Depends(get_service)):
+    """The engineer's mapping of one port; the architecture is built again with it (K-Stack's plan uses it too)."""
+    from app.services import auth_service as auth
+
+    u = auth.current_user.get()
+    try:
+        return svc.choose_port(project_id, body.swc, body.port, body.choice,
+                               by=(u or {}).get("name") or (u or {}).get("username") or "")
+    except ProjectNotFound as e:
+        raise HTTPException(status_code=404, detail="Project not found") from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
 @router.post("/{project_id}/ecu-arch/queries", response_model=EcuArchitecture)
 def raise_queries(project_id: str, svc: ArchGenService = Depends(get_service)):
     try:

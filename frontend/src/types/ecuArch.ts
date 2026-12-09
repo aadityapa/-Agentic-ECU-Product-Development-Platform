@@ -114,7 +114,34 @@ export interface EcuArchitecture {
   inputs?: ArchInputs;
   findings?: { level: string; swc: string; port: string; text: string }[];
   builtAt?: string;
+  // every SWC port and the signal it carries, with what to correct (backend app/generate/port_map.py)
+  portMap?: PortMapRow[];
+  portSummary?: PortSummary;
 }
+
+/** One SWC port and what it is mapped to: a network database signal (DBC / LDF), a finalized hardware signal and its
+ *  IoHwAb entry, Dcm / CanNm, or the SWC that writes it. */
+export interface PortMapRow {
+  swc: string;
+  port: string;
+  direction: "in" | "out";
+  kind: "network" | "hardware" | "feature" | "diagnostic" | "nm";
+  status: "ok" | "chosen" | "check" | "ambiguous" | "direction" | "missing" | "info";
+  level: "ok" | "info" | "warning" | "error";
+  target: string;
+  candidates: { key: string; label: string }[];
+  note: string;
+}
+export interface PortSummary {
+  ports: number; ok: number; info: number; warnings: number; errors: number; network: number; hardware: number;
+  sources: { document: string; kind: string; bus: string; channel: string; node: string; signals: number; importable: boolean }[];
+}
+/** What a port can be mapped to (GET /ecu-arch/port-signals). */
+export interface PortSignals {
+  network: { key: string; label: string; dir: string }[];
+  hardware: { name: string; kind: string; iohwab: boolean }[];
+}
+export type PortChoice = { kind: "network"; key: string } | { kind: "hardware"; signal: string } | { kind: "feature" } | null;
 
 export interface ArchInputs {
   baseline?: string; ecu?: string; board?: string; mcu?: string; crystal?: string; signals?: number;

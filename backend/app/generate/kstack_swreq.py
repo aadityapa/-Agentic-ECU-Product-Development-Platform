@@ -36,7 +36,9 @@ def _port_entry(p: dict, plan: dict[tuple[str, bool], dict]) -> dict:
     entry = {"Name": p["port"], "Direction": 0 if provide else 1, "InterfaceName": "", "InitValue": "0",
              "TypeName": "uint16" if route.startswith("Com") else "uint8"}
     if route.startswith("Com") and p.get("signal"):
-        entry.update(Via="can", Signal=p["signal"])
+        entry.update(Via="lin" if "(LIN)" in route else "can", Signal=p["signal"])
+    elif route.startswith("IoHwAb") and p.get("signal"):
+        entry.update(Wired=True, Signal=p["signal"])    # the port mapping finds its hardware signal and IoHwAb entry
     return entry
 
 

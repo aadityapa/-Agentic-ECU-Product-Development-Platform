@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ArchitecturePage } from "../Tabs/ArchitecturePage";
 import type { EcuArchitecture } from "../../types/ecuArch";
@@ -66,5 +66,54 @@ describe("Software architecture from the stages", () => {
     render(<ArchitecturePage project={project} />);
     await screen.findByRole("group", { name: "What the architecture is built from" });
     expect(urls).toContain("POST /api/projects/p1/ecu-arch/from-stages");
+  });
+
+  it("shows every port's network or hardware signal, and the engineer corrects an ambiguous one", async () => {
+    // KARNEX 2026-12-09: "it should show the mapping of the actual Network signals or H/W Signals to the SWC modules"
+    const mapped = arch({
+      portSummary: { ports: 4, ok: 2, info: 0, warnings: 1, errors: 1, network: 3, hardware: 1,
+        sources: [{ document: "Vehicle.dbc", kind: "dbc", bus: "CAN", channel: "CAN0", node: "VCU", signals: 245, importable: true }] },
+      portMap: [
+        { swc: "Pwr_SWC", port: "BMS_HVReady", direction: "in", kind: "network", status: "ok", level: "ok",
+          target: "CAN CAN0 · BMS_Sts1.BMS_HVReady (Vehicle.dbc, received)", candidates: [], note: "" },
+        { swc: "Pwr_SWC", port: "HW_KL30_Volt", direction: "in", kind: "hardware", status: "ok", level: "ok",
+          target: "IoHwAb · HW_KL30_Volt (HW_KL30_Volt)", candidates: [], note: "" },
+        { swc: "Pwr_SWC", port: "CLU_Speed", direction: "in", kind: "network", status: "ambiguous", level: "warning", target: "",
+          candidates: [{ key: "Vehicle.dbc|CLU_Sts|Speed", label: "CAN CAN0 · CLU_Sts.Speed (Vehicle.dbc, received)" },
+            { key: "Vehicle.dbc|CLU_Sts2|Speed", label: "CAN CAN0 · CLU_Sts2.Speed (Vehicle.dbc, received)" }],
+          note: "2 received signals fit: choose the one this port carries." },
+        { swc: "Pwr_SWC", port: "Odometer", direction: "in", kind: "network", status: "missing", level: "error", target: "",
+          candidates: [], note: "No signal named like Odometer in Vehicle.dbc." },
+      ],
+    });
+    const bodies: unknown[] = [];
+    urls = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      urls.push(`${init?.method ?? "GET"} ${url}`);
+      if (init?.body) bodies.push(JSON.parse(String(init.body)));
+      const body = url.endsWith("/port-signals")
+        ? { network: [{ key: "Vehicle.dbc|IC_Sts|Odo", label: "CAN CAN0 · IC_Sts.Odo (Vehicle.dbc, received)", dir: "rx" }], hardware: [] }
+        : mapped;
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    render(<ArchitecturePage project={project} />);
+    const box = await screen.findByRole("group", { name: "Port mapping" });
+    expect(box).toHaveTextContent("Network database: Vehicle.dbc (CAN0, node VCU, 245 signals)");
+    expect(box).toHaveTextContent("4 ports: 2 mapped, 1 to check, 1 error(s).");
+    // the problems first; all ports on request
+    expect(screen.queryByText("BMS_HVReady")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "All ports (4)" }));
+    expect(screen.getByText("CAN CAN0 · BMS_Sts1.BMS_HVReady (Vehicle.dbc, received)")).toBeInTheDocument();
+    expect(screen.getByText("IoHwAb · HW_KL30_Volt (HW_KL30_Volt)")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Map Pwr_SWC.CLU_Speed" }), "Vehicle.dbc|CLU_Sts2|Speed");
+    expect(urls).toContain("POST /api/projects/p1/ecu-arch/port-map");
+    expect(bodies[bodies.length - 1]).toEqual({ swc: "Pwr_SWC", port: "CLU_Speed", choice: { kind: "network", key: "Vehicle.dbc|CLU_Sts2|Speed" } });
+    // a signal not found: any database signal of its direction, or not on the network
+    const odo = screen.getByText("Odometer").closest("tr")!;
+    await userEvent.click(within(odo).getByRole("button", { name: "Other signal…" }));
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Other signal for Pwr_SWC.Odometer" }), "Vehicle.dbc|IC_Sts|Odo");
+    expect(bodies[bodies.length - 1]).toEqual({ swc: "Pwr_SWC", port: "Odometer", choice: { kind: "network", key: "Vehicle.dbc|IC_Sts|Odo" } });
+    await userEvent.click(within(screen.getByText("Odometer").closest("tr")!).getByRole("button", { name: "Not on the network" }));
+    expect(bodies[bodies.length - 1]).toEqual({ swc: "Pwr_SWC", port: "Odometer", choice: { kind: "feature" } });
   });
 });

@@ -1,7 +1,7 @@
 // AI-driven architecture stage client. AI-generating calls carry a timeout and
 // accept an AbortSignal so navigation cancels them.
 
-import type { EcuArchitecture } from "../types/ecuArch";
+import type { EcuArchitecture, PortChoice, PortSignals } from "../types/ecuArch";
 
 const BASE = "/api/projects";
 const AI_TIMEOUT_MS = 130000;
@@ -64,6 +64,18 @@ export const ecuArchClient = {
   /** Built from the earlier stages: baseline hardware and features, software requirements, Development Environment Setup. */
   fromStages(projectId: string): Promise<EcuArchitecture> {
     return fetch(`${BASE}/${projectId}/ecu-arch/from-stages`, { method: "POST" }).then((r) => json<EcuArchitecture>(r));
+  },
+  /** What a port can be mapped to: the network database signals and the finalized hardware signals. */
+  portSignals(projectId: string): Promise<PortSignals> {
+    return fetch(`${BASE}/${projectId}/ecu-arch/port-signals`).then((r) => json<PortSignals>(r));
+  },
+  /** The engineer's mapping of one port (null: matched again); the architecture comes back built again with it. */
+  choosePort(projectId: string, swc: string, port: string, choice: PortChoice): Promise<EcuArchitecture> {
+    return fetch(`${BASE}/${projectId}/ecu-arch/port-map`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ swc, port, choice }),
+    }).then((r) => json<EcuArchitecture>(r));
   },
   raiseQueries(projectId: string, signal?: AbortSignal): Promise<EcuArchitecture> {
     return postAI<EcuArchitecture>(`${BASE}/${projectId}/ecu-arch/queries`, undefined, signal);

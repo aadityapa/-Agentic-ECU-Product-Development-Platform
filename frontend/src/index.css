@@ -1176,6 +1176,20 @@ body {
 .arch__inputs { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .arch__findings { margin: 6px 0; font-size: 12px; color: var(--warn); }
 .arch__findings ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-dim); }
+.arch__pm-sum { margin: 4px 0 8px; font-size: 13px; }
+.arch__pm-warn { color: var(--warn); }
+.arch__pm-err { color: var(--err); }
+.arch__pm { width: 100%; border-collapse: collapse; font-size: 12px; }
+.arch__pm th { text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.arch__pm td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.arch__pm-row--error td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+.arch__pm-row--warning td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.arch__pm-note { color: var(--text-dim); margin-top: 2px; }
+.arch__pm-fix { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.arch__pm-fix select { max-width: 320px; font-size: 12px; }
+.arch__pm-chip--error { color: var(--err); }
+.arch__pm-chip--warning { color: var(--warn); }
+.arch__pm-chip--ok { color: var(--ok); }
 .arch__paths { font-size: 12px; color: var(--text); margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
 .arch__paths code { font-size: 11px; color: var(--accent-2, #7aa2ff); word-break: break-all; }
 .arch__files { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto;
