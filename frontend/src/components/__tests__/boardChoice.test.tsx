@@ -150,3 +150,47 @@ describe("System architecture: Done instead of Continue (KARNEX, 2026-12-08)", (
     expect(screen.getAllByText(/Truck BCM · System architecture · Based on SYS-BL v1.0, with changes not yet in a baseline/).length).toBeGreaterThan(0);
   });
 });
+
+describe("a set-up kept before the board was the engineer's own pick (KARNEX, 2026-12-09)", () => {
+  // BYD_VCU on the AWS site: Project setup showed "Yes, the board is fixed · VCU board", and Specifications, Analysis
+  // and Sync said "This needs Hardware board to be filled in first": the kept set-up had no pick (the board followed
+  // the match), and a fixed board without a pick held back every later step
+  beforeEach(() => {
+    vi.spyOn(documentClient, "list").mockResolvedValue([]);
+    vi.spyOn(sysStagesClient, "get").mockRejectedValue(new Error("none"));
+    vi.spyOn(sysStagesClient, "save").mockResolvedValue(undefined as never);
+    vi.spyOn(baselinesClient, "get").mockResolvedValue({ baselines: [], milestones: [], draftChangedSinceLatest: null } as unknown as BaselineState);
+  });
+  const kept = (over: Record<string, unknown> = {}) => ({
+    step: 5, name: "BYD_VCU", domain: "Body", ecuNo: 21, req: req(), choice: null, laterPick: false, boardAnswer: "fixed",
+    confirmed: false, doneSteps: ["name", "domain", "ecu", "board"], ...over,
+  });
+
+  it("takes the board it showed as the engineer's pick, and the later steps open", async () => {
+    const onReady = vi.fn();
+    const onKeep = vi.fn().mockResolvedValue("p1");
+    const { unmount } = render(<SetupWizard resume={{ projectId: "p1", name: "BYD_VCU", draft: kept() }} onKeep={onKeep} onFinish={vi.fn()}
+      onCancel={vi.fn()} inline={{ step: "analyse", onStep: vi.fn(), onReady }} />);
+    await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(expect.objectContaining({ board: true })));
+    expect(screen.queryByText(/to be filled in first/)).not.toBeInTheDocument();
+    // kept with the pick, marked so it is read as the engineer's own from now on
+    await waitFor(() => expect(onKeep).toHaveBeenLastCalledWith(expect.objectContaining({ choice: "low", boardV: 2 }), expect.anything(), "BYD_VCU"), { timeout: 4000 });
+    unmount();
+    // on the board step: the same board, ticked
+    render(<SetupWizard resume={{ projectId: "p1", name: "BYD_VCU", draft: kept() }} onKeep={onKeep} onFinish={vi.fn()}
+      onCancel={vi.fn()} inline={{ step: "board", onStep: vi.fn() }} />);
+    await waitFor(() => expect(screen.getByRole("region", { name: "Saved hardware board" })).toHaveTextContent(board.name));
+    const saved = screen.getByRole("region", { name: "Saved hardware board" });
+    expect(saved).toHaveTextContent("Yes, the board is fixed");
+    await userEvent.click(within(saved).getByRole("button", { name: "Edit" }));
+    expect(within(await screen.findByRole("radiogroup", { name: "Karnex board" })).getByRole("radio", { name: /Low variant/ })).toBeChecked();
+  });
+
+  it("a fixed board still to be picked asks on its own step only: Specifications, Analysis and Sync stay open", async () => {
+    const onReady = vi.fn();
+    render(<SetupWizard resume={{ projectId: "p1", name: "BYD_VCU", draft: kept({ boardV: 2, doneSteps: ["name", "domain", "ecu"] }) }}
+      onKeep={vi.fn().mockResolvedValue("p1")} onFinish={vi.fn()} onCancel={vi.fn()} inline={{ step: "sync", onStep: vi.fn(), onReady }} />);
+    await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(expect.objectContaining({ board: true })));
+    expect(screen.queryByText(/to be filled in first/)).not.toBeInTheDocument();
+  });
+});

@@ -335,6 +335,20 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   const [pendingBoard, setPendingBoard] = useState<string | null>(init("pendingBoard", null));
   const [boardsTick, setBoardsTick] = useState(0);        // boards were added or removed: match again
   const [result, setResult] = useState<MatchResult | null>(null);
+  // A set-up kept before the board became the engineer's own pick (before 2026-12-08 20:36) kept no pick for a fixed
+  // board: the board followed the match, and that board was shown as the fixed one (Project setup: "Yes, the board
+  // is fixed · VCU board"). It is taken as the engineer's pick once, so the board stays what was shown (KARNEX,
+  // 2026-12-09, BYD_VCU: Specifications, Analysis and Sync said "This needs Hardware board to be filled in first").
+  const [adoptMatch, setAdoptMatch] = useState(() => !!snap && "choice" in snap && !("boardV" in snap) && snap.choice == null);
+  useEffect(() => {
+    if (!adoptMatch || !result) return;
+    setAdoptMatch(false);
+    const best = result.matches.find((m) => m.recommended);
+    // what the earlier version showed: "Yes" (answered, or by default when a board fitted outright) with the best board
+    const shownFixed = boardAnswer === "fixed" || (boardAnswer === "" && (laterPick === false || (laterPick === null && best?.status === "full")));
+    if ((shownFixed || confirmed) && result.recommendedVariantId) { setChoice(result.recommendedVariantId); if (shownFixed) setLaterPick(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adoptMatch, result]);
   const [view, setView] = useState<StageView>("3d");
   // the function the engineer clicked on the Functions step: the views show it alone
   const [fnFocus, setFnFocus] = useState("");
@@ -390,6 +404,7 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     netPick, netChoices, fnSource, req, can, lin, edits, sigChoices, periph, choice, laterPick, boardAnswer, confirmed, pendingBoard, doneSteps,
     platformTouched, setup, suggested, suggestedFor, suggestedBy, ownDomains, custom, customName, customFn, createdId, syncedDocs,
     merges, sigNames, ioTab, busPick, crystalMhz, specObsolete, specHistory, stageKeys, syncChanges,
+    boardV: 2,   // the board is the engineer's own pick (an older draft is read as above)
   });
   useEffect(() => {
     if (editing || outcome) return;
@@ -642,6 +657,10 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
   /** The board step was saved (Continue in the set-up, or a created project): shown locked until Edit. */
   const boardSaved = editing ? !!existing?.selection : doneSteps.includes("board");
   const boardLocked = boardSaved && !boardEdit;
+  /** "Yes, the board is fixed" with no board picked yet: the board step's Continue waits for one. */
+  const boardToPick = !editing && !boardLocked && !!ecu && boardFixed && choice === null;
+  /** The saved board names a board only when the engineer picked one (a created project: its saved board). */
+  const shownBoard = editing || choice !== null;
   const answerBoard = (v: BoardMode) => {
     setBoardAnswer(v);
     if (editing) return;                          // a created project keeps its board; Hardware Design reads the answer
@@ -1476,8 +1495,9 @@ export function SetupWizard({ existing, onFinish, onCancel, onDone, resume, onKe
     reqs: !!ecu && !!req && (!netFrom || netOk),
     analyse: nFiles === 0 ? !(editing ? serverRun : reqPhase === "run") : stages.analysis.state === "done",
     sync: nFiles === 0 || stages.sync.state === "done",
-    // "Yes, the board is fixed" asks for the board itself
-    board: !!ecu && (editing || !boardFixed || choice !== null),
+    // the later steps need the ECU only: a fixed board still to be picked is asked on the board step (its Continue)
+    // and again on Connector mapping ("Which board?"), never by holding back Specifications, Analysis or Sync
+    board: !!ecu,
     io: !!req && hwPending === 0,
     net: !!req && (!netFrom || netOk),
     pins: !!variant && !pending && unconfirmed === 0,
@@ -2117,11 +2137,11 @@ req && (
                 <dt>Board</dt>
                 <dd>
                   {boardFixed
-                    ? <>{boardVariant?.name ?? (editing ? existing?.selection?.variantName : null) ?? "Not chosen yet"}{variantId && isCustomBoard(variantId) ? " (from your HSIS)" : ""}</>
+                    ? <>{(shownBoard ? boardVariant?.name : null) ?? (editing ? existing?.selection?.variantName : null) ?? "Not chosen yet"}{shownBoard && variantId && isCustomBoard(variantId) ? " (from your HSIS)" : ""}</>
                     : "Picked or designed in Hardware Design → Hardware architecture"}
                 </dd>
-                {boardFixed && (boardVariant?.mcu || existing?.selection?.mcu) && <><dt>MCU</dt><dd>{boardVariant?.mcu || existing?.selection?.mcu}</dd></>}
-                {boardFixed && variantId && schematicOf(variantId) && <><dt>Schematic</dt><dd>{schematicOf(variantId)}</dd></>}
+                {boardFixed && shownBoard && (boardVariant?.mcu || existing?.selection?.mcu) && <><dt>MCU</dt><dd>{boardVariant?.mcu || existing?.selection?.mcu}</dd></>}
+                {boardFixed && shownBoard && variantId && schematicOf(variantId) && <><dt>Schematic</dt><dd>{schematicOf(variantId)}</dd></>}
               </dl>
               <button type="button" className="btn btn--sm" onClick={() => setBoardEdit(true)}>Edit</button>
             </section>
@@ -2697,7 +2717,7 @@ req && (
                 {stepId === "sync" && openIssues > 0 && stages.sync.state !== "off" && (
                   <span className="wiz__navnote">Answer or skip the {openIssues === 1 ? "open issue" : `${openIssues} open issues`} first</span>
                 )}
-                {stepId === "board" && !boardLocked && !ready.board && !!ecu && (
+                {stepId === "board" && boardToPick && (
                   <span className="wiz__navnote">Pick the board first, or answer No</span>
                 )}
                 {stepId === "fns" && inline && stages.sysconfig.state !== "done" && (
@@ -2718,7 +2738,7 @@ req && (
                       {saving ? "Saving…" : "Done"}
                     </button>
                   ) : (
-                    <button className="btn btn--primary" disabled={!ready[stepId]} onClick={next}>{stepId === "io" ? "Connector mapping" : "Continue"}</button>
+                    <button className="btn btn--primary" disabled={!ready[stepId] || (stepId === "board" && boardToPick)} onClick={next}>{stepId === "io" ? "Connector mapping" : "Continue"}</button>
                   )
                 )}
               </div>
